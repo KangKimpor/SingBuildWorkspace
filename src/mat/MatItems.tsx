@@ -14,12 +14,13 @@ import type { OnFields, OnRemark } from './MatCells'
 import { remarkKey } from './store'
 import type { MatState } from './store'
 import {
-  ATTENTION, PROC_NONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, cellPatch, days, effectivePatch, nextOf, onsitePatch, procurementOf, procurementPatch,
-  qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch, todayIso,
+  ATTENTION, BATCH_STAGE_LABEL, BATCH_STEPS, DONE, PROC_NONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchQty, batchStage, batchesOf, batchesPatch,
+  cellPatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sectionTree,
+  setBatchStep, snapshot, stageOf, stagePatch, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
 } from './stage'
-import type { AttentionId, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, SubStage } from './stage'
+import type { AttentionId, DateTarget, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, Stone, SubStage } from './stage'
 import { PCT_CELLS, QTY_CELLS } from './types'
-import type { CellKey, ColKey, EditableColKey, FieldKey, FieldValue, MatItem, MatLog, Sheet, Team } from './types'
+import type { Batch, CellKey, ColKey, EditableColKey, FieldKey, FieldValue, MatItem, MatLog, Sheet, Team } from './types'
 
 type Patch = Partial<Record<FieldKey, FieldValue>>
 type Group = 'section' | 'stage' | 'owner' | 'none'
@@ -56,8 +57,8 @@ function ago(at: string, now = Date.now()) {
 const FIELD_NAMES: Partial<Record<string, string>> = {
   msPlan: 'submission plan date', msActual: 'submission date', msApproved: 'approval date', msStatus: 'submission status',
   ssPlan: 'sample plan date', ssActual: 'sample submission date', ssApproved: 'sample approval date',
-  poPlan: 'order plan date', poActual: 'order date', prodPlan: 'production plan date', shipPlan: 'shipping plan date',
-  arrPlan: 'arrival plan date', arrActual: 'arrival date',
+  poPlan: 'order plan date', poActual: 'order date', startPlan: 'production start plan date', prodPlan: 'production plan date', shipPlan: 'shipping plan date',
+  arrPlan: 'arrival plan date', arrActual: 'arrival date', batches: 'batches',
   total: 'total quantity', po: 'ordered quantity', shd: 'approved SHD', onsite: 'quantity on site', unit: 'unit',
   description: 'description', code: 'code', brand: 'brand', location: 'location', spec: 'specification', source: 'source', pic: 'owner',
 }
@@ -69,6 +70,7 @@ export function describeLog(entry: MatLog): string {
   if (keys.length === 1 && keys[0] === 'pic') return typeof d.pic === 'string' && d.pic ? `assigned it to ${d.pic}` : 'cleared the owner'
   if (typeof d.msStatus === 'string' && d.msStatus) return `set the status to ${d.msStatus}`
   if ('onsite' in d) return typeof d.onsite === 'number' ? `set on site to ${NUM.format(d.onsite)}` : 'put the on-site quantity back to the workbook value'
+  if (keys.includes('batches')) return 'updated the batches'
   if (typeof d.poActual === 'string' && d.poActual) return 'logged the order'
   if (keys.some((k) => k === 'image' || k === 'sample')) return 'updated the photos'
   if (keys.length === 1) return `${d[keys[0]!] === null ? 'reset' : 'edited'} the ${FIELD_NAMES[keys[0]!] ?? keys[0]}`
@@ -119,98 +121,71 @@ function StagePill({ stage, caret }: { stage: ChipStage; caret?: boolean }) {
   return <span className="mi-stage" data-stage={stage}><StageIcon stage={stage} size={19}/><span>{stageLabel(stage)}</span>{caret && <ChevronDown className="mi-caret" size={11} aria-hidden="true"/>}</span>
 }
 
-/**
- * The seven points a material passes (D-66, D-88), the same in the List's Timeline column and the panel's Timeline:
- * submitted, approved, sample approved, ordered, production finished, shipped and fully on site. A point is reached by its
- * date, or by the stage the material is in (an approved status with no approval date is still approved); Production and
- * Shipped have no actual-date column and follow the procurement stage, but each has its own plan date (D-88). An unreached
- * point whose plan date has passed is overdue. A skipped point (D-69: no submission or no sample needed) is neither reached
- * nor overdue, and the material moves past it.
- */
-interface Stone {
-  key: string; title: string
-  /** What the step asks for while it is the one the material is at ("Place order", not "Order placed"). */
-  todo: string
-  plan: string; planKey: EditableColKey | null; actual: EditableColKey | null
-  /** The real date it was reached, when there is one; `note` holds workbook text such as "TBC" in that column. */
-  date: string; note: string; done: boolean; late: boolean; skipped: boolean; sub?: string
-}
-function stonesOf(item: MatItem, today: string): Stone[] {
-  const iso = (key: EditableColKey) => { const v = effectiveCol(item, key); return isIsoDate(v) ? v : '' }
-  const raw = (key: EditableColKey) => { const v = text(item, key); return v && !isIsoDate(effectiveCol(item, key)) ? v : '' }
-  const sub = submissionOf(item), proc = procurementOf(item), submitted = iso('msActual'), noSub = sub === 'notreq'
-  const defs: (Omit<Stone, 'date' | 'note' | 'done' | 'late'> & { reached: boolean })[] = [
-    { key: 'submitted', title: 'Material submitted', todo: 'Submit material', plan: iso('msPlan'), planKey: 'msPlan', actual: 'msActual', reached: sub !== 'notsub' && !noSub, skipped: noSub },
-    { key: 'approved', title: 'Material approved', todo: 'Get approval', plan: submitted ? addDaysIso(submitted, 14) : '', planKey: null, actual: 'msApproved', reached: sub === 'approved', skipped: noSub, sub: text(item, 'msStatus') },
-    { key: 'sample', title: 'Sample approved', todo: 'Get sample approved', plan: iso('ssPlan'), planKey: 'ssPlan', actual: 'ssApproved', reached: /^approved/i.test(raw('ssApproved')), skipped: sampleSkipped(item) },
-    { key: 'ordered', title: 'Order placed', todo: 'Place order', plan: iso('poPlan'), planKey: 'poPlan', actual: 'poActual', reached: proc !== 'none', skipped: false },
-    { key: 'production', title: 'Production finished', todo: proc === 'production' ? 'Finish production' : 'Start production', plan: iso('prodPlan'), planKey: 'prodPlan', actual: null, reached: proc === 'waiting' || proc === 'shipping' || proc === 'partial' || proc === 'onsite', skipped: false },
-    { key: 'shipping', title: 'Shipped', todo: 'Ship', plan: iso('shipPlan'), planKey: 'shipPlan', actual: null, reached: proc === 'shipping' || proc === 'partial' || proc === 'onsite', skipped: false },
-    { key: 'onsite', title: 'Fully on site', todo: proc === 'partial' ? 'Deliver the balance' : 'Deliver to site', plan: iso('arrPlan'), planKey: 'arrPlan', actual: 'arrActual', reached: proc === 'onsite', skipped: false },
-  ]
-  return defs.map(({ reached, ...d }) => {
-    const date = d.actual ? iso(d.actual) : '', done = !!date || reached
-    const skipped = d.skipped && !done
-    return { ...d, date, note: d.actual && !skipped ? raw(d.actual) : '', done, skipped, late: !done && !skipped && !!d.plan && days(d.plan, today) < 0 }
-  })
-}
-/** The step a material is at: the first one not reached or skipped (the sample comes last, as it runs beside the main flow). */
-const pending = (s: Stone) => !s.done && !s.skipped
-const currentStone = (stones: Stone[]) => stones.find((s) => pending(s) && s.key !== 'sample') ?? stones.find(pending) ?? null
-/** A step's state in the panel's words: "139d overdue", "Plan 2 Dec", "Expected 23 Nov", "Pending", or the date it was reached. */
+/** The words for a step's date: its own plan ("Planned"), the approval's 14 days ("Expected"), or a later step's plan ("Due"). */
+const dueWord = (s: Stone) => s.plan ? s.planAt ? 'Planned' : 'Expected' : 'Due'
+/** A step's state in the panel's words: "139d overdue", "Plan 2 Dec", "Expected 23 Nov", "No plan date", or the date it was reached. */
 function stoneStatus(s: Stone, today: string): { text: string; tone?: 'late' | 'soon' | 'done' } {
   if (s.done) return { text: s.date ? shortDate(s.date) : 'Done', tone: 'done' }
   if (s.skipped) return { text: 'Not required' }
-  if (!s.plan) return { text: 'No plan date' }
-  const diff = days(s.plan, today), word = s.planKey ? 'Plan' : 'Expected'
-  if (diff < 0) return { text: `${-diff}d overdue · ${word.toLowerCase()} ${shortDate(s.plan)}`, tone: 'late' }
-  if (diff <= 14) return { text: `${diff ? `In ${diff}d` : 'Today'} · ${word.toLowerCase()} ${shortDate(s.plan)}`, tone: 'soon' }
-  return { text: `${word} ${shortDate(s.plan)}` }
+  if (!s.due) return { text: 'No plan date' }
+  const diff = days(s.due, today), word = dueWord(s)
+  if (diff < 0) return { text: `${-diff}d overdue · ${word.toLowerCase()} ${shortDate(s.due)}`, tone: 'late' }
+  if (diff <= 14) return { text: `${diff ? `In ${diff}d` : 'Today'} · ${word.toLowerCase()} ${shortDate(s.due)}`, tone: 'soon' }
+  return { text: `${word} ${shortDate(s.due)}` }
 }
 function StoneStatus({ stone, today }: { stone: Stone; today: string }) {
   const st = stoneStatus(stone, today)
   return <span className="mi-due" data-tone={st.tone}>{st.text}</span>
 }
-const stoneLine = (s: Stone, today: string) => `${s.title}: ${s.done ? s.date ? shortDate(s.date) : 'done' : s.skipped ? 'not required' : s.late ? `${-days(s.plan, today)}d overdue` : s.plan ? `plan ${shortDate(s.plan)}` : 'pending'}`
+const stoneTitle = (s: Stone) => s.batch && s.batch.count > 1 ? `Batch ${s.batch.index + 1} · ${s.title}` : s.title
+const stoneLine = (s: Stone, today: string) => `${stoneTitle(s)}: ${s.done ? s.date ? shortDate(s.date) : 'done' : s.skipped ? 'not required' : s.late ? `${-days(s.due, today)}d overdue` : s.due ? `${dueWord(s).toLowerCase()} ${shortDate(s.due)}` : 'no plan date'}`
 const stoneState = (s: Stone) => s.done ? 'done' : s.skipped ? 'skip' : s.late ? 'late' : undefined
+/** The timeline's steps in their groups: Submission, Order, then one group per batch (D-89). */
+function stoneGroups(stones: Stone[]): { key: string; stones: Stone[] }[] {
+  const out: { key: string; stones: Stone[] }[] = []
+  for (const s of stones) {
+    const key = s.batch ? s.batch.id : s.group
+    const last = out.at(-1)
+    if (last?.key === key) last.stones.push(s); else out.push({ key, stones: [s] })
+  }
+  return out
+}
 /**
- * The List's Timeline cell (D-80): the step to do in plain words, a six-segment bar with "4/6", then the lateness chip and
- * the date. A segment is green once its stage is done, the current one is in the urgency colour (blue on track, orange due
- * within 14 days, red overdue), skipped stages are hatched and later stages grey; a later stage that is past its plan date
- * stays grey, since only the stage the material is at is late in a way anyone can act on. Each segment names its stage on
- * hover; the popover lists them in full.
+ * The List's Timeline cell (D-80, D-89): the step to do in plain words, a bar with one segment per step (grouped: Submission,
+ * Order, then each batch), then the lateness chip and the date. A segment is green once its step is done, the current one is
+ * in the urgency colour (blue on track, orange due within 14 days, red overdue), skipped steps are hatched and later steps
+ * grey; a later step past its plan date stays grey, since only the step the material is at is late in a way anyone can act on.
  */
 function TimeSummary({ stones, current, today, omitted }: { stones: Stone[]; current: Stone | null; today: string; omitted?: boolean }) {
+  const groups = stoneGroups(stones)
+  const bar = (state: (s: Stone) => string | undefined) => <span className="mi-tm-bar">
+    {groups.map((g) => <span key={g.key} className="mi-tm-g" style={{ flexGrow: g.stones.length }}>{g.stones.map((s) => <i key={s.key} title={stoneLine(s, today)} data-state={state(s)}/>)}</span>)}
+  </span>
   if (omitted) return <>
     <span className="mi-tm-t" data-omit>Omitted</span>
-    <span className="mi-tm-track"><span className="mi-tm-bar">{stones.map((s) => <i key={s.key} title={stoneLine(s, today)} data-state={s.done ? 'done' : 'skip'}/>)}</span></span>
+    <span className="mi-tm-track">{bar((s) => s.done ? 'done' : 'skip')}</span>
     <span className="mi-tm-line"><span className="mi-tm-d">Out of scope · not tracked</span></span>
   </>
-  const at = current ? stones.indexOf(current) : -1
   const st = current ? stoneStatus(current, today) : null
   const tone = st?.tone === 'late' ? 'late' : st?.tone === 'soon' ? 'soon' : 'now'
-  const word = current?.planKey ? 'Planned' : 'Expected'
-  const diff = current?.plan ? days(current.plan, today) : null
+  const diff = current?.due ? days(current.due, today) : null
   let chip: string | null = null, rest = ''
   if (current) {
     if (current.skipped) rest = 'Not required'
-    else if (!current.plan) rest = 'No plan date'
-    else if (diff !== null && diff < 0) { chip = `${-diff}d late`; rest = `${word} ${shortDate(current.plan)}` }
-    else if (diff !== null && diff <= 14) { chip = diff ? `In ${diff}d` : 'Today'; rest = `${word} ${shortDate(current.plan)}` }
-    else rest = `${word} ${shortDate(current.plan)}`
+    else if (!current.due) rest = 'No plan date'
+    else if (diff !== null && diff < 0) { chip = `${-diff}d late`; rest = `${dueWord(current)} ${shortDate(current.due)}` }
+    else if (diff !== null && diff <= 14) { chip = diff ? `In ${diff}d` : 'Today'; rest = `${dueWord(current)} ${shortDate(current.due)}` }
+    else rest = `${dueWord(current)} ${shortDate(current.due)}`
   } else {
     const last = stones.at(-1)
     rest = last?.date ? `On site ${shortDate(last.date)}` : 'Complete'
   }
-  const segState = (s: Stone, i: number) => i === at ? tone : s.done ? 'done' : s.skipped ? 'skip' : undefined
   return <>
     <span className="mi-tm-t" data-done={!current || undefined}>{current ? current.todo : 'All on site'}</span>
-    <span className="mi-tm-track">
-      <span className="mi-tm-bar">{stones.map((s, i) => <i key={s.key} title={stoneLine(s, today)} data-state={segState(s, i)}/>)}</span>
-    </span>
+    <span className="mi-tm-track">{bar((s) => s === current ? tone : s.done ? 'done' : s.skipped ? 'skip' : undefined)}</span>
     <span className="mi-tm-line">
       {chip && <span className="mi-tm-chip" data-tone={tone}>{chip}</span>}
-      {rest && <span className="mi-tm-d" title={rest}>{chip && current?.plan ? shortDate(current.plan) : rest}</span>}
+      {rest && <span className="mi-tm-d" title={rest}>{chip && current?.due ? shortDate(current.due) : rest}</span>}
     </span>
   </>
 }
@@ -357,6 +332,15 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
     if (key === 'msActual' && value && /not yet|not required/i.test(text(item, 'msStatus') || 'not yet')) patch.msStatus = colPatchValue(item, 'msStatus', 'Under Review')
     void apply([{ item, patch }], key.endsWith('Plan') ? 'Plan date saved' : 'Date saved')
   }, [apply])
+  /** Changes a material's batches (D-89); the first change to a material delivered as one makes it batch 1. */
+  const editBatches = useCallback((item: MatItem, change: (list: Batch[]) => Batch[], message: string) => {
+    const next = change(batchesOf(item).batches.map((b) => ({ ...b }))).map(cleanBatch)
+    void apply([{ item, patch: batchesPatch(item, next, today) }], message)
+  }, [apply, today])
+  const setPlan = useCallback((item: MatItem, at: DateTarget, value: string) => {
+    if ('col' in at) setDate(item, at.col, value)
+    else editBatches(item, (list) => list.map((b) => b.id === at.batch ? { ...b, [at.field]: value } : b), 'Plan date saved')
+  }, [setDate, editBatches])
   const skipSample = useCallback((item: MatItem, skip: boolean) => {
     void apply([{ item, patch: sampleSkipPatch(item, skip) }], skip ? 'Sample marked not required' : 'Sample required again')
   }, [apply])
@@ -467,7 +451,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
         }}/>}
 
     <Panel item={openItem} ctx={ctx} section={openItem ? tree.pathOf.get(openItem.id) ?? [] : []} week={state.week} remarks={state.remarks}
-      onClose={() => setOpen(null)} onNav={nav} onDate={setDate} onQty={setQty} onSub={moveSub} onSkipSample={skipSample}
+      onClose={() => setOpen(null)} onNav={nav} onDate={setDate} onPlan={setPlan} onQty={setQty} onSub={moveSub} onProc={moveProc} onBatches={editBatches} onSkipSample={skipSample}
       onNote={saveNote} onOpenSource={onOpenSource}/>
 
     <RevertDialog entry={reverting} item={reverting ? byId.get(reverting.itemId) ?? null : null} people={people} activity={activity} remarks={state.remarks}
@@ -481,7 +465,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
           if (to === 'partial') { setPop({ type: 'qty', id: pop.id!, anchor: pop.anchor, field: 'onsite' }); return }
           closePop(); if (popItem) moveProc(popItem, to)
         }}
-        onPlan={(key, value) => { closePop(); if (popItem) setDate(popItem, key, value) }}
+        onPlan={(st, value) => { closePop(); if (popItem && st.planAt) setPlan(popItem, st.planAt, value) }}
         onSkipSample={(skip) => { closePop(); if (popItem) skipSample(popItem, skip) }}
         onEditDates={() => { const id = pop.id!; closePop(); setOpen(id) }}
         onSetQty={(field, v) => { closePop(); if (popItem) { if (field === 'onsite') setOnsite(popItem, v, 'On site updated'); else setQty(popItem, field, v) } }}
@@ -499,6 +483,11 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
       {toast?.undo && <button type="button" onClick={() => void undo()}>Undo</button>}
     </div>
   </div>
+}
+
+/** A batch as it is saved: no empty fields, no "rest of the order" null. */
+function cleanBatch(b: Batch): Batch {
+  return Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined && v !== null && v !== '')) as unknown as Batch
 }
 
 function MenuButton({ label, value, active, onOpen }: { label: string; value: string; active: boolean; onOpen: (el: HTMLElement) => void }) {
@@ -538,7 +527,9 @@ function Overview({ scope, derived, today, attn, stage, onAttn, onStage }: { sco
   </section>
 }
 
-interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones: Stone[]; next: NextStep; qty: Qty; name: string; owner: string; sub: string; search: string; photos: number; photo: string | null; late: boolean }
+interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones: Stone[]; next: NextStep; qty: Qty; name: string; owner: string; sub: string; search: string; photos: number; photo: string | null; late: boolean
+  /** "1 of 2 batches on site", for a material split into batches (D-89). */
+  batchNote: string | null }
 /**
  * Derived values per row object and day. The store replaces only the rows that change (an edit, a save, a delta load) and
  * keeps every other row object as it was, so keying on the object gives unchanged rows the same Derived object, and their
@@ -556,9 +547,17 @@ function derivedOf(i: MatItem, today: string): Derived {
     photos: effectiveImages(i, 'image').length + effectiveImages(i, 'sample').length,
     photo: effectiveImages(i, 'image')[0] ?? effectiveImages(i, 'sample')[0] ?? null,
     late: i.data.mark !== 'omit' && next.diff !== null && next.diff < 0,
+    batchNote: batchNote(i),
   }
   DERIVED.set(i, { today, d })
   return d
+}
+/** How a material split into batches stands: "2 batches", "1 of 2 batches on site"; null for one batch. */
+function batchNote(item: MatItem): string | null {
+  const list = storedBatches(item)
+  if (!list || list.length < 2) return null
+  const on = list.filter((b) => batchStage(b) === 'onsite').length
+  return on ? `${on} of ${list.length} batches on site` : `${list.length} batches`
 }
 interface RowActions {
   openPop: (type: PopType, id: string | null, anchor: HTMLElement, opts?: PopOpts) => void
@@ -683,7 +682,7 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
   const virtualizer = useVirtualizer({
     count: virtual ? entries.length : 0,
     getScrollElement: () => listRef.current?.closest<HTMLElement>('.mi') ?? null,
-    estimateSize: (i) => entries[i]?.kind === 'head' ? (entries[i] as { depth: number }).depth === 0 ? 44 : 38 : 70,
+    estimateSize: (i) => entries[i]?.kind === 'head' ? [60, 44, 36][Math.min(2, (entries[i] as { depth: number }).depth)]! : 70,
     getItemKey: (i) => { const e = entries[i]!; return e.kind === 'head' ? e.key : e.item.id },
     scrollMargin: frame.margin,
     scrollPaddingStart: frame.cover + 8,
@@ -724,10 +723,10 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
       ? <div key={e.key} ref={measure} data-index={virtual ? index : undefined} aria-rowindex={virtual ? index + 2 : undefined}
           role="row" className="mi-gh" data-depth={Math.min(e.depth, 3)}><div role="rowheader" aria-colspan={columns} className="mi-grp" style={{ ['--depth' as string]: e.depth }}>
           <button type="button" className="mi-grp-btn" aria-expanded={!collapsed.has(e.key)} title={e.title} onClick={() => onToggleGroup(e.key)}>
-            <ChevronDown className="mi-chev" size={13} aria-hidden="true"/>
+            <ChevronRight className="mi-chev" size={14} strokeWidth={2.4} aria-hidden="true"/>
             <span className="mi-grp-l">{e.no && <span className="mi-grp-no">{e.no}</span>}{e.name && <span className="mi-grp-name">{e.name}</span>}</span>
           </button>
-          <span className="mi-grp-meta"><span className="mi-grp-n">{e.count} {e.count === 1 ? 'material' : 'materials'}</span>{e.late > 0 && <span className="mi-grp-late">{e.late} late</span>}</span>
+          <span className="mi-grp-meta">{e.late > 0 && <span className="mi-grp-late"><i aria-hidden="true"/>{e.late} late</span>}<span className="mi-grp-n">{NUM.format(e.count)} {e.count === 1 ? 'material' : 'materials'}</span></span>
         </div></div>
       : <Row key={e.item.id} item={e.item} d={derived.get(e.item.id)!} notes={ctx.notes.get(e.item.id)} week={ctx.week} today={ctx.today}
           changed={ctx.changed.has(e.item.id)} sel={ctx.open === e.item.id} flash={ctx.flash.has(e.item.id)}
@@ -774,9 +773,9 @@ const Row = memo(function Row({ item, d, notes, week, today, changed, sel, flash
       <span className="mi-s">{item.data.mark === 'omit' && <span className="mi-omit-tag" title="Omitted in the workbook: out of scope, not counted as late">Omitted</span>}{changed && <span className="mi-chg-tag" title="Changed in the app this week">Changed</span>}<span className="mi-sub" title={d.sub}>{d.sub}</span></span>
     </span>
     <span role="cell" className="mi-c-sub"><button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'sub'} aria-label={`Submission: ${stageLabel(sub)}. Change`} onClick={cell('sub')}><StagePill stage={sub}/></button></span>
-    <span role="cell" className="mi-c-proc"><button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'proc'} aria-label={`Procurement: ${stageLabel(proc)}. Change`} onClick={cell('proc')}><StagePill stage={proc}/></button></span>
+    <span role="cell" className="mi-c-proc"><button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'proc'} aria-label={`Procurement: ${stageLabel(proc)}${d.batchNote ? `, ${d.batchNote}` : ''}. Change`} onClick={cell('proc')}><StagePill stage={proc}/>{d.batchNote && <span className="mi-bn">{d.batchNote}</span>}</button></span>
     <span role="cell" className="mi-c-time"><button type="button" className="mi-cell mi-time" aria-haspopup="dialog" aria-expanded={popType === 'next'}
-      aria-label={`Timeline: ${stones.filter((m) => m.done).map((m) => m.title).join(', ') || 'nothing done yet'}. ${current ? `Next: ${current.todo}, ${stoneStatus(current, today).text}` : 'Complete'}. Update`}
+      aria-label={`Timeline: ${stones.filter((m) => m.done).map(stoneTitle).join(', ') || 'nothing done yet'}. ${current ? `Next: ${current.todo}, ${stoneStatus(current, today).text}` : 'Complete'}. Update`}
       title={stones.map((m) => stoneLine(m, today)).join('\n')} onClick={cell('next')}>
       {/* The step still to do, in its own words ("Place order"), so nothing reads as done before it is (D-69). */}
       <TimeSummary stones={stones} current={current} today={today} omitted={item.data.mark === 'omit'}/>
@@ -971,7 +970,7 @@ interface PopBodyProps {
   /** The popover's material's notes, every team and week, for the note popover's "Past notes". */
   notes: Note[] | undefined
   onSub: (to: SubStage) => void; onProc: (to: ProcStage) => void; onEditDates: () => void
-  onPlan: (key: EditableColKey, value: string) => void; onSkipSample: (skip: boolean) => void
+  onPlan: (s: Stone, value: string) => void; onSkipSample: (skip: boolean) => void
   onSetQty: (field: QtyField, v: number) => void; onOwner: (name: string) => void; onNote: (team: Team, body: string) => void
   onFilterOwner: (name: string) => void; onGroup: (g: Group) => void; onSort: (s: Sort) => void
   activity: MatLog[]; people: Record<string, string>; byId: Map<string, MatItem>; onOpenItem: (id: string) => void
@@ -990,7 +989,7 @@ function PopBody(p: PopBodyProps) {
       {ids.map((id) => <Opt key={id} on={id === current} autoFocus={id === current} onClick={() => isSub ? p.onSub(id as SubStage) : p.onProc(id as ProcStage)}>
         <StageIcon stage={id} size={17}/><span>{stageLabel(id)}<span className="mi-opt-h">{stageHint(id)}</span></span>
       </Opt>)}
-      <p className="mi-pad mi-faint mi-small mi-pop-foot">Dates are recorded as today. Change them in the timeline.</p>
+      <p className="mi-pad mi-faint mi-small mi-pop-foot">{!isSub && storedBatches(item)?.length ? `Moves all ${storedBatches(item)!.length} batches. ` : ''}Dates are recorded as today. Change them in the timeline.</p>
     </>
   }
   if (pop.type === 'next' && item) return <TimelinePop key={item.id} item={item} today={p.today} onPlan={p.onPlan} onSub={p.onSub} onSkipSample={p.onSkipSample} onEditDates={p.onEditDates}/>
@@ -1111,8 +1110,11 @@ interface PanelProps {
   item: MatItem | null; ctx: RowCtx; section: SectionInfo[]; week: string; remarks: Record<string, string>
   onClose: () => void; onNav: (dir: number) => void
   onDate: (item: MatItem, key: EditableColKey, value: string) => void
+  onPlan: (item: MatItem, at: DateTarget, value: string) => void
   onQty: (item: MatItem, key: CellKey, value: number) => void
   onSub: (item: MatItem, to: SubStage) => void
+  onProc: (item: MatItem, to: Exclude<ProcStage, 'partial'>) => void
+  onBatches: (item: MatItem, change: (list: Batch[]) => Batch[], message: string) => void
   onSkipSample: (item: MatItem, skip: boolean) => void
   onNote: (id: string, team: Team, body: string) => Promise<void>
   onOpenSource: (id: string) => void
@@ -1192,7 +1194,7 @@ function Panel(props: PanelProps) {
   </motion.aside>
 }
 
-function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, onQty, onSub, onSkipSample, onNote, onOpenSource, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
+function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, onPlan, onQty, onSub, onProc, onBatches, onSkipSample, onNote, onOpenSource, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
   const sub = submissionOf(item), proc = procurementOf(item), q = qtyOf(item), owner = text(item, 'pic')
   const [team, setTeam] = useState<Team>('purchase')
   const [draft, setDraft] = useState('')
@@ -1204,8 +1206,35 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
   const thread = (ctx.notes.get(item.id) ?? []).filter((n) => n.team === team && n.week !== week)
   const thisWeekBy = (ctx.notes.get(item.id) ?? []).find((n) => n.team === team && n.week === week)?.by
   const history = ctx.activity.filter((l) => l.itemId === item.id).slice(0, 12)
-  const stones = stonesOf(item, ctx.today), current = currentStone(stones)
   const omitted = item.data.mark === 'omit'
+  const batchStep = (s: Stone, value: string, message: string) => {
+    const at = s.batch!
+    onBatches(item, (list) => list.map((b) => b.id === at.id ? setBatchStep(b, at.step, value) : b), message)
+  }
+  // What the timeline's controls do (D-89): plan and actual dates go to their column or batch; Mark done moves the status a
+  // material delivered as one follows, or stamps a batch's step today.
+  const act: TimelineActions = {
+    onPlan: (s, value) => { if (s.planAt) onPlan(item, s.planAt, value) },
+    onActual: (s, value) => {
+      if (!s.doneAt) return
+      if ('col' in s.doneAt) onDate(item, s.doneAt.col, value)
+      else batchStep(s, value || DONE, 'Date saved')
+    },
+    onDone: (s) => {
+      if (s.batch?.stored) batchStep(s, ctx.today, `${stoneTitle(s)}: done`)
+      else if (s.batch) onProc(item, s.batch.stage)
+      else if (s.key === 'ordered') onProc(item, 'ordered')
+      else if (s.key === 'submitted') onSub(item, 'review')
+      else if (s.key === 'approved') onSub(item, 'approved')
+      else if (s.key === 'sample') onDate(item, 'ssApproved', ctx.today)
+    },
+    onUndo: (s) => { if (s.batch?.stored) batchStep(s, '', `${stoneTitle(s)}: not done`) },
+    onSkip: (s) => s.key === 'submitted' ? onSub(item, s.skipped ? 'notsub' : 'notreq') : onSkipSample(item, !s.skipped),
+    onAddBatch: () => onBatches(item, () => withNewBatch(item).map(cleanBatch), 'Batch added'),
+    onBatch: (id, change) => onBatches(item, (list) => change ? list.map((b) => b.id === id ? { ...b, ...change } : b) : list.filter((b) => b.id !== id),
+      change ? 'Batch quantity saved' : 'Batch removed'),
+  }
+  const bnote = batchNote(item)
   const pct = (v: number) => q.total > 0 ? Math.round(Math.min(1, v / q.total) * 100) : 0
   // The submitted image and the approved sample are different things: one is what was proposed, the other what the
   // consultant signed off. They are shown as two labelled groups, never mixed in one strip.
@@ -1231,7 +1260,7 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
           <button key={type} type="button" className="mi-ph-stage" aria-haspopup="dialog" aria-label={`${label}: ${stageLabel(stage)}. Change`} onClick={popBtn(type)}>
             <span className="mi-ph-k">{label}<ChevronDown size={12} aria-hidden="true"/></span>
             <StagePill stage={stage}/>
-            <span className="mi-ph-h">{stageHint(stage)}</span>
+            <span className="mi-ph-h">{type === 'proc' && bnote ? bnote : stageHint(stage)}</span>
           </button>)}
       </div>
       {ctx.hasOwner && <div className="mi-ph-owner">
@@ -1259,57 +1288,8 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
       </div>}
       {omitted && <div className="mi-omit-banner" role="note"><b>Omitted</b><span>Out of scope in the workbook. It is not counted as late or due, and its timeline is kept for reference.</span></div>}
       <div className="mi-sec">
-        <h4>Timeline<span className="mi-spacer"/><span className="mi-faint">Follows Submission and Procurement</span></h4>
-        {/* One list of the six steps (D-82), driven by the two statuses: submitted, approved and the sample by Submission; the
-            order, shipping and delivery by Procurement. Each step says in words where it stands: done (with its date and how
-            it compared with the plan), now (what to do, with the lateness), next, or not required. */}
-          <ol className="mi-st-list">
-            {stones.map((s) => {
-              const isNow = !omitted && s === current
-              const state = s.done ? 'done' : s.skipped ? 'skip' : isNow ? 'now' : 'next'
-              const st = stoneStatus(s, ctx.today)
-              const tone = isNow ? st.tone === 'late' ? 'late' : st.tone === 'soon' ? 'soon' : 'now' : undefined
-              const v = s.date && s.plan ? days(s.date, s.plan) : null
-              const canSkip = !s.done && (s.key === 'submitted' || s.key === 'sample')
-              const toggleSkip = () => s.key === 'submitted' ? onSub(item, s.skipped ? 'notsub' : 'notreq') : onSkipSample(item, !s.skipped)
-              const planWord = s.planKey ? 'Planned' : 'Expected'
-              const plan = s.planKey
-                ? <DateField label={`${s.title} plan date`} value={s.plan} plain year empty="Set plan date" onSave={(val) => onDate(item, s.planKey!, val)}/>
-                : s.plan ? <span className="mi-num">{DAY_MONTH_YEAR.format(asDate(s.plan))}</span> : null
-              const planBit = plan && <span className="mi-st-bit">{planWord} {plan}</span>
-              let detail: ReactNode
-              if (s.skipped) detail = <span className="mi-st-bit">Not required for this material</span>
-              // Production and Shipped are reached by the Procurement status; only their plan date is entered here (D-88).
-              else if (!s.actual) detail = <>
-                {s.done ? <span className="mi-st-bit">Done, from the Procurement status</span> : isNow && proc !== 'none' && <span className="mi-st-bit">Procurement: {stageLabel(proc)}</span>}
-                {planBit}
-              </>
-              else if (s.done) detail = <>
-                <span className="mi-st-bit">Done {s.actual
-                  ? <DateField label={`${s.title} actual date`} value={s.date} plain year empty="Add date" onSave={(val) => onDate(item, s.actual!, val)}/>
-                  : null}{s.note ? ` (${s.note})` : ''}</span>
-                {planBit}
-              </>
-              else detail = planBit ?? <span className="mi-st-bit mi-st-miss">No plan date</span>
-              const right = s.skipped ? <span className="mi-st-tag">Skipped</span>
-                : s.done ? v === null ? <span className="mi-st-tag" data-tone="done">Done</span>
-                  : v > 0 ? <span className="mi-st-var" data-tone="late">{v}d late</span>
-                  : v < 0 ? <span className="mi-st-var" data-tone="early">{-v}d early</span>
-                  : <span className="mi-st-var" data-tone="early">On time</span>
-                : isNow ? s.plan && st.tone === 'late' ? <span className="mi-tm-chip" data-tone="late">{-days(s.plan, ctx.today)}d late</span>
-                  : s.plan && st.tone === 'soon' ? <span className="mi-tm-chip" data-tone="soon">{days(s.plan, ctx.today) ? `In ${days(s.plan, ctx.today)}d` : 'Today'}</span>
-                  : null
-                : <span className="mi-st-tag">{omitted ? '—' : 'Next'}</span>
-              return <li key={s.key} className="mi-st" data-state={state} data-tone={tone}>
-                <span className="mi-o" aria-hidden="true">{s.done && <Check size={9} strokeWidth={3.4}/>}</span>
-                <div className="mi-st-main">
-                  <div className="mi-st-t">{isNow ? s.todo : s.title}{isNow && <span className="mi-st-now">Now</span>}</div>
-                  <div className="mi-st-d">{detail}{canSkip && <button type="button" className="mi-link mi-skip-btn" onClick={toggleSkip}>{s.skipped ? 'Require' : 'Skip'}</button>}</div>
-                </div>
-                <div className="mi-st-r">{right}</div>
-              </li>
-            })}
-          </ol>
+        <h4>Timeline<span className="mi-spacer"/><span className="mi-faint">{omitted ? 'Kept for reference' : 'Every step, by batch'}</span></h4>
+        <PanelTimeline item={item} today={ctx.today} omitted={omitted} act={act}/>
       </div>
       <div className="mi-sec">
         <h4>Quantity{q.unit ? ` · ${q.unit}` : ''}</h4>
@@ -1419,6 +1399,12 @@ const CELL_KEYS: ReadonlySet<string> = new Set<string>([...QTY_CELLS, ...PCT_CEL
 /** A field as the material shows it: dates as "10 Jul 2026", quantities with their unit, photos counted, nothing as "Empty". */
 function shownValue(item: MatItem, key: string): string {
   if (key === 'image' || key === 'sample') { const n = effectiveImages(item, key).length; return n ? `${n} photo${n === 1 ? '' : 's'}` : 'No photos' }
+  if (key === 'batches') {
+    const list = storedBatches(item)
+    if (!list) return 'One batch'
+    const on = list.filter((b) => batchStage(b) === 'onsite').length
+    return `${list.length} batch${list.length === 1 ? '' : 'es'}${on ? `, ${on} on site` : ''}`
+  }
   if (CELL_KEYS.has(key)) {
     const v = effective(item)[key as CellKey]
     const out = typeof v === 'number' && QTY_CELLS.includes(key as (typeof QTY_CELLS)[number]) ? NUM.format(v) : formatCell(key as CellKey, v)
@@ -1625,48 +1611,177 @@ function ActivityFeed({ entries, people, byId, showItem, filterable, canRevert, 
 }
 
 /**
- * The timeline popover (D-67, D-69): the six steps as the panel shows them, read from the Submission and Procurement status.
- * Steps with a plan column open to their plan date; unreached submission and sample steps can also be marked not required so
- * a material can skip straight to ordering.
+ * The timeline popover (D-67, D-69, D-89): every step as the panel shows them, in the same groups (Submission, Order, each
+ * batch). Steps with a plan date open to it; unreached submission and sample steps can also be marked not required so a
+ * material can skip straight to ordering.
  */
 function TimelinePop({ item, today, onPlan, onSub, onSkipSample, onEditDates }: {
-  item: MatItem; today: string; onPlan: (key: EditableColKey, value: string) => void
+  item: MatItem; today: string; onPlan: (s: Stone, value: string) => void
   onSub: (to: SubStage) => void; onSkipSample: (skip: boolean) => void; onEditDates: () => void
 }) {
   const stones = stonesOf(item, today), current = currentStone(stones)
-  const [openKey, setOpenKey] = useState(() => current?.planKey ? current.key : null)
+  const [openKey, setOpenKey] = useState(() => current?.planAt ? current.key : null)
   return <>
     <div className="mi-pop-t">Timeline</div>
-    <p className="mi-tlp-hint">Follows the Submission and Procurement status. Change plan dates or skip submission/sample here.</p>
-    <ol className="mi-tlp">
-      {stones.map((s) => {
-        const status = stoneStatus(s, today), open = !!s.planKey && openKey === s.key
-        const canSkip = !s.done && (s.key === 'submitted' || s.key === 'sample')
-        const body = <>
-          <span className="mi-o" aria-hidden="true">{s.done && <Check size={9} strokeWidth={3.4}/>}</span>
-          <span className="mi-tlp-t">{s.title}{s.key === current?.key && <span className="mi-tlp-now">Now</span>}</span>
-          <span className="mi-due" data-tone={status.tone}>{status.text}</span>
-        </>
-        return <li key={s.key} data-state={stoneState(s)} data-open={open || undefined}>
-          {s.planKey
-            ? <button type="button" className="mi-tlp-row" aria-expanded={open} data-autofocus={open || undefined} title="Change the plan date"
-                onClick={() => setOpenKey(open ? null : s.key)}>{body}</button>
-            : <div className="mi-tlp-row" title="Expected 14 days after the submission">{body}</div>}
-          {open && <div className="mi-tlp-act">
-            {!s.skipped && <PlanDate key={`${item.id}:${s.planKey}`} label={`${s.title} plan date`} value={s.plan} onSave={(v) => onPlan(s.planKey!, v)}/>}
-            {canSkip && <div className="mi-tlp-skip">
-              <span className="mi-faint mi-small">{s.key === 'submitted'
-                ? s.skipped ? 'Submission skipped — can order directly.' : 'No submission needed for this material?'
-                : s.skipped ? 'Sample marked not required.' : 'No sample approval needed?'}</span>
-              <button type="button" className="mi-sa-btn" onClick={() => s.key === 'submitted' ? onSub(s.skipped ? 'notsub' : 'notreq') : onSkipSample(!s.skipped)}>
-                {s.key === 'submitted' ? (s.skipped ? 'Require submission' : 'Skip submission') : (s.skipped ? 'Require sample' : 'Skip sample')}
-              </button>
-            </div>}
-          </div>}
-        </li>
-      })}
-    </ol>
+    <p className="mi-tlp-hint">Set plan dates here. Mark steps done, split into batches and record dates in the details panel.</p>
+    <div className="mi-tlp-scroll">
+      {stoneGroups(stones).map((g) => <section key={g.key} className="mi-tlp-g" aria-label={groupTitle(g.stones[0]!)}>
+        <div className="mi-tlp-gh">{groupTitle(g.stones[0]!)}</div>
+        <ol className="mi-tlp">
+          {g.stones.map((s) => {
+            const status = stoneStatus(s, today), open = !!s.planAt && openKey === s.key
+            const canSkip = !s.done && (s.key === 'submitted' || s.key === 'sample')
+            const body = <>
+              <span className="mi-o" aria-hidden="true">{s.done && <Check size={9} strokeWidth={3.4}/>}</span>
+              <span className="mi-tlp-t">{s.title}{s.key === current?.key && <span className="mi-tlp-now">Now</span>}</span>
+              <span className="mi-due" data-tone={status.tone}>{status.text}</span>
+            </>
+            return <li key={s.key} data-state={stoneState(s)} data-open={open || undefined}>
+              {s.planAt
+                ? <button type="button" className="mi-tlp-row" aria-expanded={open} data-autofocus={open || undefined} title="Change the plan date"
+                    onClick={() => setOpenKey(open ? null : s.key)}>{body}</button>
+                : <div className="mi-tlp-row" title="Expected 14 days after the submission">{body}</div>}
+              {open && <div className="mi-tlp-act">
+                {!s.skipped && <PlanDate key={`${item.id}:${s.key}`} label={`${stoneTitle(s)} plan date`} value={s.plan} onSave={(v) => onPlan(s, v)}/>}
+                {canSkip && <div className="mi-tlp-skip">
+                  <span className="mi-faint mi-small">{s.key === 'submitted'
+                    ? s.skipped ? 'Submission skipped — can order directly.' : 'No submission needed for this material?'
+                    : s.skipped ? 'Sample marked not required.' : 'No sample approval needed?'}</span>
+                  <button type="button" className="mi-sa-btn" onClick={() => s.key === 'submitted' ? onSub(s.skipped ? 'notsub' : 'notreq') : onSkipSample(!s.skipped)}>
+                    {s.key === 'submitted' ? (s.skipped ? 'Require submission' : 'Skip submission') : (s.skipped ? 'Require sample' : 'Skip sample')}
+                  </button>
+                </div>}
+              </div>}
+            </li>
+          })}
+        </ol>
+      </section>)}
+    </div>
     <div className="mi-sep"/>
-    <div className="mi-step-links"><button type="button" className="mi-link" onClick={onEditDates}>All dates…</button></div>
+    <div className="mi-step-links"><button type="button" className="mi-link" onClick={onEditDates}>Open timeline in details…</button></div>
   </>
+}
+
+/* ---------------- timeline (D-89): Submission, Order, then one group per production and delivery batch ---------------- */
+interface TimelineActions {
+  /** Sets a step's plan date ('' clears it). */
+  onPlan: (s: Stone, value: string) => void
+  /** Sets the date a done step happened. */
+  onActual: (s: Stone, value: string) => void
+  /** Marks a step done today. */
+  onDone: (s: Stone) => void
+  /** Takes a batch step back (with every later step of that batch). */
+  onUndo: (s: Stone) => void
+  onSkip: (s: Stone) => void
+  onAddBatch: () => void
+  /** Changes one batch (its quantity), or removes it (null). */
+  onBatch: (id: string, change: Partial<Batch> | null) => void
+}
+function groupTitle(first: Stone) {
+  const b = first.batch
+  if (!b) return first.group === 'submission' ? 'Submission' : 'Order'
+  return b.count > 1 ? `Batch ${b.index + 1}` : 'Production and delivery'
+}
+/**
+ * The panel's Timeline (D-89). Every step the material passes, in inset groups: Submission (submitted, approved, sample), the
+ * Order, then each batch's production start, production finish, shipment and arrival, each with its quantity and where it
+ * stands. The step to act on says what to do and has Mark done; every plan date can be set where it is shown, in red while it
+ * is missing. "Add batch" splits a material made or delivered in parts; each batch then has its own dates.
+ */
+function PanelTimeline({ item, today, omitted, act }: { item: MatItem; today: string; omitted: boolean; act: TimelineActions }) {
+  const stones = stonesOf(item, today), current = omitted ? null : currentStone(stones)
+  const ordered = stones.some((s) => s.key === 'ordered' && s.done)
+  const { batches, stored } = batchesOf(item), q = qtyOf(item), qtys = batchQty(batches, orderBase(q))
+  const many = batches.length > 1
+  return <div className="mi-tl">
+    {stoneGroups(stones).map((g) => {
+      const first = g.stones[0]!, b = first.batch, batch = b ? batches[b.index]! : null
+      const groupNow = !omitted && b && ordered ? g.stones.find((s) => !s.done && !s.skipped) : undefined
+      const bst = batch ? batchStage(batch) : null
+      return <section key={g.key} className="mi-tg" aria-label={groupTitle(first)}>
+        <header className="mi-tg-h">
+          <span className="mi-tg-t">{groupTitle(first)}</span>
+          {batch && many && <BatchQty key={`${item.id}:${batch.id}`} value={qtys[b!.index]!} set={typeof batch.qty === 'number'} unit={q.unit}
+            onSave={(v) => act.onBatch(batch.id, { qty: v })}/>}
+          <span className="mi-spacer"/>
+          {bst && <span className="mi-tg-st" data-st={bst}>{BATCH_STAGE_LABEL[bst]}</span>}
+          {batch && stored && many && <button type="button" className="mi-ibtn mi-tg-x" aria-label={`Remove batch ${b!.index + 1}`} title="Remove this batch"
+            onClick={() => act.onBatch(batch.id, null)}><X size={13} aria-hidden="true"/></button>}
+        </header>
+        <ol className="mi-st-list">
+          {g.stones.map((s, i) => <StepRow key={s.key} s={s} today={today} omitted={omitted} isNow={s === current || s === groupNow} act={act}
+            lastDone={!!s.batch?.stored && s.done && !g.stones[i + 1]?.done}/>)}
+        </ol>
+      </section>
+    })}
+    {!omitted && <button type="button" className="mi-tl-add" onClick={act.onAddBatch}>
+      <span className="mi-tl-add-ic" aria-hidden="true"><Plus size={13} strokeWidth={2.6}/></span>
+      <span className="mi-tl-add-t">{many ? 'Add another batch' : 'Split into batches'}<span>{many ? 'Another production run or delivery' : 'For a second production run or delivery'}</span></span>
+    </button>}
+  </div>
+}
+/** One step: its dot on the rail, what it is (or what to do, when it is the step to act on), its dates, and how it compared with the plan. */
+function StepRow({ s, today, omitted, isNow, lastDone, act }: { s: Stone; today: string; omitted: boolean; isNow: boolean; lastDone: boolean; act: TimelineActions }) {
+  const state = s.done ? 'done' : s.skipped ? 'skip' : isNow ? 'now' : 'next'
+  const st = stoneStatus(s, today)
+  const tone = isNow ? st.tone === 'late' ? 'late' : st.tone === 'soon' ? 'soon' : 'now' : undefined
+  const v = s.date && s.plan ? days(s.date, s.plan) : null
+  const canSkip = !s.done && (s.key === 'submitted' || s.key === 'sample')
+  const plan = s.planAt
+    ? <DateField label={`${stoneTitle(s)} plan date`} value={s.plan} plain year empty="Set plan date" onSave={(val) => act.onPlan(s, val)}/>
+    : s.plan ? <span className="mi-num">{DAY_MONTH_YEAR.format(asDate(s.plan))}</span> : null
+  const planBit = plan && <span className="mi-st-bit">{s.planAt ? 'Planned' : 'Expected'} {plan}</span>
+  let detail: ReactNode
+  if (s.skipped) detail = <span className="mi-st-bit">Not required for this material</span>
+  else if (s.done) detail = <>
+    <span className="mi-st-bit">Done {s.doneAt
+      ? <DateField label={`${stoneTitle(s)} date`} value={s.date} plain year empty="Add date" onSave={(val) => act.onActual(s, val)}/>
+      : <span className="mi-faint">by the Procurement status</span>}{s.note ? ` (${s.note})` : ''}</span>
+    {planBit}
+  </>
+  else detail = <>
+    {planBit ?? <span className="mi-st-bit mi-st-miss">No plan date</span>}
+    {!s.plan && s.due && <span className="mi-st-bit mi-st-borrow">Counts as due {shortDate(s.due)}</span>}
+  </>
+  const late = isNow && s.due && st.tone === 'late' ? -days(s.due, today) : null
+  const soon = isNow && s.due && st.tone === 'soon' ? days(s.due, today) : null
+  const right = s.skipped ? <span className="mi-st-tag">Skipped</span>
+    : s.done ? v === null ? <span className="mi-st-tag" data-tone="done">Done</span>
+      : v > 0 ? <span className="mi-st-var" data-tone="late">{v}d late</span>
+      : v < 0 ? <span className="mi-st-var" data-tone="early">{-v}d early</span>
+      : <span className="mi-st-var" data-tone="early">On time</span>
+    : isNow ? <>
+      {late !== null && <span className="mi-tm-chip" data-tone="late">{late}d late</span>}
+      {soon !== null && <span className="mi-tm-chip" data-tone="soon">{soon ? `In ${soon}d` : 'Today'}</span>}
+      <button type="button" className="mi-st-do" onClick={() => act.onDone(s)} aria-label={`Mark ${stoneTitle(s).toLowerCase()} done`}><Check size={12} strokeWidth={2.8} aria-hidden="true"/>Done</button>
+    </>
+    : <span className="mi-st-tag">{omitted ? '—' : 'Next'}</span>
+  return <li className="mi-st" data-state={state} data-tone={tone}>
+    <span className="mi-o" aria-hidden="true">{s.done && <Check size={9} strokeWidth={3.4}/>}</span>
+    <div className="mi-st-main">
+      <div className="mi-st-t">{isNow ? s.batch && s.batch.count > 1 ? BATCH_STEPS.find((x) => x.key === s.batch!.step)!.todo : s.todo : s.title}</div>
+      <div className="mi-st-d">{detail}
+        {canSkip && <button type="button" className="mi-link mi-skip-btn" onClick={() => act.onSkip(s)}>{s.skipped ? 'Require' : 'Skip'}</button>}
+        {lastDone && <button type="button" className="mi-link mi-skip-btn" onClick={() => act.onUndo(s)}>Undo</button>}
+      </div>
+    </div>
+    <div className="mi-st-r">{right}</div>
+  </li>
+}
+/** A batch's quantity in its header, typed in place; an unset one shows its share of the order in grey. */
+function BatchQty({ value, set, unit, onSave }: { value: number; set: boolean; unit: string; onSave: (v: number) => void }) {
+  const [v, setV] = useState(NUM.format(value))
+  const [dirty, setDirty] = useState(false)
+  useEffect(() => { setV(NUM.format(value)); setDirty(false) }, [value])
+  const commit = () => {
+    const x = Number(v.replace(/,/g, ''))
+    if (dirty && Number.isFinite(x) && x >= 0 && x !== value) onSave(x)
+    else setV(NUM.format(value))
+    setDirty(false)
+  }
+  return <label className="mi-tg-q" data-set={set || undefined}>
+    <input inputMode="decimal" aria-label="Batch quantity" value={v} size={Math.max(2, v.length)} onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => { setV(e.target.value); setDirty(true) }} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur() } }}/>
+    {unit && <span>{unit}</span>}
+  </label>
 }

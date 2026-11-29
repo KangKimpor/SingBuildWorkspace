@@ -156,7 +156,7 @@ function withFields(state: MatState, id: string, patch: Partial<Record<FieldKey,
     ...state,
     items: state.items.map((item) => {
       if (item.id !== id) return item
-      const edits: Record<string, number | string | string[] | undefined> = { ...item.edits }
+      const edits: Record<string, FieldValue | undefined> = { ...item.edits }
       for (const [key, value] of Object.entries(patch)) {
         if (value === null || value === undefined) delete edits[key]
         else edits[key] = value

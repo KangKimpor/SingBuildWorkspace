@@ -12,8 +12,9 @@ export type Source = { f: FormulaKey } | { v: Scalar }
 export type ColKey = 'no' | 'pic' | 'bp02' | 'code' | 'description' | 'location' | 'spec' | 'brand' | 'source'
   | 'msPlan' | 'msActual' | 'msApproved' | 'msStatus' | 'ssPlan' | 'ssActual' | 'ssApproved'
   | 'poPlan' | 'poActual' | 'arrPlan' | 'arrActual' | 'procRemarks' | 'unit' | 'lastUpdated'
-  /** App-only plan dates (D-88): when production should finish and when the goods should ship. The workbook has no column for them. */
-  | 'prodPlan' | 'shipPlan'
+  /** App-only plan dates (D-88, D-89): when production should start and finish and when the goods should ship. The workbook has
+   * no column for them. They belong to a material delivered in one batch; split into batches, each batch carries its own. */
+  | 'startPlan' | 'prodPlan' | 'shipPlan'
 
 export const SOURCE_COLS = ['no', 'code', 'description', 'pic', 'bp02', 'location', 'spec', 'brand', 'source'] as const
 export const MS_STATUS_OPTIONS = [
@@ -31,11 +32,25 @@ export const MS_STATUS_OPTIONS = [
 export type EditableColKey = Exclude<ColKey, 'lastUpdated'>
 export type ImageSet = 'image' | 'sample'
 export const MARK_LABELS = { done: 'Completed', tracking: 'On tracking', omit: 'Omitted' } as const
-export type FieldKey = CellKey | EditableColKey | ImageSet
-export type FieldValue = number | string | string[] | null
+/**
+ * One production and delivery batch (D-89). A material ordered once can be made and delivered in parts: each batch has a
+ * quantity and four steps (production started, production finished, shipped, on site), each with a plan date and the date it
+ * happened. An actual is an ISO date, or "done" when it happened on a day nobody recorded. `qty` null: the rest of the order.
+ */
+export interface Batch {
+  id: string
+  qty?: number | null
+  startPlan?: string; start?: string
+  madePlan?: string; made?: string
+  shipPlan?: string; ship?: string
+  arrPlan?: string; arr?: string
+}
+export type FieldKey = CellKey | EditableColKey | ImageSet | 'batches'
+export type FieldValue = number | string | string[] | Batch[] | null
 export type MatEdits = Partial<Record<CellKey, number | string>>
   & Partial<Record<EditableColKey, string>>
   & Partial<Record<ImageSet, string[]>>
+  & { batches?: Batch[] }
 
 export interface MatData {
   cols: Partial<Record<ColKey, Scalar>>        // dates as 'YYYY-MM-DD'; text kept as typed

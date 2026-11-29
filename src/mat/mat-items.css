@@ -1008,3 +1008,82 @@ div.mi-tlp-row { cursor: default; }
   .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 110px 144px 224px 190px minmax(120px, 1fr) minmax(120px, 1fr); min-width: 1180px; }
   .mi-gh { min-width: 1180px; }
 }
+
+/* ---------------- D-89: Apple-style section headers, batches, the full timeline ---------------- */
+/* Section headers read like the large titles of an Apple list: no band, no chips, only type. The top level is a 19 px bold
+   title with air above it, its number in grey before the name; each level below steps in and gets smaller and quieter. The
+   count is plain grey text at the far right, and lateness a red word with a dot beside it. The chevron points right when
+   the section is closed and turns down when it opens. */
+.mi-gh, .mi-gh[data-depth='0'], .mi-list-body > .mi-gh[data-depth='0']:first-child { background: none; box-shadow: none; }
+.mi-row + .mi-gh { box-shadow: inset 0 0.5px 0 var(--mi-sep); }
+.mi-grp { align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 22px 0 calc(12px + var(--depth, 0) * 22px); color: var(--mi-ink); }
+.mi-grp-btn { align-items: baseline; gap: 4px; padding: 3px 8px 3px 2px; margin: -3px 0 -3px -2px; border-radius: 8px; }
+.mi-grp-btn:hover { background: none; }
+.mi-grp-btn:hover .mi-chev { color: var(--mi-ink); }
+.mi-grp-btn:focus-visible { outline: 2px solid var(--mi-accent); outline-offset: 1px; }
+.mi-chev { align-self: center; width: 18px; color: var(--mi-ink-3); transform: rotate(90deg); transition: transform 320ms var(--mi-ease), color 120ms; }
+.mi-grp-btn[aria-expanded='false'] .mi-chev { transform: none; }
+.mi-grp-l { align-items: baseline; gap: 9px; }
+.mi-grp-no, .mi-gh[data-depth='0'] .mi-grp-no { display: inline; min-width: 0; height: auto; padding: 0; border-radius: 0; background: none; color: var(--mi-ink-3); font-size: inherit; font-weight: 500; letter-spacing: inherit; font-variant-numeric: tabular-nums; }
+.mi-grp-meta, .mi-gh:not([data-depth='0']) .mi-grp-meta { display: inline-flex; align-items: baseline; gap: 14px; font-size: 13px; font-weight: 400; letter-spacing: -0.005em; }
+.mi-grp-n { color: var(--mi-ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+.mi-grp-late { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 0; border-radius: 0; background: none; color: var(--mi-red); font-size: inherit; font-weight: 600; line-height: inherit; font-variant-numeric: tabular-nums; }
+.mi-grp-late i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.mi-gh[data-depth='0'] .mi-grp, .mi-list-body > .mi-gh[data-depth='0']:first-child .mi-grp { min-height: 60px; padding-block: 22px 8px; font-size: 19px; font-weight: 700; line-height: 24px; letter-spacing: -0.022em; }
+.mi-list-body > .mi-gh[data-depth='0']:first-child .mi-grp { min-height: 52px; padding-top: 14px; }
+.mi-gh[data-depth='1'] .mi-grp { min-height: 44px; padding-block: 14px 4px; font-size: 15px; font-weight: 650; line-height: 20px; letter-spacing: -0.012em; }
+.mi-gh:is([data-depth='2'], [data-depth='3']) .mi-grp { min-height: 36px; padding-block: 10px 2px; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--mi-ink-2); }
+.mi-gh:is([data-depth='2'], [data-depth='3']) .mi-grp-meta { font-size: 12px; }
+.mi-gh[data-depth='0'] .mi-chev { width: 20px; }
+
+/* More room between Timeline and Quantity: the Quantity column is wider by the gap it keeps on its left. */
+.mi-grid > .mi-c-qty { padding-inline-start: 24px; }
+@container mi (min-width: 1380px) {
+  .mi-grid { grid-template-columns: var(--mi-lead) minmax(170px, 1.3fr) 112px 146px 248px 244px minmax(160px, 1.1fr) minmax(160px, 1.1fr); min-width: 1396px; }
+  .mi-gh { min-width: 1396px; }
+}
+@container mi (min-width: 761px) and (max-width: 1379px) {
+  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 110px 144px 224px 212px minmax(120px, 1fr) minmax(120px, 1fr); min-width: 1204px; }
+  .mi-grid > .mi-c-qty { padding-inline-start: 22px; }
+  .mi-gh { min-width: 1204px; }
+}
+
+/* Procurement cell: a material split into batches says how they stand under its capsule. */
+.mi .mi-cell.mi-stage-cell:has(.mi-bn) { flex-direction: column; gap: 3px; }
+.mi-bn { font-size: 11px; font-weight: 500; line-height: 14px; color: var(--mi-ink-3); white-space: nowrap; }
+
+/* The List bar: one segment per step, grouped (Submission, Order, each batch) with a wider gap between groups. */
+.mi-tm-bar { display: flex; gap: 5px; grid-template-columns: none; }
+.mi-tm-g { display: grid; flex-basis: 0; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
+
+/* Panel timeline: each group an inset card (Submission, Order, each batch) with its title, the batch quantity and where it
+   stands, then the steps on a rail. */
+.mi-tl { display: grid; gap: 12px; }
+.mi-tg, .mi-tg + .mi-tg { margin: 0; border-radius: 14px; background: #f5f5f7; }
+.mi-tg-h { justify-content: flex-start; gap: 8px; min-height: 22px; margin: 0; padding: 11px 12px 2px 14px; font-size: 13px; letter-spacing: normal; text-transform: none; }
+.mi-tg-t { font-size: 13px; font-weight: 650; letter-spacing: -0.01em; color: var(--mi-ink); }
+.mi-tg-q { display: inline-flex; align-items: baseline; gap: 3px; height: 22px; padding: 0 7px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 0.5px var(--mi-sep-2); font-size: 12px; color: var(--mi-ink-3); cursor: text; }
+.mi-tg-q:focus-within { box-shadow: 0 0 0 1px var(--mi-accent), 0 0 0 3px var(--mi-accent-soft); }
+.mi .mi-tg-q input { width: auto; min-width: 2ch; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; font: inherit; font-weight: 600; line-height: 22px; color: var(--mi-ink); font-variant-numeric: tabular-nums; field-sizing: content; }
+.mi-tg-q:not([data-set]) input { color: var(--mi-ink-3); }
+.mi-tg-st { height: 20px; padding: 0 8px; border-radius: 10px; background: rgb(118 118 128 / 0.12); font-size: 11px; font-weight: 600; line-height: 20px; color: var(--mi-ink-2); white-space: nowrap; }
+.mi-tg-st[data-st='production'], .mi-tg-st[data-st='waiting'] { background: rgb(255 149 0 / 0.14); color: #a34400; }
+.mi-tg-st[data-st='shipping'] { background: rgb(0 113 227 / 0.1); color: #0058b0; }
+.mi-tg-st[data-st='onsite'] { background: rgb(52 199 89 / 0.16); color: #1d7a35; }
+.mi-panel .mi-tg-x { width: 24px; height: 24px; margin-right: -4px; color: var(--mi-ink-3); }
+.mi-tg .mi-st-list { padding: 2px 12px 6px 14px; }
+.mi-st-borrow { color: var(--mi-ink-3); }
+.mi-st-r { display: flex; align-items: center; gap: 8px; }
+.mi-panel .mi-st-do { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px 0 8px; border: 0; border-radius: 12px; background: var(--mi-accent); color: #fff; font-size: 12px; font-weight: 600; transition: background-color 120ms, transform 100ms ease-out; }
+.mi-panel .mi-st-do:hover { background: var(--mi-accent-press); }
+.mi-panel .mi-st-do:active { transform: scale(0.96); }
+.mi-panel .mi-tl-add { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px dashed rgb(60 60 67 / 0.2); border-radius: 14px; background: none; color: var(--mi-blue); text-align: start; transition: background-color 120ms, border-color 120ms; }
+.mi-panel .mi-tl-add:hover { border-color: rgb(0 102 204 / 0.4); background: rgb(0 113 227 / 0.04); }
+.mi-tl-add-ic { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: rgb(0 113 227 / 0.1); }
+.mi-tl-add-t { display: grid; font-size: 13px; font-weight: 600; line-height: 17px; }
+.mi-tl-add-t span { font-size: 11.5px; font-weight: 400; color: var(--mi-ink-3); }
+
+/* Timeline popover: the same groups under small headings, scrolling inside when there are many batches. */
+.mi-tlp-scroll { max-height: min(60vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.mi-tlp-gh { padding: 8px 12px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mi-ink-3); }
+.mi-tlp-g + .mi-tlp-g { margin-top: 2px; box-shadow: inset 0 0.5px 0 var(--mi-sep); }

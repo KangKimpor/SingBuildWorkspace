@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { nextOf, onsitePatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch } from './stage'
+import { batchesPatch, nextOf, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch } from './stage'
 import type { MatItem } from './types'
 
 const item = (cols: MatItem['data']['cols'], qty: [number, number, number] = [10, 0, 0], edits: MatItem['edits'] = {}): MatItem => ({
@@ -168,4 +168,41 @@ test('materials can skip submission and sample stages and order directly', () =>
   const skippedSample: MatItem = { ...direct, edits: { ...(sSkip as MatItem['edits']) } }
   expect(sampleSkipped(skippedSample)).toBe(true)
   expect(sampleSkipPatch(skippedSample, false)).toEqual({ ssApproved: null })
+})
+
+test('a material split into batches takes its Procurement stage from the furthest batch (D-89)', () => {
+  const ordered = item({ poActual: '2026-10-01' }, [10, 10, 0])
+  const two = (b: MatItem['edits']['batches']) => ({ ...ordered, edits: { batches: b } })
+  expect(procurementOf(two([{ id: 'b1', qty: 6 }, { id: 'b2', qty: 4 }]))).toBe('ordered')
+  expect(procurementOf(two([{ id: 'b1', qty: 6, start: 'done', made: '2026-11-01' }, { id: 'b2', qty: 4, start: 'done' }]))).toBe('waiting')
+  expect(procurementOf(two([{ id: 'b1', qty: 6, arr: '2026-11-10' }, { id: 'b2', qty: 4, start: 'done' }]))).toBe('partial')
+  expect(procurementOf(two([{ id: 'b1', qty: 6, arr: '2026-11-10' }, { id: 'b2', qty: 4, arr: 'done' }]))).toBe('onsite')
+})
+
+test('a partly delivered material splits into the delivered part and the balance, and the timeline has a group per batch', () => {
+  const partial = item({ poActual: '2026-10-01', arrPlan: '2026-12-01' }, [10, 10, 4])
+  const batches = withNewBatch(partial)
+  expect(batches).toMatchObject([{ id: 'b1', qty: 4, arr: 'done' }, { id: 'b2', qty: 6, arrPlan: '2026-12-01' }])
+  const split = { ...partial, edits: { batches } }
+  const stones = stonesOf(split, '2026-11-25')
+  expect(stones.filter((s) => s.group === 'batch')).toHaveLength(8)
+  expect(nextOf(split, '2026-11-25')).toMatchObject({ label: 'Start production · Batch 2', date: '2026-12-01', diff: 6 })
+})
+
+test('saving batches keeps the workbook summary in step: order, on site, arrival and percentages', () => {
+  const ordered = item({}, [10, 0, 0])
+  const patch = batchesPatch(ordered, [{ id: 'b1', qty: 6, arr: '2026-11-20' }, { id: 'b2', qty: 4, ship: '2026-11-22', shipPlan: '2026-11-21', arrPlan: '2026-12-05' }], '2026-11-25')
+  expect(patch).toMatchObject({ poActual: '2026-11-25', po: 10, onsite: 6, production: 1, shipping: 0.4, arrPlan: '2026-12-05' })
+  expect(patch).not.toHaveProperty('arrActual')
+  const done = batchesPatch(ordered, [{ id: 'b1', qty: 6, arr: '2026-11-20' }, { id: 'b2', qty: 4, arr: '2026-11-24' }], '2026-11-25')
+  expect(done).toMatchObject({ onsite: 10, arrActual: '2026-11-24', production: 1 })
+})
+
+test('moving Procurement moves every batch, keeping dates already recorded', () => {
+  const it = { ...item({ poActual: '2026-10-01' }, [10, 10, 0]), edits: { batches: [{ id: 'b1', qty: 6, start: '2026-10-10' }, { id: 'b2', qty: 4 }] } }
+  expect(procurementPatch(it, 'shipping', '2026-11-25').batches).toEqual([
+    { id: 'b1', qty: 6, start: '2026-10-10', made: 'done', ship: '2026-11-25' },
+    { id: 'b2', qty: 4, start: 'done', made: 'done', ship: '2026-11-25' },
+  ])
+  expect(procurementPatch(it, 'ordered', '2026-11-25').batches).toEqual([{ id: 'b1', qty: 6 }, { id: 'b2', qty: 4 }])
 })

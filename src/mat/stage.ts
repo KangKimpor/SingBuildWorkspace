@@ -1,5 +1,5 @@
 import { colPatchValue, effective, effectiveCol, formatCol, isIsoDate, n } from './formulas'
-import type { CellKey, EditableColKey, FieldKey, FieldValue, MatItem } from './types'
+import type { Batch, CellKey, EditableColKey, FieldKey, FieldValue, MatItem } from './types'
 
 /**
  * The item-centric view of a material (D-57): one derived stage and one next step per row,
@@ -76,7 +76,21 @@ export function submissionOf(item: MatItem): SubStage {
   if (date(item, 'msActual') || /under review/i.test(status)) return 'review'
   return 'notsub'
 }
+/**
+ * The Procurement stage (D-69, D-89). Split into batches, it is the furthest any batch has got: every batch on site is On site,
+ * some on site is Partly on site, otherwise the furthest of Shipping, Waiting for shipment, Production and Ordered. Delivered as
+ * one, it is read from the workbook's order date and quantities and its production, waiting and shipping percentages.
+ */
 export function procurementOf(item: MatItem): ProcStage {
+  const stored = storedBatches(item)
+  if (!stored) return workbookProcurement(item)
+  const q = qtyOf(item), st = stored.map(batchStage)
+  if (st.every((s) => s === 'onsite') || (q.total > 0 && q.onsite >= q.total)) return 'onsite'
+  if (st.includes('onsite') || q.onsite > 0) return 'partial'
+  for (const s of ['shipping', 'waiting', 'production'] as const) if (st.includes(s)) return s
+  return !date(item, 'poActual') && q.po <= 0 ? 'none' : 'ordered'
+}
+function workbookProcurement(item: MatItem): ProcStage {
   const q = qtyOf(item)
   if (q.total > 0 ? q.onsite >= q.total : !!date(item, 'arrActual')) return 'onsite'
   if (q.onsite > 0) return 'partial'
@@ -108,26 +122,22 @@ export function stageOf(item: MatItem): StageId {
 
 /** `expected`: the date is derived (approval 14 days after submission), not a plan column. */
 export interface NextStep { label: string; date: string | null; diff: number | null; done: boolean; expected: boolean }
-/** What has to happen next and when it was planned. Approval has no plan column: it is due 14 days after submission. */
+const NEXT = new WeakMap<MatItem, { today: string; next: NextStep }>()
+/**
+ * What has to happen next and when it is due (D-89): the timeline's current step, leaving out the sample (it runs beside the
+ * main flow) and, once the order is placed, submission steps nobody recorded. A step with no plan date of its own is due by the
+ * next plan date in its batch (production start by the production finish plan, and so on, down to the arrival plan), so the Late
+ * and Due counts do not wait for every date to be entered.
+ */
 export function nextOf(item: MatItem, today: string): NextStep {
-  const submitted = date(item, 'msActual')
-  const plan: Record<StageId, [string, string | null]> = {
-    notsub: ['Submit material', date(item, 'msPlan')],
-    review: ['Get approval', submitted && addDaysIso(submitted, 14)],
-    revise: ['Resubmit', submitted && addDaysIso(submitted, 10)],
-    approved: ['Place order', date(item, 'poPlan')],
-    notreq: ['Place order', date(item, 'poPlan')],
-    // Production and shipping have their own plan dates (D-88); without one, the arrival plan stands in, as before.
-    ordered: ['Start production', date(item, 'prodPlan') ?? date(item, 'arrPlan')],
-    production: ['Finish production', date(item, 'prodPlan') ?? date(item, 'arrPlan')],
-    waiting: ['Ship', date(item, 'shipPlan') ?? date(item, 'arrPlan')],
-    shipping: ['Arrival on site', date(item, 'arrPlan')],
-    partial: ['Balance delivery', date(item, 'arrPlan')],
-    onsite: ['Complete', null],
-  }
-  const stage = stageOf(item)
-  const [label, when] = plan[stage]
-  return { label, date: when, diff: when ? days(when, today) : null, done: stage === 'onsite', expected: stage === 'review' || stage === 'revise' }
+  const hit = NEXT.get(item)
+  if (hit && hit.today === today) return hit.next
+  const cur = mainStone(stonesOf(item, today))
+  const next: NextStep = cur
+    ? { label: cur.todo, date: cur.due || null, diff: cur.due ? days(cur.due, today) : null, done: false, expected: cur.key === 'approved' }
+    : { label: 'Complete', date: null, diff: null, done: true, expected: false }
+  NEXT.set(item, { today, next })
+  return next
 }
 
 export const ATTENTION = [
@@ -184,6 +194,21 @@ export function submissionPatch(item: MatItem, to: SubStage, on: string): Patch 
  * never overwritten.
  */
 export function procurementPatch(item: MatItem, to: Exclude<ProcStage, 'partial'>, on: string): Patch {
+  const stored = storedBatches(item)
+  // Split into batches (D-89): the status moves every batch to that step (keeping dates already recorded, clearing later ones),
+  // and the workbook columns follow the batches.
+  if (stored) {
+    const step = PROC_STEP[to], upTo = step ? BATCH_STEP_KEYS.indexOf(step) : -1
+    const next = stored.map((b) => {
+      let out = upTo < BATCH_STEP_KEYS.length - 1 ? setBatchStep(b, BATCH_STEP_KEYS[upTo + 1]!, '') : { ...b }
+      if (step) out = setBatchStep(out, step, isDone(out[step]) ? out[step]! : on)
+      return out
+    })
+    const patch = batchesPatch(item, next, on), q = qtyOf(item)
+    if (to === 'none') { if (date(item, 'poActual')) col(item, 'poActual', '', patch); if (q.po > 0) patch.po = cellPatch(item, 'po', 0) }
+    else if (!date(item, 'poActual')) { col(item, 'poActual', on, patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
+    return patch
+  }
   const patch: Patch = {}, q = qtyOf(item)
   const keep = (key: EditableColKey) => date(item, key) ?? on
   const clearDate = (key: EditableColKey) => { if (date(item, key)) col(item, key, '', patch) }
@@ -266,7 +291,8 @@ export function snapshot(item: MatItem, patch: Patch): Patch {
 export function effectivePatch(item: MatItem, patch: Patch): Patch {
   const edits = item.edits as Record<string, FieldValue | undefined>
   const out: Patch = {}
-  for (const [key, value] of Object.entries(patch) as [FieldKey, FieldValue][]) if ((edits[key] ?? null) !== value) out[key] = value
+  const same = (a: FieldValue | undefined, b: FieldValue) => a === b || (typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
+  for (const [key, value] of Object.entries(patch) as [FieldKey, FieldValue][]) if (!same(edits[key] ?? null, value)) out[key] = value
   return out
 }
 
@@ -306,3 +332,197 @@ export function sectionTree(rows: MatItem[]): SectionTree {
   }
   return { sections, pathOf }
 }
+
+/* ---------------- batches and the timeline (D-89) ---------------- */
+
+export type BatchStep = 'start' | 'made' | 'ship' | 'arr'
+type BatchPlan = 'startPlan' | 'madePlan' | 'shipPlan' | 'arrPlan'
+export const BATCH_STEP_KEYS: readonly BatchStep[] = ['start', 'made', 'ship', 'arr']
+type BatchProc = Exclude<ProcStage, 'none' | 'ordered' | 'partial'>
+/**
+ * The four steps every batch passes, after the order. `col`: where a material delivered as one batch keeps the step's plan date
+ * (Production finished keeps D-88's `prodPlan`); `stage`: the Procurement stage that marks the step done.
+ */
+export const BATCH_STEPS: readonly { key: BatchStep; plan: BatchPlan; col: EditableColKey; title: string; todo: string; stage: BatchProc }[] = [
+  { key: 'start', plan: 'startPlan', col: 'startPlan', title: 'Production started', todo: 'Start production', stage: 'production' },
+  { key: 'made', plan: 'madePlan', col: 'prodPlan', title: 'Production finished', todo: 'Finish production', stage: 'waiting' },
+  { key: 'ship', plan: 'shipPlan', col: 'shipPlan', title: 'Shipped', todo: 'Ship', stage: 'shipping' },
+  { key: 'arr', plan: 'arrPlan', col: 'arrPlan', title: 'On site', todo: 'Deliver to site', stage: 'onsite' },
+]
+/** The batch step each Procurement stage reaches (none and Ordered reach none of them). */
+const PROC_STEP: Record<Exclude<ProcStage, 'partial'>, BatchStep | null> = { none: null, ordered: null, production: 'start', waiting: 'made', shipping: 'ship', onsite: 'arr' }
+/** A step that happened on a day nobody recorded. */
+export const DONE = 'done'
+export const isDone = (v: string | undefined) => v === DONE || isIsoDate(v)
+export type BatchStage = 'planned' | 'production' | 'waiting' | 'shipping' | 'onsite'
+export const BATCH_STAGE_LABEL: Record<BatchStage, string> = { planned: 'Not started', production: 'In production', waiting: 'Waiting for shipment', shipping: 'Shipping', onsite: 'On site' }
+
+/** The batches a person has set up, or null for a material delivered as one (read from the workbook columns). */
+export function storedBatches(item: MatItem): Batch[] | null {
+  const b = item.edits.batches
+  return Array.isArray(b) && b.length ? b : null
+}
+/** How far a batch has got: its furthest step done. */
+export function batchStage(b: Batch): BatchStage {
+  return isDone(b.arr) ? 'onsite' : isDone(b.ship) ? 'shipping' : isDone(b.made) ? 'waiting' : isDone(b.start) ? 'production' : 'planned'
+}
+/**
+ * A material's batches. Until someone splits it, a material is one batch read from the workbook: its plan dates from the plan
+ * columns, its steps done by the Procurement stage, its arrival from the arrival date.
+ */
+export function batchesOf(item: MatItem): { batches: Batch[]; stored: boolean } {
+  const stored = storedBatches(item)
+  if (stored) return { batches: stored, stored: true }
+  const proc = workbookProcurement(item), at = (...s: ProcStage[]) => s.includes(proc) ? DONE : undefined
+  const iso = (key: EditableColKey) => date(item, key) ?? undefined
+  return { stored: false, batches: [{
+    id: 'b1', qty: null,
+    startPlan: iso('startPlan'), start: at('production', 'waiting', 'shipping', 'partial', 'onsite'),
+    madePlan: iso('prodPlan'), made: at('waiting', 'shipping', 'partial', 'onsite'),
+    shipPlan: iso('shipPlan'), ship: at('shipping', 'partial', 'onsite'),
+    arrPlan: iso('arrPlan'), arr: proc === 'onsite' ? iso('arrActual') ?? DONE : undefined,
+  }] }
+}
+/** The quantity the batches share: the ordered quantity, else the total. */
+export const orderBase = (q: Qty) => q.po > 0 ? q.po : q.total
+/** Each batch's quantity: its own, or an even share of what the others leave (`qty` null: the rest of the order). */
+export function batchQty(batches: Batch[], base: number): number[] {
+  const set = batches.reduce((s, b) => s + (typeof b.qty === 'number' ? b.qty : 0), 0)
+  const open = batches.filter((b) => typeof b.qty !== 'number').length
+  const rest = open ? Math.max(0, base - set) / open : 0
+  return batches.map((b) => typeof b.qty === 'number' ? b.qty : rest)
+}
+/** Marks a step done on `value` (a date or DONE) and any earlier unmarked step done with it; '' clears the step and every later one. */
+export function setBatchStep(b: Batch, step: BatchStep, value: string): Batch {
+  const i = BATCH_STEP_KEYS.indexOf(step), out: Batch = { ...b }
+  if (value) {
+    out[step] = value
+    for (const k of BATCH_STEP_KEYS.slice(0, i)) if (!isDone(out[k])) out[k] = DONE
+  } else for (const k of BATCH_STEP_KEYS.slice(i)) delete out[k]
+  return out
+}
+const round3 = (v: number) => Math.round(v * 1000) / 1000
+/**
+ * The batches as they will be with one more (D-89). A material delivered as one becomes batch 1; when part of it is already on
+ * site, that part is batch 1 (delivered) and the balance batch 2. Otherwise the new batch takes what the others leave of the
+ * order, or half of the last batch when they already cover it.
+ */
+export function withNewBatch(item: MatItem): Batch[] {
+  const { batches, stored } = batchesOf(item), q = qtyOf(item), base = orderBase(q)
+  const ids = batches.map((b) => Number(/^b(\d+)$/.exec(b.id)?.[1] ?? 0))
+  const id = `b${Math.max(batches.length, ...ids) + 1}`
+  if (!stored && workbookProcurement(item) === 'partial' && base > 0 && q.onsite < base) {
+    const first: Batch = { ...batches[0]!, qty: q.onsite, arr: date(item, 'arrActual') ?? DONE }
+    return [first, { id, qty: round3(base - q.onsite), arrPlan: first.arrPlan }]
+  }
+  if (base <= 0) return [...batches, { id, qty: null }]
+  const qty = batchQty(batches, base)
+  const list = batches.map((b, i) => ({ ...b, qty: round3(qty[i]!) }))
+  const left = round3(base - qty.reduce((a, b) => a + b, 0))
+  if (left > 0) return [...list, { id, qty: left }]
+  const last = list.at(-1)!, half = Math.floor((last.qty ?? 0) / 2 * 1000) / 1000
+  last.qty = round3((last.qty ?? 0) - half)
+  return [...list, { id, qty: half }]
+}
+/**
+ * Saves the batches and keeps the workbook's summary of them in step, so the Sheet and the export agree with the List: the
+ * latest arrival plan, and (when a step or a quantity changed) the order, the quantity on site, the arrival date, and the
+ * production and shipping percentages (the share of the order started, and the share on the way; Waiting for shipment is the
+ * workbook's own formula over them).
+ */
+export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
+  const patch: Patch = { batches: next }
+  const latest = (list: (string | undefined)[]) => list.filter((v): v is string => isIsoDate(v)).sort().at(-1)
+  const plan = latest(next.map((b) => b.arrPlan))
+  if (plan && plan !== date(item, 'arrPlan')) col(item, 'arrPlan', plan, patch)
+  const shape = (list: Batch[]) => JSON.stringify(list.map((b) => [b.qty ?? null, batchStage(b)]))
+  if (storedBatches(item) && shape(batchesOf(item).batches) === shape(next)) return patch
+  const q = qtyOf(item), base = orderBase(q), qty = batchQty(next, base), st = next.map(batchStage)
+  const share = (test: (s: BatchStage) => boolean) => next.reduce((sum, _, i) => sum + (test(st[i]!) ? qty[i]! : 0), 0)
+  const setCell = (key: 'po' | 'onsite' | 'production' | 'shipping', value: number) => { if (n(effective(item)[key]) !== value) patch[key] = cellPatch(item, key, value) }
+  const all = st.every((s) => s === 'onsite')
+  // A batch under way means the order was placed; one already ordered by quantity keeps its (missing) date rather than a made-up one.
+  if (st.some((s) => s !== 'planned') && !date(item, 'poActual') && q.po <= 0) { col(item, 'poActual', on, patch); if (q.total > 0) setCell('po', q.total) }
+  if (all) col(item, 'arrActual', latest(next.map((b) => b.arr)) ?? date(item, 'arrActual') ?? on, patch)
+  else if (date(item, 'arrActual')) col(item, 'arrActual', '', patch)
+  if (base > 0) {
+    setCell('onsite', all ? Math.max(q.onsite, q.total > 0 ? q.total : base) : round3(share((s) => s === 'onsite')))
+    setCell('production', round3(Math.min(1, share((s) => s !== 'planned') / base)))
+    setCell('shipping', round3(Math.min(1, share((s) => s === 'shipping') / base)))
+    setPct(item, 'waiting', null, patch)
+  }
+  return patch
+}
+
+/** Where a timeline date is kept: a workbook column, or a field of one batch. */
+export type DateTarget = { col: EditableColKey } | { batch: string; field: BatchPlan | BatchStep }
+/**
+ * One point on the timeline (D-66, D-88, D-89): submitted, approved and the sample on the Submission side; the order; then each
+ * batch's production start and finish, shipment and arrival. A step is done by its date, or by the stage the material is in (an
+ * approved status with no approval date is still approved). An unfinished step past its due date is late. A skipped step (D-69:
+ * no submission or no sample needed) is neither done nor late, and the material moves past it.
+ */
+export interface Stone {
+  key: string
+  group: 'submission' | 'order' | 'batch'
+  title: string
+  /** What the step asks for while it is the one the material is at ("Place order", not "Order placed"). */
+  todo: string
+  /** Its own plan date ('' when none). */
+  plan: string
+  /** The plan date, or the next plan date in its batch standing in for it ('' when none). */
+  due: string
+  planAt: DateTarget | null
+  /** Where the date it happened is recorded; null when only the Procurement status marks it. */
+  doneAt: DateTarget | null
+  batch?: { id: string; index: number; count: number; step: BatchStep; stored: boolean; stage: BatchProc }
+  /** The real date it was reached, when there is one; `note` holds workbook text such as "TBC" in that column. */
+  date: string; note: string; done: boolean; late: boolean; skipped: boolean; sub?: string
+}
+type StoneInput = Omit<Stone, 'done' | 'late' | 'skipped' | 'due' | 'date' | 'note'> & { reached: boolean; skip: boolean; due?: string; date?: string; note?: string }
+const STONES = new WeakMap<MatItem, { today: string; stones: Stone[] }>()
+export function stonesOf(item: MatItem, today: string): Stone[] {
+  const hit = STONES.get(item)
+  if (hit && hit.today === today) return hit.stones
+  const iso = (key: EditableColKey) => date(item, key) ?? ''
+  const raw = (key: EditableColKey) => { const v = text(item, key); return v && !isIsoDate(effectiveCol(item, key)) ? v : '' }
+  const sub = submissionOf(item), proc = procurementOf(item), submitted = iso('msActual'), noSub = sub === 'notreq'
+  const out: Stone[] = []
+  const add = ({ reached, skip, ...s }: StoneInput) => {
+    const colAt = s.doneAt && 'col' in s.doneAt ? s.doneAt.col : null
+    const date = s.date ?? (colAt ? iso(colAt) : '')
+    const done = !!date || reached, skipped = skip && !done, due = s.due ?? s.plan
+    out.push({ ...s, due, date, note: skipped ? '' : s.note ?? (colAt ? raw(colAt) : ''), done, skipped, late: !done && !skipped && !!due && days(due, today) < 0 })
+  }
+  add({ key: 'submitted', group: 'submission', title: 'Material submitted', todo: 'Submit material', plan: iso('msPlan'), planAt: { col: 'msPlan' }, doneAt: { col: 'msActual' }, reached: sub !== 'notsub' && !noSub, skip: noSub })
+  add({ key: 'approved', group: 'submission', title: 'Material approved', todo: sub === 'revise' ? 'Resubmit' : 'Get approval', plan: submitted ? addDaysIso(submitted, sub === 'revise' ? 10 : 14) : '', planAt: null, doneAt: { col: 'msApproved' }, reached: sub === 'approved', skip: noSub, sub: text(item, 'msStatus') })
+  add({ key: 'sample', group: 'submission', title: 'Sample approved', todo: 'Get sample approved', plan: iso('ssPlan'), planAt: { col: 'ssPlan' }, doneAt: { col: 'ssApproved' }, reached: /^approved/i.test(raw('ssApproved')), skip: sampleSkipped(item) })
+  add({ key: 'ordered', group: 'order', title: 'Order placed', todo: 'Place order', plan: iso('poPlan'), planAt: { col: 'poPlan' }, doneAt: { col: 'poActual' }, reached: proc !== 'none', skip: false })
+  const { batches, stored } = batchesOf(item), count = batches.length
+  batches.forEach((b, index) => BATCH_STEPS.forEach((st, si) => {
+    const v = b[st.key], plan = isIsoDate(b[st.plan]) ? b[st.plan]! : ''
+    const todo = count > 1 ? `${st.todo} · Batch ${index + 1}` : st.key === 'arr' && proc === 'partial' ? 'Deliver the balance' : st.todo
+    add({
+      key: `${b.id}:${st.key}`, group: 'batch', title: st.key === 'arr' && count === 1 ? 'Fully on site' : st.title, todo, plan,
+      due: BATCH_STEPS.slice(si).map((x) => b[x.plan]).find((p): p is string => isIsoDate(p)) ?? '',
+      planAt: stored ? { batch: b.id, field: st.plan } : { col: st.col },
+      doneAt: stored ? { batch: b.id, field: st.key } : st.key === 'arr' ? { col: 'arrActual' } : null,
+      batch: { id: b.id, index, count, step: st.key, stored, stage: st.stage },
+      date: isIsoDate(v) ? v : '', note: !stored && st.key === 'arr' ? raw('arrActual') : '',
+      reached: BATCH_STEP_KEYS.slice(si).some((k) => isDone(b[k])), skip: false,
+    })
+  }))
+  STONES.set(item, { today, stones: out })
+  return out
+}
+const open = (s: Stone) => !s.done && !s.skipped
+/**
+ * The step that decides what happens next: the first one not done or skipped, leaving out the sample (it runs beside the main
+ * flow) and, once the order is placed, submission steps nobody recorded (the material has moved on without them).
+ */
+export function mainStone(stones: Stone[]): Stone | null {
+  const ordered = stones.some((s) => s.group !== 'submission' && s.done)
+  return stones.find((s) => open(s) && s.key !== 'sample' && !(ordered && s.group === 'submission')) ?? null
+}
+/** The step a material is at: the main step, else the sample when it is all that is left. */
+export const currentStone = (stones: Stone[]) => mainStone(stones) ?? stones.find((s) => open(s) && s.key === 'sample') ?? null

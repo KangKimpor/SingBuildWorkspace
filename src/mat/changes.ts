@@ -34,6 +34,9 @@ function changedColumns(item: MatItem, remarks: Record<string, string>, week: st
         if (now[key as CellKey] !== then[key as CellKey]) out.add(key)
       } else if (IMAGE_KEYS.has(key)) {
         if (!sameList(effectiveImages(item, key as ImageSet), effectiveImages(base, key as ImageSet))) out.add(key)
+      } else if (key === 'batches') {
+        // Batches (D-89) are a list: compared by value, not by reference.
+        if (JSON.stringify(item.edits.batches ?? null) !== JSON.stringify(base.edits.batches ?? null)) out.add(key)
       } else if ((effectiveCol(item, key as ColKey) ?? '') !== (effectiveCol(base, key as ColKey) ?? '')) {
         out.add(key)
       }
@@ -66,5 +69,6 @@ export function previousCellValue(item: MatItem, colKey: string): string {
     const count = effectiveImages(base, colKey as ImageSet).length
     return count === 1 ? '1 photo' : `${count} photos`
   }
+  if (colKey === 'batches') return base.edits.batches?.length ? `${base.edits.batches.length} batches` : 'One batch'
   return formatCol(effectiveCol(base, colKey as ColKey)) || 'Empty'
 }
