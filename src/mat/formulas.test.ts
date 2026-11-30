@@ -261,6 +261,7 @@ describe('formatCell', () => {
   it('shows percent cells as whole percent', () => {
     expect(formatCell('placed', 0.52)).toBe('52%')
     expect(formatCell('arrived', 1)).toBe('100%')
+    expect(formatCell('production', 1 / 3)).toBe('33.3%')
   })
   it('shows quantities with thousands separators and up to 2 decimals', () => {
     expect(formatCell('total', 1200)).toBe('1,200')

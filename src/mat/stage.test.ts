@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { batchesPatch, nextOf, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch } from './stage'
+import { effective } from './formulas'
 import type { MatItem } from './types'
 
 const item = (cols: MatItem['data']['cols'], qty: [number, number, number] = [10, 0, 0], edits: MatItem['edits'] = {}): MatItem => ({
@@ -111,16 +112,22 @@ test('submission and procurement are separate tracks, with Production, Waiting f
   const withFormulas: MatItem = { ...ordered, data: { ...ordered.data, cells: { ...ordered.data.cells, production: { v: 0 }, waiting: { f: 'waiting' }, shipping: { v: 0 }, arrived: { f: 'arrived' } } } }
   expect([submissionOf(withFormulas), procurementOf(withFormulas), stageOf(withFormulas)]).toEqual(['review', 'ordered', 'ordered'])
 
+  // D-98: Production In Progress stays 0 until production has finished; the started batch is kept as a one-batch edit.
   const inProdPatch = procurementPatch(withFormulas, 'production', '2026-11-25')
-  expect(inProdPatch).toMatchObject({ production: 1, waiting: 0 })
+  expect(inProdPatch).toMatchObject({ batches: [{ id: 'b1', start: '2026-11-25' }] })
+  expect(inProdPatch).not.toHaveProperty('production')
+  expect(inProdPatch).not.toHaveProperty('waiting')
   expect(inProdPatch).not.toHaveProperty('msStatus')
   const inProd: MatItem = { ...withFormulas, edits: { ...(inProdPatch as MatItem['edits']) } }
   expect(procurementOf(inProd)).toBe('production')
 
+  // Production finished: 100%, and the workbook's waiting formula shows it as waiting for shipment.
   const waitPatch = procurementPatch(inProd, 'waiting', '2026-11-25')
-  expect(waitPatch).toMatchObject({ waiting: null })
-  const waiting: MatItem = { ...withFormulas, edits: { ...inProd.edits, waiting: undefined } }
+  expect(waitPatch).toMatchObject({ production: 1 })
+  expect(waitPatch).not.toHaveProperty('waiting')
+  const waiting: MatItem = { ...withFormulas, edits: { ...inProd.edits, ...(waitPatch as MatItem['edits']) } }
   expect(procurementOf(waiting)).toBe('waiting')
+  expect(effective(waiting)).toMatchObject({ production: 1, waiting: 1, shipping: 0 })
 
   // When a row has no formula for waiting (or a text total), moving to Waiting still sets waiting to 100%.
   const textTotal: MatItem = { ...ordered, data: { ...ordered.data, cells: { total: { v: 'As per BOQ' }, po: { v: 10 }, onsite: { v: 0 }, waiting: { f: 'waiting' } } } }
@@ -128,17 +135,25 @@ test('submission and procurement are separate tracks, with Production, Waiting f
   expect(textWait).toMatchObject({ production: 1, waiting: 1 })
   expect(procurementOf({ ...textTotal, edits: { ...(textWait as MatItem['edits']) } })).toBe('waiting')
 
+  // On the way: Shipping On The Way stays 0 until it arrives, and waiting is held at 0.
   const shipPatch = procurementPatch(waiting, 'shipping', '2026-11-25')
-  expect(shipPatch).toMatchObject({ shipping: 1 })
-  const shipping: MatItem = { ...withFormulas, edits: { ...(shipPatch as MatItem['edits']) } }
+  expect(shipPatch).toMatchObject({ waiting: 0 })
+  expect(shipPatch).not.toHaveProperty('shipping')
+  const shipping: MatItem = { ...withFormulas, edits: { ...waiting.edits, ...(shipPatch as MatItem['edits']) } }
   expect(procurementOf(shipping)).toBe('shipping')
+  expect(effective(shipping)).toMatchObject({ production: 1, waiting: 0, shipping: 0 })
   expect(procurementOf(item({}, [10, 0, 0]))).toBe('none')
 
   // Moving the submission leaves the order alone; moving procurement leaves the submission alone.
   const sub = submissionPatch(ordered, 'approved', '2026-11-25')
   expect(sub).toMatchObject({ msStatus: 'Approved', msApproved: '2026-11-25' })
   expect(sub).not.toHaveProperty('po')
-  expect(procurementPatch(shipping, 'onsite', '2026-11-25')).toMatchObject({ shipping: null, onsite: 10, arrActual: '2026-11-25' })
+  // On site: both columns read 100%.
+  const onsite = procurementPatch(shipping, 'onsite', '2026-11-25')
+  expect(onsite).toMatchObject({ shipping: 1, onsite: 10, arrActual: '2026-11-25', waiting: null })
+  // A null in a patch removes the override, as the store does.
+  const arrived = Object.fromEntries(Object.entries({ ...shipping.edits, ...onsite }).filter(([, v]) => v !== null)) as MatItem['edits']
+  expect(effective({ ...shipping, edits: arrived })).toMatchObject({ production: 1, waiting: 0, shipping: 1 })
 })
 
 test('materials can skip submission and sample stages and order directly', () => {
@@ -192,10 +207,15 @@ test('a partly delivered material splits into the delivered part and the balance
 test('saving batches keeps the workbook summary in step: order, on site, arrival and percentages', () => {
   const ordered = item({}, [10, 0, 0])
   const patch = batchesPatch(ordered, [{ id: 'b1', qty: 6, arr: '2026-11-20' }, { id: 'b2', qty: 4, ship: '2026-11-22', shipPlan: '2026-11-21', arrPlan: '2026-12-05' }], '2026-11-25')
-  expect(patch).toMatchObject({ poActual: '2026-11-25', po: 10, onsite: 6, production: 1, shipping: 0.4, arrPlan: '2026-12-05' })
+  // D-98: each batch is an equal part. Both made (100%); one of two on site (50%).
+  expect(patch).toMatchObject({ poActual: '2026-11-25', po: 10, onsite: 6, production: 1, shipping: 0.5, arrPlan: '2026-12-05' })
   expect(patch).not.toHaveProperty('arrActual')
   const done = batchesPatch(ordered, [{ id: 'b1', qty: 6, arr: '2026-11-20' }, { id: 'b2', qty: 4, arr: '2026-11-24' }], '2026-11-25')
-  expect(done).toMatchObject({ onsite: 10, arrActual: '2026-11-24', production: 1 })
+  expect(done).toMatchObject({ onsite: 10, arrActual: '2026-11-24', production: 1, shipping: 1 })
+  // Three batches, one finished production and one still in production: 33.3% made, nothing on site yet.
+  const three = batchesPatch(ordered, [{ id: 'b1', qty: null, made: '2026-11-20' }, { id: 'b2', qty: null, start: '2026-11-21' }, { id: 'b3', qty: null }], '2026-11-25')
+  expect(three).toMatchObject({ production: 0.333333, waiting: 0.333333 })
+  expect(three).not.toHaveProperty('shipping')
 })
 
 test('moving Procurement moves every batch, keeping dates already recorded', () => {

@@ -227,7 +227,7 @@ test('a parent section averages the items of its nested sections, and collapsing
   ]))
   await openList()
   const placedOf = (name: RegExp) => within(screen.getByRole('row', { name })).getAllByText(/%$/)[1]
-  expect(placedOf(/Finishes/)).toHaveTextContent('73%')
+  expect(placedOf(/Finishes/)).toHaveTextContent('73.3%')
   expect(placedOf(/Wall Finishing/)).toHaveTextContent('90%')
   fireEvent.click(screen.getByRole('button', { name: 'Collapse Finishes' }))
   expect(screen.queryByRole('button', { name: 'Collapse Wall Finishing' })).toBeNull()

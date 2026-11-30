@@ -124,17 +124,20 @@ test('Procurement stages include In production, Waiting for shipment and Shippin
   const prodPop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
   expect(within(prodPop).queryByText(/Moves all 1 batches/)).toBeNull()
   fireEvent.click(within(prodPop).getByRole('button', { name: /^In production/ }))
-  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ production: 1, waiting: 0 })))
+  // D-98: Production In Progress stays 0 until production finishes; the step is kept as a one-batch edit.
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ batches: [expect.objectContaining({ id: 'b1', start: expect.stringMatching(/^\d{4}-/) })] })))
+  expect(vi.mocked(saveFields).mock.calls.at(-1)![1]).not.toHaveProperty('production')
   expect(within(x1).getByRole('button', { name: /^Procurement: In production/ })).toBeInTheDocument()
 
   fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
   fireEvent.click(within(await screen.findByRole('dialog', { name: 'Change procurement stage' })).getByRole('button', { name: /^Waiting for shipment/ }))
-  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ waiting: null })))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ production: 1 })))
   expect(within(x1).getByRole('button', { name: /^Procurement: Waiting for shipment/ })).toBeInTheDocument()
 
   fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
   fireEvent.click(within(await screen.findByRole('dialog', { name: 'Change procurement stage' })).getByRole('button', { name: /^Shipping/ }))
-  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ shipping: 1 })))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ waiting: 0 })))
+  expect(vi.mocked(saveFields).mock.calls.at(-1)![1]).not.toHaveProperty('shipping')
   expect(within(x1).getByRole('button', { name: /^Procurement: Shipping/ })).toBeInTheDocument()
 })
 
@@ -330,7 +333,9 @@ test('Board shows all 11 stages and changes stay connected across List, Board an
   fireEvent.click(screen.getByRole('button', { name: 'Board' }))
   expect(await screen.findByRole('region', { name: 'Shipping, 1' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
-  expect(await screen.findByRole('button', { name: 'XX-01 Shipping On The Way' })).toHaveTextContent('100%')
+  // D-98: on the way, production is finished (100%) and nothing has arrived yet (0%).
+  expect(await screen.findByRole('button', { name: 'XX-01 Production In Progress' })).toHaveTextContent('100%')
+  expect(screen.getByRole('button', { name: 'XX-01 Shipping On The Way' })).toHaveTextContent('0%')
   // Edit status in Sheet to Not Required and verify List reflects it.
   fireEvent.click(screen.getByRole('button', { name: 'XX-01 Material Submission Status' }))
   fireEvent.change(screen.getByRole('combobox', { name: 'XX-01 Material Submission Status' }), { target: { value: 'Not Required' } })
@@ -590,7 +595,9 @@ test('a material splits into batches, shows per-batch Procurement statuses, and 
   await waitFor(() => expect(panel.querySelectorAll('.mi-st')).toHaveLength(13))
   expect(within(panel).getByRole('region', { name: 'Batch 2' })).toBeInTheDocument()
   fireEvent.click(within(within(panel).getByRole('region', { name: 'Batch 1' })).getByRole('button', { name: 'Mark batch 1 · production started done' }))
-  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2, start: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) }, { id: 'b2', qty: 2 }], production: 0.5, waiting: 0 })))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2, start: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) }, { id: 'b2', qty: 2 }] })))
+  // D-98: a batch still in production adds nothing to Production In Progress.
+  expect(vi.mocked(saveFields).mock.calls.at(-1)![1]).not.toHaveProperty('production')
   // Both List row and Panel header show per-batch statuses (B1 In production, B2 Ordered).
   const x1 = document.querySelector<HTMLElement>('[data-mi-row="x1"]')!
   expect(within(x1).getByRole('button', { name: 'Batch 1 procurement: In production. Change' })).toBeInTheDocument()
@@ -602,6 +609,9 @@ test('a material splits into batches, shows per-batch Procurement statuses, and 
   fireEvent.click(within(pop).getByRole('button', { name: /^Shipping/ }))
   await waitFor(() => expect(within(x1).getByRole('button', { name: 'Batch 2 procurement: Shipping. Change' })).toBeInTheDocument())
   expect(within(x1).getByRole('button', { name: 'Batch 1 procurement: In production. Change' })).toBeInTheDocument()
+  // One of two batches has finished production: 50%. None has arrived: Shipping On The Way stays 0.
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ production: 0.5 })))
+  expect(vi.mocked(saveFields).mock.calls.at(-1)![1]).not.toHaveProperty('shipping')
 })
 
 test('the panel timeline collapses skipped Sample and lets done steps be undone', async () => {

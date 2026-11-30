@@ -196,7 +196,7 @@ export function formatCell(cell: CellKey, value: Scalar): string {
   if (value === null) return ''
   if (typeof value === 'string') return value
   return PERCENT.has(cell)
-    ? `${Math.round(value * 100)}%`
+    ? `${(value * 100).toLocaleString('en-US', { maximumFractionDigits: 1 })}%`
     : value.toLocaleString('en-US', { maximumFractionDigits: 2 })
 }
 

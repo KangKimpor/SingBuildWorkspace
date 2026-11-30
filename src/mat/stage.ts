@@ -189,57 +189,23 @@ export function submissionPatch(item: MatItem, to: SubStage, on: string): Patch 
 }
 
 /**
- * Moves the Procurement track only: order date and quantity, the production, waiting and shipping percentages, the quantity on
- * site and the arrival date. Each stage writes the workbook percentages the Sheet shows (D-69): Ordered clears them; Production
- * sets production to 100% (unless it already has a share) and holds waiting at 0; Waiting for shipment lets the workbook's
- * waiting formula (production less shipped and arrived) show the produced share; Shipping sets shipping to 100%; On site clears
- * shipping. Later steps are cleared only where they hold a real date or a positive value, so workbook text such as "TBC" is
- * never overwritten.
+ * Moves the Procurement track only: order date and quantity, the batches, the quantity on site and the arrival date. Every
+ * material moves through its batches (D-89), one batch when it is not split: the status moves every batch to that step (keeping
+ * dates already recorded, clearing later ones) and `batchesPatch` writes the workbook columns that follow from them. Production
+ * In Progress and Shipping On The Way say how much of the order has finished production and how much has arrived (D-98), so a
+ * material in production or on the way keeps its step in a one-batch `batches` edit: the percentages alone cannot tell it from
+ * one just ordered or waiting for shipment.
  */
 export function procurementPatch(item: MatItem, to: Exclude<ProcStage, 'partial'>, on: string): Patch {
-  const stored = storedBatches(item)
-  // Split into batches (D-89): the status moves every batch to that step (keeping dates already recorded, clearing later ones),
-  // and the workbook columns follow the batches.
-  if (stored) {
-    const step = PROC_STEP[to], upTo = step ? BATCH_STEP_KEYS.indexOf(step) : -1
-    const next = stored.map((b) => {
-      let out = upTo < BATCH_STEP_KEYS.length - 1 ? setBatchStep(b, BATCH_STEP_KEYS[upTo + 1]!, '') : { ...b }
-      if (step) out = setBatchStep(out, step, isDone(out[step]) ? out[step]! : on)
-      return out
-    })
-    const patch = batchesPatch(item, next, on), q = qtyOf(item)
-    if (to === 'none') { if (date(item, 'poActual')) col(item, 'poActual', '', patch); if (q.po > 0) patch.po = cellPatch(item, 'po', 0) }
-    else if (!date(item, 'poActual')) { col(item, 'poActual', on, patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
-    return patch
-  }
-  const patch: Patch = {}, q = qtyOf(item)
-  const keep = (key: EditableColKey) => date(item, key) ?? on
-  const clearDate = (key: EditableColKey) => { if (date(item, key)) col(item, key, '', patch) }
-  const setQty = (key: 'po' | 'onsite' | 'shipping' | 'production', value: number) => { if (n(effective(item)[key]) !== value) patch[key] = cellPatch(item, key, value) }
-  const ordered = () => { col(item, 'poActual', keep('poActual'), patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
-  const notOnSite = () => { if (q.onsite > 0) setQty('onsite', 0); clearDate('arrActual') }
-  const produced = () => { if (pctOf(item, 'production') <= 0) setQty('production', 1) }
-  if (to === 'none') { clearDate('poActual'); if (q.po > 0) setQty('po', 0); setQty('production', 0); setQty('shipping', 0); notOnSite() }
-  if (to === 'ordered') { ordered(); setQty('production', 0); setQty('shipping', 0); notOnSite() }
-  if (to === 'production' || to === 'waiting') { ordered(); produced(); setQty('shipping', 0); notOnSite() }
-  if (to === 'shipping') { ordered(); produced(); if (pctOf(item, 'shipping') <= 0) setQty('shipping', 1); notOnSite() }
-  if (to === 'onsite') {
-    ordered()
-    produced()
-    setQty('shipping', 0)
-    // Raise the quantity to the total only when it is short; an over-delivery stays as counted.
-    if (q.total > 0 && q.onsite < q.total) patch.onsite = cellPatch(item, 'onsite', q.total)
-    col(item, 'arrActual', keep('arrActual'), patch)
-  }
-  // "Waiting for shipment" is the workbook's formula over the other percentages. Waiting lets a positive formula show through
-  // (or writes 100% when the cell is static or the total is non-numeric); every other stage holds it at 0 (clearing any
-  // override whenever the workbook formula already yields 0, so later Sheet edits keep driving the stage).
-  if (to === 'waiting') {
-    if (pctAfter(item, 'waiting', patch) > 0) { if (item.edits.waiting !== undefined) patch.waiting = null }
-    else patch.waiting = cellPatch(item, 'waiting', 1)
-  } else {
-    setPct(item, 'waiting', 0, patch)
-  }
+  const step = PROC_STEP[to], upTo = step ? BATCH_STEP_KEYS.indexOf(step) : -1
+  const next = batchesOf(item).batches.map((b) => {
+    let out = upTo < BATCH_STEP_KEYS.length - 1 ? setBatchStep(b, BATCH_STEP_KEYS[upTo + 1]!, '') : { ...b }
+    if (step) out = setBatchStep(out, step, isDone(out[step]) ? out[step]! : on)
+    return out
+  })
+  const patch = batchesPatch(item, next, on), q = qtyOf(item)
+  if (to === 'none') { if (date(item, 'poActual')) col(item, 'poActual', '', patch); if (q.po > 0) patch.po = cellPatch(item, 'po', 0) }
+  else if (!date(item, 'poActual')) { col(item, 'poActual', on, patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
   return patch
 }
 
@@ -429,6 +395,7 @@ export function setBatchStep(b: Batch, step: BatchStep, value: string): Batch {
   return out
 }
 const round3 = (v: number) => Math.round(v * 1000) / 1000
+const round6 = (v: number) => Math.round(v * 1e6) / 1e6
 /**
  * The batches as they will be with one more (D-89). A material delivered as one becomes batch 1; when part of it is already on
  * site, that part is batch 1 (delivered) and the balance batch 2. Otherwise the new batch takes what the others leave of the
@@ -459,8 +426,11 @@ export function withNewBatch(item: MatItem): Batch[] {
  */
 export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
   const only = next.length === 1 ? next[0]! : null
+  // One batch is kept while it holds a recorded date, or a step the percentages cannot show: started but not finished, or
+  // shipped but not arrived (D-98).
   const keepStored = !only || isIsoDate(only.start) || isIsoDate(only.made) || isIsoDate(only.ship)
-  const patch: Patch = { batches: keepStored ? next : null }
+    || ['production', 'shipping'].includes(batchStage(only))
+  const patch: Patch = keepStored ? { batches: next } : storedBatches(item) ? { batches: null } : {}
   if (!keepStored && only) {
     // Collapsing back to one batch with no batch-only actual dates: restore plan dates to the flat columns so no stale `batches` edit stays behind.
     for (const st of BATCH_STEPS) {
@@ -483,12 +453,14 @@ export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
   const latestArr = next.map((b) => b.arr).filter((v): v is string => isIsoDate(v)).sort().at(-1)
   if (all) col(item, 'arrActual', latestArr ?? date(item, 'arrActual') ?? on, patch)
   else if (date(item, 'arrActual')) col(item, 'arrActual', '', patch)
-  if (base > 0) {
-    setCell('onsite', all ? Math.max(q.onsite, q.total > 0 ? q.total : base) : round3(share((s) => s === 'onsite')))
-    setCell('production', round3(Math.min(1, share((s) => s !== 'planned') / base)))
-    setCell('shipping', round3(Math.min(1, share((s) => s === 'shipping') / base)))
-    setPct(item, 'waiting', round3(Math.min(1, share((s) => s === 'waiting') / base)), patch)
-  }
+  if (base > 0) setCell('onsite', all ? Math.max(q.onsite, q.total > 0 ? q.total : base) : round3(share((s) => s === 'onsite')))
+  // D-98: each batch counts as an equal part (two batches: 50% each, three: 33.3%). Production In Progress is the part that has
+  // finished production, Shipping On The Way the part that has arrived on site; both are 0 until their step is reached. Waiting
+  // for shipment is the part made and not yet shipped (the workbook's formula is overridden where it reads otherwise).
+  const part = (test: (s: BatchStage) => boolean) => round6(st.filter(test).length / st.length)
+  setCell('production', part((s) => s === 'waiting' || s === 'shipping' || s === 'onsite'))
+  setCell('shipping', part((s) => s === 'onsite'))
+  setPct(item, 'waiting', part((s) => s === 'waiting'), patch)
   return patch
 }
 
