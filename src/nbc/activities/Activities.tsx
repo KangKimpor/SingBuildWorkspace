@@ -118,11 +118,11 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
     </div>
     {sync.kind !== 'saved' && pending.size > 0 && <p className="small muted" role="status">{sync.kind === 'error' ? <>Save failed · <button className="text-link" onClick={() => void syncWorkspace(false)}>Retry</button></> : `Pending sync · ${pending.size}`}</p>}
     {roomMode && floor
-      ? <RoomMatrix floor={floor} rowSignature={(row) => { let sig = ''; for (const [room, l] of row.cells) { const co = row.co.get(room), halves = co ? [l, co] : [l]; sig += `|${halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12) ? 'c' : ''}` } return sig }} caption={`${floor.root.name} activities by room`} collapsed={collapsed} onToggle={toggle} progress={live.progress} previous={before.progress}
+      ? <RoomMatrix floor={floor} marks={changed} rowSignature={(row) => { let sig = ''; for (const [room, l] of row.cells) { const co = row.co.get(room), halves = co ? [l, co] : [l]; sig += `|${halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12) ? 'c' : ''}` } return sig }} caption={`${floor.root.name} activities by room`} collapsed={collapsed} onToggle={toggle} progress={live.progress} previous={before.progress}
           show={(row) => row.leaves.some(leaf)}
           cell={(l, _row, co) => percent(co ? (l.progress + co.progress) / 2 : l.progress, 0)}
           cellAttrs={(l, co) => {
-            const halves = co ? [l, co] : [l], moved = halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12)
+            const halves = co ? [l, co] : [l], moved = changed && halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12)
             const prev = moved ? percent(co ? ((before.progress.get(l.id) ?? l.progress) + (before.progress.get(co.id) ?? co.progress)) / 2 : (before.progress.get(l.id) ?? l.progress), 0) : undefined
             return { 'data-changed': moved ? 'true' : undefined, 'data-prev': prev, 'data-done': halves.every((h) => h.progress === 1) ? 'true' : undefined }
           }}
@@ -136,10 +136,10 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
           previous={(a) => before.progress.get(a.id) ?? 0}
           current={(row) => percent(row.progress)}
           remark={({ activity: a }) => <span className="muted">{a.remark || '—'}</span>}
-          rowAttrs={({ activity: a }) => ({ 'data-changed': a.editable && Math.abs((live.progress.get(a.id) ?? 0) - (before.progress.get(a.id) ?? 0)) > 1e-12 ? 'true' : undefined })}
+          rowAttrs={({ activity: a }) => ({ 'data-changed': changed && a.editable && Math.abs((live.progress.get(a.id) ?? 0) - (before.progress.get(a.id) ?? 0)) > 1e-12 ? 'true' : undefined })}
           nameSuffix={({ activity: a }) => { const open = tasks.filter((t) => t.nbcActivityId === a.id && !t.deletedAt && t.status !== 'Done'); if (!open.length) return null; const label = `${open.length} issue${open.length > 1 ? 's' : ''}`; return issuesEnabled ? <Link className="nbc-pill" data-status="Issue" to={`/projects-progress/${projectId}/issues?wbs=${encodeURIComponent(a.wbs)}`} aria-label={`${open.length} open issues for ${a.wbs}`}>{label}</Link> : <span className="nbc-pill" data-status="Issue">{label}</span> }}
           extra={[{ header: 'Handler', cell: ({ activity: a }) => <><HandlerLabel a={a} activities={activities}/>{pending.has(a.id) && <span className="small muted"> · pending</span>}</> }]}/>}
-    {(roomMode ? !!floor && floor.rows.some((r) => r.task && r.leaves.some(leaf)) : rows.length > 0) && <TableFooter triangle={roomMode} count={roomMode && floor ? floor.rows.filter((r) => r.task && r.leaves.some(leaf)).length : activities.filter((a) => a.editable && leaf(a)).length} legend={roomMode ? ['changed', 'na'] : ['changed']}/>}
+    {(roomMode ? !!floor && floor.rows.some((r) => r.task && r.leaves.some(leaf)) : rows.length > 0) && <TableFooter triangle={roomMode} count={roomMode && floor ? floor.rows.filter((r) => r.task && r.leaves.some(leaf)).length : activities.filter((a) => a.editable && leaf(a)).length} legend={roomMode ? (changed ? ['changed', 'na'] : ['na']) : (changed ? ['changed'] : [])}/>}
   </section>
 }
 

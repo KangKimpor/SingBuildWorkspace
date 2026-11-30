@@ -33,6 +33,8 @@ export interface RoomMatrixProps {
    * (handlers, form values) through refs rather than from the render that created them.
    */
   rowSignature?: (row: RoomRow) => string
+  /** Show the changed-this-week dot on the Now % cell. Defaults to true. */
+  marks?: boolean
 }
 
 /** Room codes like `CSK4-2301` read as type above, number below; the hyphen stays for screen readers and copy. Area labels (`code\nplace`) and anything else render as they are. */
@@ -45,13 +47,13 @@ const NO_EXTRA: NonNullable<RoomMatrixProps['extra']> = []
 type Handlers = { current: Pick<RoomMatrixProps, 'onRowClick' | 'onToggle'> }
 interface RowProps extends Pick<RoomMatrixProps, 'cell' | 'cellAttrs' | 'rowAttrs'> {
   row: RoomRow; rooms: string[]; open: boolean; count?: number; now: number; before: number
-  extra: NonNullable<RoomMatrixProps['extra']>; span: number; onRowClick: boolean
+  extra: NonNullable<RoomMatrixProps['extra']>; span: number; onRowClick: boolean; marks: boolean
   /** Undefined turns the memo off: the row then re-renders with its parent, as before. */
   signature?: string
   handlers: Handlers
 }
 
-const MatrixRow = memo(function MatrixRow({ row, rooms, open, count, now, before, cell, cellAttrs, extra, rowAttrs, span, onRowClick, handlers }: RowProps) {
+const MatrixRow = memo(function MatrixRow({ row, rooms, open, count, now, before, cell, cellAttrs, extra, rowAttrs, span, onRowClick, marks, handlers }: RowProps) {
   const a = row.activity
   return <tr data-level={row.level} data-group={!row.task} data-wbs={a.wbs} {...rowAttrs?.(row)}>
     <td className="nbc-wbs-no nbc-room-item" data-label="Item">{a.item || ''}</td>
@@ -62,7 +64,7 @@ const MatrixRow = memo(function MatrixRow({ row, rooms, open, count, now, before
     <td className="nbc-num" data-label="Prev %">{percent(before, 1)}</td>
     <td className="nbc-num" data-label="Now %" {...nowCellProps(now, before)}>
       {percent(now, 1)}
-      {row.task && Math.abs(now - before) > 1e-12 && <ChangedDot previous={percent(before, 1)}/>}
+      {marks && row.task && Math.abs(now - before) > 1e-12 && <ChangedDot previous={percent(before, 1)}/>}
     </td>
     {row.task
       ? <>
@@ -81,10 +83,10 @@ const MatrixRow = memo(function MatrixRow({ row, rooms, open, count, now, before
       </>
       : span > 0 && <td colSpan={span} className="nbc-room-fill" aria-hidden="true"/>}
   </tr>
-}, (a, b) => b.signature !== undefined && a.signature === b.signature && a.row === b.row && a.rooms === b.rooms && a.open === b.open && a.count === b.count && a.now === b.now && a.before === b.before && a.span === b.span && a.onRowClick === b.onRowClick)
+}, (a, b) => b.signature !== undefined && a.signature === b.signature && a.row === b.row && a.rooms === b.rooms && a.open === b.open && a.count === b.count && a.now === b.now && a.before === b.before && a.span === b.span && a.onRowClick === b.onRowClick && a.marks === b.marks)
 
 /** One column per room: rooms of the same type keep their own percentages. */
-export function RoomMatrix({ floor, caption, collapsed, onToggle, progress, previous, show, cell, cellAttrs, extra = NO_EXTRA, onRowClick, rowAttrs, rowSignature }: RoomMatrixProps) {
+export function RoomMatrix({ floor, caption, collapsed, onToggle, progress, previous, show, cell, cellAttrs, extra = NO_EXTRA, onRowClick, rowAttrs, rowSignature, marks = true }: RoomMatrixProps) {
   const rows = visibleRoomRows(floor, show, collapsed)
   const span = floor.rooms.length
   // Number of task rows under each group, shown at the end of its description.
@@ -124,5 +126,5 @@ export function RoomMatrix({ floor, caption, collapsed, onToggle, progress, prev
     </tr></thead>
     <tbody>{rows.map((row) => <MatrixRow key={row.activity.id} row={row} rooms={floor.rooms} open={!collapsed.has(row.activity.id)} count={counts.get(row.activity.id)}
       now={progress.get(row.activity.id) ?? 0} before={previous.get(row.activity.id) ?? 0} signature={rowSignature?.(row)} handlers={handlers}
-      cell={cell} cellAttrs={cellAttrs} extra={extra} rowAttrs={rowAttrs} span={extra.length + span} onRowClick={!!onRowClick}/>)}</tbody></table></div>
+      cell={cell} cellAttrs={cellAttrs} extra={extra} rowAttrs={rowAttrs} span={extra.length + span} onRowClick={!!onRowClick} marks={marks}/>)}</tbody></table></div>
 }

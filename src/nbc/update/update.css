@@ -70,6 +70,11 @@
   bottom: calc(50px + var(--safe-bottom));
 }
 .nbc-update-gate { height: auto; min-height: 0; }
+/* The handler picker sits in the middle of the space left below the page header. */
+.nbc-project:has(.nbc-update-gate) { min-height: calc(100dvh - var(--h-topbar) - var(--safe-top)); }
+.canvas:has(.nbc-update-gate) { padding-bottom: 0; }
+.nbc-update-gate { justify-content: center; }
+.nbc-update-gate .nbc-gate { margin-block: 0; padding-block: 24px; }
 /* Deadline and handler chips sit in the table's search row, so they inherit its height. */
 .nbc-update-controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 
