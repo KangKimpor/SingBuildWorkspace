@@ -1145,7 +1145,7 @@ const BoardColumn = memo(function BoardColumn({ stage, label, rows, over, ghost,
 }) {
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>, id: string) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(id) } }
   return <section className="mi-col" data-mi-col={stage} data-over={over || undefined} aria-label={`${label}, ${rows.length}`}>
-    <h3><StageIcon stage={stage} size={15}/>{label}<span className="mi-col-n">{rows.length}</span></h3>
+    <h3><span className="mi-stage" data-stage={stage}><StageIcon stage={stage} size={16}/><span>{label}</span></span><span className="mi-col-n">{rows.length}</span></h3>
     {rows.map((item) => <div key={item.id} className="mi-kc" role="button" tabIndex={0} aria-label={`${derived.get(item.id)!.name}. Open details`} data-mi-card={item.id} data-ghosted={ghost === item.id || undefined}
       onPointerDown={(e) => onStart(e, item.id)} onKeyDown={(e) => onKey(e, item.id)}>
       <BoardCard item={item} d={derived.get(item.id)!} changed={changed.has(item.id)} today={today}/>
@@ -1430,7 +1430,7 @@ function SubPop({ item, today, onSub }: { item: MatItem; today: string; onSub: (
       else if (DATED_STAGES.has(id)) setPicking(id)
       else onSub(id)
     }}>
-      <StageIcon stage={id} size={17}/><span>{stageLabel(id)}<span className="mi-opt-h">{stageHint(id)}</span></span>
+      <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
     </Opt>)}
   </>
 }
@@ -1498,7 +1498,7 @@ function ProcPop({ item, today, initialBatch, onProc, onBatchProc, onSplit }: {
             if (isProcBackward(current, id)) setBacking({ from: current, to: id, batchId: activeBatch.id })
             else setPicking({ to: id, batchId: activeBatch.id })
           }}>
-          <StageIcon stage={id} size={17}/><span>{stageLabel(id)}<span className="mi-opt-h">{stageHint(id)}</span></span>
+          <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
         </Opt>)
       })()}
       <p className="mi-pad mi-faint mi-small mi-pop-foot">Updates Batch {batches.indexOf(activeBatch) + 1} only.</p>
@@ -1509,7 +1509,7 @@ function ProcPop({ item, today, initialBatch, onProc, onBatchProc, onSplit }: {
         if (id === 'none') onProc(id)
         else setPicking({ to: id, batchId: null })
       }}>
-        <StageIcon stage={id} size={17}/><span>{stageLabel(id)}<span className="mi-opt-h">{stageHint(id)}</span></span>
+        <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
       </Opt>)}
       <div className="mi-proc-foot">
         <p className="mi-faint mi-small">{many ? `Moves all ${batches.length} batches.` : 'Choose a stage to set its date.'}</p>

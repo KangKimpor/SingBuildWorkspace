@@ -58,25 +58,47 @@
 .mi [data-stage='partial'] { --st: #3b4fd8; }
 .mi [data-stage='onsite'] { --st: #0a9e6a; }
 .mi-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--st, currentColor); }
-/* Stage capsule (D-64), drawn after the reference: a pale ground of the hue, a solid 1.5 px ring that sits a little heavier
-   along the bottom, the two-tone symbol, and a medium label in a deep shade of the hue. Grey states follow the same recipe. */
+/* Stage capsule (D-102): a solid fill of the stage's hue, a white semibold label and a white symbol with the hue cut through
+   it, on a rounded rectangle rather than a full pill. `--st-fill` is a deeper shade of `--st` chosen so white text clears 4.5:1;
+   `--st` stays the vivid hue for dots, the pipeline bar and symbols on light grounds. */
+.mi [data-stage] { --st-fill: #6e6e73; }
+.mi [data-stage='review'] { --st-fill: #c0560a; }
+.mi [data-stage='revise'] { --st-fill: #d63339; }
+.mi [data-stage='approved'] { --st-fill: #7c4ddb; }
+.mi [data-stage='notreq'] { --st-fill: #5b6678; }
+.mi [data-stage='ordered'] { --st-fill: #0a66e0; }
+.mi [data-stage='production'] { --st-fill: #9a1aa6; }
+.mi [data-stage='waiting'] { --st-fill: #9e6a00; }
+.mi [data-stage='shipping'] { --st-fill: #0780a3; }
+.mi [data-stage='partial'] { --st-fill: #3b4fd8; }
+.mi [data-stage='onsite'] { --st-fill: #0a7f57; }
 .mi-stage {
-  display: inline-flex; align-items: center; gap: 5px; height: 28px; box-sizing: border-box; padding: 0 12px 0 5px;
-  border: 1.5px solid var(--st); border-radius: 999px; box-shadow: 0 1px 0 var(--st);
-  background: color-mix(in srgb, var(--st) 11%, #fff); color: color-mix(in srgb, var(--st) 78%, #000);
-  font-size: 13px; font-weight: 500; letter-spacing: -0.01em; line-height: 1; white-space: nowrap;
+  --r: 8px;
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; box-sizing: border-box; padding: 0 11px 0 6px;
+  border: 0; border-radius: var(--r); background: var(--st-fill); color: #fff;
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.22), 0 1px 2px color-mix(in srgb, var(--st-fill) 28%, transparent);
+  font-size: 13px; font-weight: 600; letter-spacing: -0.01em; line-height: 1; white-space: nowrap;
 }
-.mi-stage:is([data-stage='notsub'], [data-stage='none']) { color: #55555c; }
+.mi-stage > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mi-sicon { flex: none; overflow: visible; }
 .mi-sicon .b { fill: color-mix(in srgb, var(--st) 42%, #fff); }
 .mi-sicon .g { fill: none; stroke: var(--st); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mi-sicon .d { fill: var(--st); }
+/* Inside a capsule the symbol inverts: a white shape with the glyph cut in the capsule's fill. */
+.mi-stage .mi-sicon .b { fill: #fff; }
+.mi-stage .mi-sicon .g { stroke: var(--st-fill); }
+.mi-stage .mi-sicon .d { fill: #fff; stroke: var(--st-fill); stroke-width: 1.4; }
 .mi .mi-cell.mi-stage-cell { width: auto; max-width: calc(100% + 16px); padding: 4px 6px; margin: 0 -6px; }
-/* No grey ground around a capsule (D-66): the capsule is the control. It brightens on hover and rings while its menu is open. */
+/* No grey ground around a capsule (D-66): the capsule is the control. It deepens on hover, presses in on pointer-down and
+   rings while its menu is open. */
 .mi .mi-cell.mi-stage-cell:is(:hover, [aria-expanded='true']) { background: none; }
-.mi-stage-cell .mi-stage { transition: background-color 120ms, box-shadow 120ms; }
-.mi-stage-cell:hover .mi-stage { background: color-mix(in srgb, var(--st) 18%, #fff); }
-.mi-stage-cell[aria-expanded='true'] .mi-stage { box-shadow: 0 1px 0 var(--st), 0 0 0 3px color-mix(in srgb, var(--st) 22%, transparent); }
+.mi-stage-cell .mi-stage { transition: background-color 120ms ease-out, box-shadow 120ms ease-out, scale 100ms ease-out; }
+.mi-stage-cell:hover .mi-stage { background: color-mix(in srgb, var(--st-fill) 88%, #000); }
+.mi-stage-cell:active .mi-stage { scale: 0.96; }
+.mi-stage-cell[aria-expanded='true'] .mi-stage { box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-fill) 26%, transparent); }
+.mi-stage-cell:focus-visible { outline: 0; }
+.mi-stage-cell:focus-visible .mi-stage { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--mi-accent, #0a66e0); }
+@media (prefers-reduced-motion: reduce) { .mi-stage-cell:active .mi-stage { scale: 1; } }
 .mi-caret { margin-inline-start: -2px; opacity: 0; transition: opacity 120ms; }
 .mi-cell:hover .mi-caret, .mi-cell[aria-expanded='true'] .mi-caret { opacity: 0.6; }
 
@@ -151,7 +173,7 @@
 /* List: one grid shared by the header and every row. Scrolls horizontally inside the card on medium desktops so both notes columns stay reachable without overflowing the page. */
 .mi-list { margin-top: 10px; overflow: clip; border: 1px solid var(--border-subtle); border-radius: 22px; background: var(--bg-raised, #fff); box-shadow: 0 2px 6px rgb(0 0 0 / 0.02), 0 12px 32px rgb(0 0 0 / 0.02); }
 .mi-list { --mi-lead: 44px; }
-.mi-grid { display: grid; grid-template-columns: var(--mi-lead) minmax(170px, 1.5fr) 138px 174px 232px 236px minmax(140px, 1fr) minmax(140px, 1fr); align-items: center; column-gap: 12px; min-width: 1360px; padding: 0 14px 0 12px; box-sizing: border-box; }
+.mi-grid { display: grid; grid-template-columns: var(--mi-cols); align-items: center; column-gap: 12px; min-width: var(--mi-min); padding: 0 14px 0 12px; box-sizing: border-box; }
 /* The column header (D-71) sticks under the toolbar while the rows scroll. It sits outside the rows' sideways scroller
    (a scroll container would pin it to itself instead of the page), and that scroller moves it sideways in step. The list
    card clips with overflow: clip, which keeps the rounded corners without becoming a scroll container. */
@@ -160,7 +182,7 @@
 .mi-lh { height: 34px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); will-change: transform; }
 /* Section headers follow the workbook's nesting: each level steps in by 20 px and gets a little quieter, so
    "1 Wall Finishing > 1.1 L23 Club Lounge > 1.1.1 Stone/Marble" reads as a tree. Only the chevron and title button toggle collapse (D-69). */
-.mi-gh { min-width: 1360px; box-sizing: border-box; }
+.mi-gh { min-width: var(--mi-min); box-sizing: border-box; }
 .mi-row + .mi-gh { box-shadow: inset 0 0.5px 0 var(--mi-sep); }
 .mi-grp { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 4px 16px 4px calc(12px + var(--depth, 0) * 20px); box-sizing: border-box; font-size: 13px; font-weight: 600; letter-spacing: -0.005em; text-align: start; }
 .mi-grp-btn { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; padding: 4px 8px 4px 4px; margin: -4px 0 -4px -4px; border: 0; border-radius: 8px; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: start; cursor: pointer; }
@@ -422,8 +444,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
    columns tighten. Measured capsule widths at this size: "Not submitted" 116 px, "Waiting for shipment" 152 px. */
 @container mi (min-width: 761px) and (max-width: 1379px) {
   .mi-list { --mi-lead: 40px; }
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.3fr) 118px 154px 230px 194px minmax(104px, 1fr) minmax(104px, 1fr); column-gap: 10px; min-width: 1180px; padding: 0 12px 0 10px; }
-  .mi-gh { min-width: 1180px; }
+  .mi-grid { column-gap: 10px; padding: 0 12px 0 10px; }
   .mi-row::after { left: calc(10px + var(--mi-lead) + 10px); }
   .mi-row .mi-stage { gap: 4px; height: 26px; padding: 0 9px 0 4px; font-size: 12px; }
   .mi-row .mi-stage .mi-sicon { width: 17px; height: 17px; }
@@ -803,14 +824,6 @@ div.mi-tlp-row { cursor: default; }
 .mi-tm-chip[data-tone='soon'] { background: rgb(255 149 0 / 0.14); color: #a34400; }
 
 /* Wider notes (D-80): the narrower timeline gives the two notes columns its room. */
-@container mi (min-width: 1380px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(170px, 1.4fr) 138px 174px 196px 220px minmax(160px, 1.2fr) minmax(160px, 1.2fr); min-width: 1372px; }
-  .mi-gh { min-width: 1372px; }
-}
-@container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 118px 154px 184px 190px minmax(120px, 1fr) minmax(120px, 1fr); min-width: 1158px; }
-  .mi-gh { min-width: 1158px; }
-}
 
 /* Notes cell (D-80): the latest note in full ink (older than this week: quieter), up to three lines. */
 .mi .mi-row .mi-cell.mi-note:not([data-empty]) { padding-block: 3px; text-align: center; }
@@ -873,22 +886,16 @@ div.mi-tlp-row { cursor: default; }
 .mi-row > .mi-c-note { justify-content: flex-start; }
 .mi .mi-row .mi-cell.mi-note:not([data-empty]) { text-align: start; }
 .mi .mi-row .mi-cell.mi-note[data-empty] { margin-inline-start: 0; }
-.mi .mi-row .mi-stage { gap: 3px; height: 22px; padding: 0 8px 0 3px; border-width: 1.25px; font-size: 11.5px; }
+.mi .mi-row .mi-stage { --r: 7px; gap: 4px; height: 22px; padding: 0 8px 0 4px; font-size: 11.5px; }
 .mi .mi-row .mi-stage .mi-sicon { width: 15px; height: 15px; }
 .mi .mi-row .mi-cell.mi-stage-cell { padding: 3px 4px; margin: 0 -4px; }
-@container mi (min-width: 1380px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(170px, 1.4fr) 112px 146px 196px 220px minmax(170px, 1.2fr) minmax(170px, 1.2fr); min-width: 1372px; }
-}
-@container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 110px 144px 184px 190px minmax(126px, 1fr) minmax(126px, 1fr); min-width: 1158px; }
-}
 
 /* Panel timeline (D-82): a group per status, headed by its capsule. Each step is a dot, a title (what to do when it is the
    current step, with a "Now" tag), one line of plain words with editable dates, and a right-hand result. */
 .mi-tg { margin-top: 10px; }
 .mi-tg + .mi-tg { margin-top: 16px; }
 .mi-tg-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 4px; font-size: 11.5px; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase; color: var(--mi-ink-3); }
-.mi-tg-h .mi-stage { gap: 3px; height: 22px; padding: 0 8px 0 3px; border-width: 1.25px; font-size: 11.5px; letter-spacing: -0.01em; text-transform: none; }
+.mi-tg-h .mi-stage { --r: 7px; gap: 4px; height: 22px; padding: 0 8px 0 4px; font-size: 11.5px; letter-spacing: -0.01em; text-transform: none; }
 .mi-tg-h .mi-stage .mi-sicon { width: 15px; height: 15px; }
 .mi-st-list { margin: 0; padding: 0; list-style: none; }
 .mi-st { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 8px 0; }
@@ -1002,13 +1009,6 @@ div.mi-tlp-row { cursor: default; }
 .mi-row > .mi-c-note { justify-content: center; }
 
 /* A wider Timeline column (D-88), taken from the name and notes columns. */
-@container mi (min-width: 1380px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(170px, 1.3fr) 112px 146px 248px 220px minmax(160px, 1.1fr) minmax(160px, 1.1fr); min-width: 1372px; }
-}
-@container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 110px 144px 224px 190px minmax(120px, 1fr) minmax(120px, 1fr); min-width: 1180px; }
-  .mi-gh { min-width: 1180px; }
-}
 
 /* ---------------- D-89: Apple-style section headers, batches, the full timeline ---------------- */
 /* Section headers read like the large titles of an Apple list: no band, no chips, only type. The top level is a 19 px bold
@@ -1037,15 +1037,9 @@ div.mi-tlp-row { cursor: default; }
 .mi-gh[data-depth='0'] .mi-chev { width: 20px; }
 
 /* More room between Timeline and Quantity: the Quantity column is wider by the gap it keeps on its left. */
-.mi-grid > .mi-c-qty { padding-inline-start: 24px; }
-@container mi (min-width: 1380px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(170px, 1.3fr) 112px 146px 248px 244px minmax(160px, 1.1fr) minmax(160px, 1.1fr); min-width: 1396px; }
-  .mi-gh { min-width: 1396px; }
-}
+.mi-grid > .mi-c-qty { padding-inline-start: 4px; }
 @container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 110px 144px 224px 212px minmax(120px, 1fr) minmax(120px, 1fr); min-width: 1204px; }
-  .mi-grid > .mi-c-qty { padding-inline-start: 22px; }
-  .mi-gh { min-width: 1204px; }
+  .mi-grid > .mi-c-qty { padding-inline-start: 4px; }
 }
 
 /* Procurement cell: a material split into batches says how they stand under its capsule. */
@@ -1237,14 +1231,6 @@ div.mi-tlp-row { cursor: default; }
 }
 
 /* Slightly wider Timeline column to give the 4 phase-labelled tracks generous breathing room. */
-@container mi (min-width: 1380px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(170px, 1.3fr) 112px 146px 260px 244px minmax(154px, 1.1fr) minmax(154px, 1.1fr); min-width: 1396px; }
-  .mi-gh { min-width: 1396px; }
-}
-@container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 110px 144px 236px 212px minmax(114px, 1fr) minmax(114px, 1fr); min-width: 1204px; }
-  .mi-gh { min-width: 1204px; }
-}
 
 /* List row Timeline cell: action + urgency/date on line 1, phase-labelled segmented rail underneath. */
 .mi .mi-row .mi-cell.mi-time { padding: 5px 8px; }
@@ -1534,14 +1520,6 @@ div.mi-tlp-row { cursor: default; }
 }
 
 /* Wider Procurement column so per-batch pills ("B1 Waiting for shipment") fit without clipping. */
-@container mi (min-width: 1380px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(170px, 1.3fr) 112px 170px 256px 240px minmax(146px, 1.1fr) minmax(146px, 1.1fr); min-width: 1396px; }
-  .mi-gh { min-width: 1396px; }
-}
-@container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 110px 160px 232px 208px minmax(108px, 1fr) minmax(108px, 1fr); min-width: 1204px; }
-  .mi-gh { min-width: 1204px; }
-}
 
 /* Multi-batch Procurement stack in the List row and Detail Panel header. */
 .mi-proc-batches { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; }
@@ -1563,7 +1541,7 @@ div.mi-tlp-row { cursor: default; }
 }
 .mi-panel .mi-ph-bitem:hover { background: rgb(118 118 128 / 0.1); }
 .mi-panel .mi-ph-bitem:active { transform: scale(0.98); }
-.mi-ph-bitem .mi-stage { height: 24px; padding: 0 9px 0 4px; font-size: 12px; border-width: 1.25px; }
+.mi-ph-bitem .mi-stage { height: 24px; --r: 7px; padding: 0 9px 0 5px; font-size: 12px; }
 .mi-ph-bitem .mi-stage .mi-sicon { width: 16px; height: 16px; }
 
 /* Procurement Popover: Apple segmented batch tabs + clean footer with Split action. */
@@ -1725,7 +1703,7 @@ div.mi-tlp-row { cursor: default; }
 /* Completion-date step inside Submission, Procurement & Board popovers. */
 .mi-sd { display: grid; gap: 10px; padding: 6px 8px 8px; }
 .mi-sd-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mi-sd-top .mi-stage { height: 24px; padding: 0 9px 0 4px; font-size: 12px; border-width: 1.25px; }
+.mi-sd-top .mi-stage { height: 24px; --r: 7px; padding: 0 9px 0 5px; font-size: 12px; }
 .mi-sd-top .mi-stage .mi-sicon { width: 16px; height: 16px; }
 .mi-pop .mi-sd-back {
   display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 7px 0 5px;
@@ -1838,7 +1816,7 @@ div.mi-tlp-row { cursor: default; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   padding: 8px 10px; border-radius: 10px; background: rgb(118 118 128 / 0.08);
 }
-.mi-sb-flow .mi-stage { height: 24px; padding: 0 9px 0 4px; font-size: 12px; border-width: 1.25px; }
+.mi-sb-flow .mi-stage { height: 24px; --r: 7px; padding: 0 9px 0 5px; font-size: 12px; }
 .mi-sb-flow .mi-stage .mi-sicon { width: 16px; height: 16px; }
 .mi-sb-arrow { flex: none; color: var(--mi-ink-3); }
 .mi-sb-warn { margin: 0 2px; font-size: 12px; line-height: 1.4; color: #a34400; font-weight: 550; }
@@ -1944,4 +1922,55 @@ div.mi-tlp-row { cursor: default; }
 .mi-tlp-inline {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 4px 4px 8px 26px;
+}
+
+/* One column template (D-102), replacing the eight overrides stacked by D-80…D-98. The name is the widest flexible column
+   because it is what people read first; the notes columns flex after it; stage, timeline and quantity columns are fixed so
+   capsules, bars and numbers line up row to row. Procurement keeps room for a batch capsule ("B1 Waiting for shipment"). */
+.mi-list {
+  --mi-cols: var(--mi-lead) minmax(220px, 1.6fr) 118px 170px 248px 236px minmax(150px, 1fr) minmax(150px, 1fr);
+  --mi-min: 1396px;
+}
+@container mi (min-width: 761px) and (max-width: 1379px) {
+  .mi-list .mi-grid { --mi-cols: var(--mi-lead) minmax(160px, 1.6fr) 112px 156px 232px 208px minmax(104px, 0.8fr) minmax(104px, 0.8fr); --mi-min: 1204px; }
+  .mi-list .mi-gh { --mi-min: 1204px; }
+}
+/* Numbers are never truncated (D-102): in a quantity box the figure keeps its full width and the label gives way first.
+   Free text ("As per BOQ") still ellipsizes and shows in full in its popover. */
+.mi-row .mi-qbox:not([data-text]) b { flex: none; }
+.mi-row .mi-qbox:not([data-text]) small { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+/* Material cell (D-102): when a row carries tags (Omitted, Changed, Reset) they sit on their own line and the code ·
+   supplier · area line keeps the full column instead of shrinking to a fragment beside them. Reset, a rarely used and
+   destructive action, shows only while the row is hovered or focused. */
+.mi-name .mi-s:has(> .mi-chg-tag, > .mi-omit-tag) { flex-wrap: wrap; row-gap: 3px; }
+.mi-name .mi-s:has(> .mi-chg-tag, > .mi-omit-tag) > .mi-sub { flex: 1 0 100%; white-space: nowrap; }
+@media (hover: hover) {
+  .mi-row .mi-chg-reset { opacity: 0; transition: opacity 120ms ease-out; }
+  .mi-row:is(:hover, :focus-within) .mi-chg-reset, .mi-row .mi-chg-reset:focus-visible { opacity: 1; }
+}
+/* Status selector (D-102): each option is the capsule it will set, with its hint beneath. The highlight is a soft grey
+   wash rather than the blue menu fill, so the capsule colours stay true while pointing at them. */
+.mi-opt-stage { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.mi-opt-stage .mi-stage { --r: 7px; height: 24px; padding: 0 9px 0 5px; font-size: 12px; }
+.mi-opt-stage .mi-stage .mi-sicon { width: 16px; height: 16px; }
+.mi-opt-stage .mi-opt-h { padding-inline-start: 2px; }
+.mi-opt:has(> .mi-opt-stage) { padding: 7px 10px 8px; transition: background-color 100ms ease-out; }
+.mi-opt:has(> .mi-opt-stage):is(:hover, :focus-visible) { background: rgb(118 118 128 / 0.12); color: inherit; }
+.mi-opt:has(> .mi-opt-stage):is(:hover, :focus-visible) .mi-opt-h { color: var(--mi-ink-3); }
+.mi-opt:has(> .mi-opt-stage):active { background: rgb(118 118 128 / 0.2); }
+.mi-opt:has(> .mi-opt-stage) .mi-opt-chk { color: var(--mi-accent); }
+.mi-opt .mi-stage .mi-sicon .b { fill: #fff; }
+.mi-opt .mi-stage .mi-sicon .g { stroke: var(--st-fill); }
+.mi-opt .mi-stage .mi-sicon .d { fill: #fff; }
+/* Board columns are headed by the same capsule the List rows show (D-102). */
+.mi-col h3 { gap: 8px; }
+.mi-col h3 .mi-stage { --r: 7px; height: 24px; padding: 0 9px 0 5px; font-size: 12px; }
+.mi-col h3 .mi-stage .mi-sicon { margin: 0; }
+/* Narrow containers drop columns (D-102 fix): `.mi-row > :is(...) { display: flex }` (D-81) came later at equal specificity
+   and brought Timeline, Quantity and the notes back into a four-column grid, where they wrapped under the photo. */
+@container mi (max-width: 760px) {
+  .mi .mi-grid > :is(.mi-c-note, .mi-c-time, .mi-c-qty) { display: none; }
+}
+@container mi (max-width: 580px) {
+  .mi .mi-grid > .mi-c-proc { display: none; }
 }
