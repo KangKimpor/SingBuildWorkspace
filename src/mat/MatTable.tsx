@@ -90,6 +90,8 @@ const COLUMNS: Column[] = [
   col('poActual', 'Actual Place Order', DATE, PROC, { edit: 'date', view: 'procurement' }),
   col('arrPlan', 'Plan Arrived', DATE, PROC, { edit: 'date', view: 'procurement' }),
   col('arrActual', 'Actual Arrived', DATE, PROC, { edit: 'date', view: 'procurement' }),
+  // D-97: the workbook's own Procurement Remarks cell, read-only; the weekly notes beside it are the app's.
+  col('procRemarks', 'Workbook remark', REMARK_HISTORY, PROC, { long: true, view: 'procurement' }),
   remark('purchase', 'before', PROC), remark('purchase', 'last', PROC), remark('purchase', 'now', PROC),
   col('unit', 'Unit', 72, QTY, { edit: 'text', view: 'procurement' }),
   cell('total', 'Total by BOQ', QTY, 'procurement'),

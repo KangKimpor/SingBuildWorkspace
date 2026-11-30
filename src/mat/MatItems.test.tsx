@@ -192,6 +192,24 @@ test('Purchase and PM notes live in separate columns and each opens its own team
   expect(within(pop).getByRole('textbox', { name: 'PM note for this week' })).toHaveValue('Quote received')
 })
 
+test("the workbook's Procurement Remarks show as the oldest Purchase note (D-97)", async () => {
+  const withRemark = (item: MatItem): MatItem => ({ ...item, data: { ...item.data, cols: { ...item.data.cols, procRemarks: 'PO released on 28-10-26' } } })
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), withRemark(material('x1', 2, 'XX-01', 4)), withRemark(material('x2', 3, 'XX-02', 8))]))
+  open()
+  // x2 has no app note: its Purchase cell shows the workbook remark, quieter, labelled as the workbook's.
+  const x2 = await row('XX-02')
+  const shown = within(x2).getByText('PO released on 28-10-26')
+  expect(shown).toHaveAttribute('data-old', 'true')
+  expect(shown).toHaveAttribute('title', expect.stringMatching(/^Workbook remark/))
+  // x1's newer app note wins the cell; the workbook remark is still in its history.
+  const x1 = await row('XX-01')
+  expect(within(x1).getByText('Lead time 3 weeks')).toBeInTheDocument()
+  expect(within(x1).queryByText('PO released on 28-10-26')).toBeNull()
+  // Search finds a material by its workbook remark.
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search material' }), { target: { value: '28-10-26' } })
+  await waitFor(() => expect(screen.queryByText('Sample panel XX-01')).toBeInTheDocument())
+})
+
 test("the note popover lists the team's past notes", async () => {
   open()
   const x1 = await row('XX-01')
