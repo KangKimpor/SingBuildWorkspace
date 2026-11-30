@@ -23,8 +23,8 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 const DB_NAME = 'kw-mat'
 // 4: items carry weekEdits. 5: state carries the activity log, names and remark authors (D-58).
-// Older caches are dropped so every row reloads with them.
-const DB_VERSION = 6
+// 6: D-67 workbook reset. 7: D-93 workbook re-import and reset. Older caches are dropped so every row reloads fresh.
+const DB_VERSION = 7
 const STORE = 'packages'
 // A write that starts just before a load can commit just after it. Asking again for this
 // overlap catches it; merging by id and by remark key makes the repeated rows harmless.

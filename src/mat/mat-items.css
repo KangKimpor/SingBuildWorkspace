@@ -1590,3 +1590,74 @@ div.mi-tlp-row { cursor: default; }
   .mi-panel .mi-ph-bitem, .mi-pop .mi-proc-tabs button { transition: none; }
   .mi-panel .mi-ph-bitem:active { transform: none; }
 }
+
+/* ---------------- D-92: uniform Detail Panel rhythm, Apple Split Batches row, destructive confirm ---------------- */
+
+/* Detail panel header: tighter unified rhythm with inline owner + edited byline and equal-height 14px status cards. */
+.mi-ph { padding: 16px 20px 14px; }
+.mi-panel h2 { margin: 6px 0 8px; }
+.mi-ph-byline {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin: 0 0 12px;
+}
+.mi-ph-byline .mi-who { padding: 3px 6px 3px 3px; margin: -3px 0 -3px -3px; border-radius: 999px; }
+.mi-ph-byline .mi-av { width: 20px; height: 20px; font-size: 9.5px; }
+.mi-ph-dot { color: var(--mi-ink-3); font-size: 12px; }
+.mi-ph-byline .mi-ph-meta { margin: 0; }
+.mi-ph-stages { gap: 10px; align-items: stretch; }
+.mi-panel .mi-ph-stage { padding: 11px 13px 12px; border-radius: 14px; gap: 7px; }
+
+/* Uniform section rhythm inside Detail Panel body. */
+.mi-pbody { padding: 0 20px 28px; }
+.mi-sec { padding: 16px 0; }
+.mi-sec:first-child { padding-top: 14px; }
+.mi-sec h4 { margin: 0 0 10px; }
+
+/* Photos: 2-column side-by-side inset cards matching the #f5f5f7 14px card system used across the panel. */
+.mi-photos { display: block; gap: 0; }
+.mi-photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mi-photo-card {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 11px 12px 12px;
+  border-radius: 14px; background: #f5f5f7;
+}
+.mi-photo-ch { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; }
+.mi-photo-ch .mi-photo-k { font-size: 12px; font-weight: 650; }
+.mi-photo-card .mi-gallery { margin: 0; padding: 0 0 2px; gap: 8px; scroll-padding-inline: 0; }
+.mi-photo-card .mi-gallery-btn { width: 88px; height: 88px; border-radius: 10px; }
+.mi-photo-empty { margin: 0; padding: 24px 6px; font-size: 11.5px; color: var(--mi-ink-3); text-align: center; }
+
+/* Timeline cards: uniform 10px rhythm and internal padding aligned with Status, Photos, Notes and Details cards. */
+.mi-tl { gap: 10px; }
+.mi-tg-h { padding: 11px 14px 4px; }
+.mi-tg .mi-st-list { padding: 2px 14px 8px; }
+
+/* Apple-design Split into batches / Add another batch row: solid inset grouped control, no dashed wireframe border. */
+.mi-panel .mi-tl-add {
+  display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 14px;
+  border: 0; border-radius: 14px; background: #f5f5f7; color: var(--mi-ink); text-align: start;
+  box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.08);
+  transition: background-color 140ms ease, transform 90ms ease-out, box-shadow 140ms ease;
+}
+.mi-panel .mi-tl-add:hover {
+  background: #ebebef;
+  box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.14);
+}
+.mi-panel .mi-tl-add:active { transform: scale(0.985); }
+.mi-tl-add-ic {
+  display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: rgb(0 113 227 / 0.12); color: var(--mi-accent);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.mi-panel .mi-tl-add:hover .mi-tl-add-ic { background: var(--mi-accent); color: #fff; }
+.mi-tl-add-t { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; line-height: 17px; letter-spacing: -0.01em; color: var(--mi-ink); }
+.mi-tl-add-t span { font-size: 11.5px; font-weight: 450; color: var(--mi-ink-3); }
+.mi-tl-add-chev { flex: none; color: var(--mi-ink-3); transition: transform 160ms var(--mi-ease), color 140ms ease; }
+.mi-panel .mi-tl-add:hover .mi-tl-add-chev { transform: translateX(2px); color: var(--mi-ink-2); }
+
+/* Destructive confirm button for batch removal dialog. */
+.mi-btn[data-danger] { background: #d70015; color: #fff; }
+.mi-btn[data-danger]:hover:not(:disabled) { background: #b80011; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mi-panel .mi-tl-add, .mi-tl-add-ic, .mi-tl-add-chev { transition: none; }
+  .mi-panel .mi-tl-add:active, .mi-panel .mi-tl-add:hover .mi-tl-add-chev { transform: none; }
+}

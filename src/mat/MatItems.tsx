@@ -24,8 +24,7 @@ import type { Batch, CellKey, ColKey, EditableColKey, FieldKey, FieldValue, MatI
 
 type Patch = Partial<Record<FieldKey, FieldValue>>
 type Group = 'section' | 'stage' | 'owner' | 'none'
-type Sort = 'pos' | 'urgency' | 'recent'
-type PopType = 'sub' | 'proc' | 'next' | 'qty' | 'owner' | 'note' | 'filter-owner' | 'group' | 'sort' | 'activity'
+type PopType = 'sub' | 'proc' | 'next' | 'qty' | 'owner' | 'note' | 'filter-owner' | 'group' | 'activity'
 /** `field`: which quantity a `qty` popover edits. `team`: which team's note a `note` popover opens on. `batchId`: which batch a `proc` popover opens on. */
 interface PopOpts { field?: QtyField; team?: Team; batchId?: string }
 interface Pop extends PopOpts { type: PopType; id: string | null; anchor: HTMLElement }
@@ -35,7 +34,6 @@ interface Note { team: Team; week: string; body: string; by?: string }
 const NUM = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const TEAM_LABEL: Record<Team, string> = { purchase: 'Purchase', pm: 'PM' }
 const GROUPS: [Group, string][] = [['section', 'Section'], ['stage', 'Stage'], ['owner', 'Owner'], ['none', 'None']]
-const SORTS: [Sort, string][] = [['pos', 'Workbook order'], ['urgency', 'Most urgent'], ['recent', 'Recently updated']]
 const realYear = (iso: string) => /^20\d\d-\d\d-\d\d$/.test(iso)
 const text = (item: MatItem, key: EditableColKey) => formatCol(effectiveCol(item, key)).trim()
 // One formatter each, built once: a list of 2,000 rows formats a date in every row.
@@ -274,7 +272,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
   const [attn, setAttn] = useState<AttentionId | ''>('')
   const [changedOnly, setChangedOnly] = useState(false)
   const [group, setGroup] = useState<Group>('section')
-  const [sort, setSort] = useState<Sort>('pos')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const [open, setOpen] = useState<string | null>(null)
   /** Set by the List while it shows: a scroll that works with rows not yet mounted. */
@@ -289,12 +286,9 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
   const list = useMemo(() => {
     const attnTest = attn ? ATTENTION.find((a) => a.id === attn)!.test : null
     // Omitted materials never count as needing attention, here and on the overview cards.
-    let out = scope.filter((i) => { const d = derived.get(i.id)!; return (!q || d.search.includes(q))
+    return scope.filter((i) => { const d = derived.get(i.id)!; return (!q || d.search.includes(q))
       && (!stage || d.stage === stage) && (!attnTest || (i.data.mark !== 'omit' && attnTest(i, today))) && (!changedOnly || changed.has(i.id)) })
-    if (sort === 'urgency') out = [...out].sort((a, b) => (derived.get(a.id)!.next.diff ?? 1e9) - (derived.get(b.id)!.next.diff ?? 1e9))
-    if (sort === 'recent') out = [...out].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    return out
-  }, [scope, derived, q, stage, attn, changedOnly, changed, sort, today])
+  }, [scope, derived, q, stage, attn, changedOnly, changed, today])
   const filtering = !!(q || owner || stage || attn || changedOnly)
   // Every group header the List can show for the current grouping, for "Collapse all sections".
   const groupKeys = useMemo(() => group === 'section' ? ['section:none', ...tree.sections.map((x) => `section:${x.id}`)]
@@ -441,7 +435,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
       </label>
       {hasOwner && <MenuButton label="Owner" value={owner || 'Everyone'} active={pop?.type === 'filter-owner'} onOpen={(el) => openPop('filter-owner', null, el)}/>}
       {view === 'list' && <MenuButton label="Group" value={GROUPS.find((g) => g[0] === group)![1]} active={pop?.type === 'group'} onOpen={(el) => openPop('group', null, el)}/>}
-      {view === 'list' && <MenuButton label="Sort" value={SORTS.find((s) => s[0] === sort)![1]} active={pop?.type === 'sort'} onOpen={(el) => openPop('sort', null, el)}/>}
       <button type="button" className="mi-chip" aria-pressed={changedOnly} onClick={() => setChangedOnly((v) => !v)}>
         <span className="mi-chg" aria-hidden="true"/>Changed this week<span className="mi-chip-n">{changed.size}</span>
       </button>
@@ -482,7 +475,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
       onClose={() => setReverting(null)} onConfirm={(e) => { setReverting(null); void revert(e) }}/>
 
     {pop && <Popover pop={pop} onClose={closePop}>
-      <PopBody key={`${pop.type}:${pop.id ?? ''}:${pop.team ?? ''}`} pop={pop} item={popItem} today={today} owners={owners} owner={owner} group={group} sort={sort} hasOwner={hasOwner}
+      <PopBody key={`${pop.type}:${pop.id ?? ''}:${pop.team ?? ''}`} pop={pop} item={popItem} today={today} owners={owners} owner={owner} group={group} hasOwner={hasOwner}
         week={state.week} remarks={state.remarks} notes={pop.id ? notes.get(pop.id) : undefined}
         onSub={(to) => { closePop(); if (popItem) moveSub(popItem, to) }}
         onProc={(to) => {
@@ -502,7 +495,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
         onNote={(team, body) => { closePop(); void saveNote(pop.id!, team, body) }}
         onFilterOwner={(name) => { closePop(); setOwner(name) }}
         onGroup={(g) => { closePop(); setGroup(g) }}
-        onSort={(s) => { closePop(); setSort(s) }}
         activity={activity} people={people} byId={byId} onOpenItem={(id) => { closePop(); setOpen(id) }}
         canRevert={canRevert} onRevert={(l) => { closePop(); setReverting(l) }}/>
     </Popover>}
@@ -951,22 +943,34 @@ const BoardCard = memo(function BoardCard({ item, d, changed, today }: { item: M
 const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 300, proc: 324, activity: 460, next: 432 }
 const POP_LABEL: Record<PopType, string> = {
   sub: 'Change submission stage', proc: 'Change procurement stage', next: 'Timeline', qty: 'Change quantity', owner: 'Change owner', note: 'This week\'s note',
-  'filter-owner': 'Filter by owner', group: 'Group by', sort: 'Sort by', activity: 'Recent activity',
+  'filter-owner': 'Filter by owner', group: 'Group by', activity: 'Recent activity',
 }
 function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  const lastRect = useRef<DOMRect | null>(null)
   const [pos, setPos] = useState<{ left: number; top: number; origin: string } | null>(null)
   const width = POP_WIDTH[pop.type] ?? 250
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    // Placed again when its content grows (the note popover's past notes), so it never runs off the bottom of the screen.
+    lastRect.current = pop.anchor.isConnected ? pop.anchor.getBoundingClientRect() : null
+    // Placed again when its content grows (past notes, split batches), keeping its last anchor rect if the trigger swapped out.
     const place = () => {
-      const r = pop.anchor.getBoundingClientRect(), h = el.offsetHeight
-      const left = Math.min(Math.max(8, r.left), innerWidth - width - 8)
-      const below = r.bottom + 6 + h <= innerHeight - 8 || r.top - h - 6 < 8
-      const top = below ? Math.min(r.bottom + 6, Math.max(8, innerHeight - 8 - h)) : r.top - h - 6
-      const next = { left, top: Math.max(8, top), origin: `${Math.min(width, Math.max(0, r.left + r.width / 2 - left))}px ${below ? '0' : '100%'}` }
+      let r: DOMRect | null = null
+      if (pop.anchor.isConnected) {
+        r = pop.anchor.getBoundingClientRect()
+        if (r.width > 0 || r.height > 0) lastRect.current = r
+      } else if (pop.id && pop.type === 'proc') {
+        const live = document.querySelector<HTMLElement>(`.mi-panel .mi-ph-bitem`) ?? document.querySelector<HTMLElement>(`[data-mi-row="${CSS.escape(pop.id)}"] .mi-c-proc button`)
+        if (live) { r = live.getBoundingClientRect(); if (r.width > 0 || r.height > 0) lastRect.current = r }
+      }
+      const rect = r && (r.width > 0 || r.height > 0) ? r : lastRect.current
+      if (!rect) return
+      const h = el.offsetHeight
+      const left = Math.min(Math.max(8, rect.left), innerWidth - width - 8)
+      const below = rect.bottom + 6 + h <= innerHeight - 8 || rect.top - h - 6 < 8
+      const top = below ? Math.min(rect.bottom + 6, Math.max(8, innerHeight - 8 - h)) : rect.top - h - 6
+      const next = { left, top: Math.max(8, top), origin: `${Math.min(width, Math.max(0, rect.left + rect.width / 2 - left))}px ${below ? '0' : '100%'}` }
       setPos((cur) => cur && cur.left === next.left && cur.top === next.top && cur.origin === next.origin ? cur : next)
     }
     place()
@@ -983,15 +987,15 @@ function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; ch
     first?.focus({ preventScroll: true })
   }, [pos, pop])
   useEffect(() => {
-    const down = (e: PointerEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && !pop.anchor.contains(t)) onClose() }
+    const down = (e: PointerEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && (!pop.anchor.isConnected || !pop.anchor.contains(t))) onClose() }
     const scroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
     // Tabbing out of the popover (to another row's cell, say) closes it, as a click outside does.
-    const blur = (e: FocusEvent) => { const t = e.relatedTarget as Node | null; if (t && !ref.current?.contains(t) && !pop.anchor.contains(t)) onClose() }
+    const blur = (e: FocusEvent) => { const t = e.relatedTarget as Node | null; if (t && !ref.current?.contains(t) && (!pop.anchor.isConnected || !pop.anchor.contains(t))) onClose() }
     const el = ref.current
     addEventListener('pointerdown', down, true); addEventListener('scroll', scroll, true); addEventListener('resize', onClose); el?.addEventListener('focusout', blur)
     return () => { removeEventListener('pointerdown', down, true); removeEventListener('scroll', scroll, true); removeEventListener('resize', onClose); el?.removeEventListener('focusout', blur) }
   }, [pop, onClose])
-  useEffect(() => () => { if (document.activeElement === document.body || ref.current?.contains(document.activeElement)) pop.anchor.focus?.({ preventScroll: true }) }, [pop])
+  useEffect(() => () => { if (pop.anchor.isConnected && (document.activeElement === document.body || ref.current?.contains(document.activeElement))) pop.anchor.focus?.({ preventScroll: true }) }, [pop])
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     const opts = [...(ref.current?.querySelectorAll<HTMLElement>('.mi-opt') ?? [])]
@@ -1009,7 +1013,7 @@ function Opt({ on, onClick, children, autoFocus }: { on?: boolean; onClick: () =
 }
 
 interface PopBodyProps {
-  pop: Pop; item: MatItem | null; today: string; owners: string[]; owner: string; group: Group; sort: Sort; week: string; remarks: Record<string, string>; hasOwner: boolean
+  pop: Pop; item: MatItem | null; today: string; owners: string[]; owner: string; group: Group; week: string; remarks: Record<string, string>; hasOwner: boolean
   /** The popover's material's notes, every team and week, for the note popover's "Past notes". */
   notes: Note[] | undefined
   onSub: (to: SubStage) => void; onProc: (to: ProcStage) => void; onBatchProc: (batchId: string, to: BatchProcStage) => void; onEditDates: () => void
@@ -1017,7 +1021,7 @@ interface PopBodyProps {
   onTimelineDate: (key: EditableColKey, value: string) => void; onTimelinePlan: (at: DateTarget, value: string) => void
   onTimelineBatches: (change: (list: Batch[]) => Batch[], message: string) => void; onSkipSample: (skip: boolean) => void
   onSetQty: (field: QtyField, v: number) => void; onOwner: (name: string) => void; onNote: (team: Team, body: string) => void
-  onFilterOwner: (name: string) => void; onGroup: (g: Group) => void; onSort: (s: Sort) => void
+  onFilterOwner: (name: string) => void; onGroup: (g: Group) => void
   activity: MatLog[]; people: Record<string, string>; byId: Map<string, MatItem>; onOpenItem: (id: string) => void
   canRevert: (entry: MatLog) => boolean; onRevert: (entry: MatLog) => void
 }
@@ -1097,7 +1101,6 @@ function PopBody(p: PopBodyProps) {
     {p.owners.map((o) => <Opt key={o} on={p.owner === o} autoFocus={p.owner === o} onClick={() => p.onFilterOwner(o)}><Avatar name={o}/><span>{o}</span></Opt>)}
   </>
   if (pop.type === 'group') return <><div className="mi-pop-t">Group by</div>{GROUPS.filter(([g]) => p.hasOwner || g !== 'owner').map(([g, l]) => <Opt key={g} on={p.group === g} autoFocus={p.group === g} onClick={() => p.onGroup(g)}><span>{l}</span></Opt>)}</>
-  if (pop.type === 'sort') return <><div className="mi-pop-t">Sort by</div>{SORTS.map(([s, l]) => <Opt key={s} on={p.sort === s} autoFocus={p.sort === s} onClick={() => p.onSort(s)}><span>{l}</span></Opt>)}</>
   if (pop.type === 'activity') return <>
     <div className="mi-pop-t mi-af-title"><b>Activity</b><span>Everyone · last two weeks</span></div>
     <ActivityFeed entries={p.activity} people={p.people} byId={p.byId} showItem filterable
@@ -1342,6 +1345,14 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
         <button type="button" className="mi-ibtn" aria-label="Close" title="Close (Esc)" onClick={onClose}><X size={15} aria-hidden="true"/></button>
       </div>
       <h2 title={text(item, 'description') || undefined}>{text(item, 'description') || codeOf(item)}</h2>
+      <div className="mi-ph-byline">
+        {ctx.hasOwner && <button type="button" className="mi-cell mi-inline mi-who" aria-haspopup="dialog" aria-label={`Owner: ${owner || 'none'}. Change`} onClick={popBtn('owner')}>
+          {owner ? <><Avatar name={owner}/><span>{owner}</span></> : <span className="mi-faint">Assign owner</span>}<ChevronDown size={11} className="mi-caret" aria-hidden="true"/></button>}
+        {ctx.hasOwner && <span className="mi-ph-dot" aria-hidden="true">·</span>}
+        <span className="mi-ph-meta mi-faint mi-small">{item.updatedBy
+          ? `Edited by ${ctx.people[item.updatedBy] ?? 'someone'} · ${ago(item.updatedAt)}`
+          : ctx.changed.has(item.id) ? 'Changed this week' : `Updated ${shortDate(item.updatedAt.slice(0, 10))}`}</span>
+      </div>
       {/* Each status in its own labelled card (D-88, D-91): single capsule normally, or per-batch pills when split. */}
       <div className="mi-ph-stages">
         <button type="button" className="mi-ph-stage" aria-haspopup="dialog" aria-label={`Submission: ${stageLabel(sub)}. Change`} onClick={popBtn('sub')}>
@@ -1366,28 +1377,27 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
               <span className="mi-ph-h">{stageHint(proc)}</span>
             </button>}
       </div>
-      {ctx.hasOwner && <div className="mi-ph-owner">
-        <button type="button" className="mi-cell mi-inline mi-who" aria-haspopup="dialog" aria-label={`Owner: ${owner || 'none'}. Change`} onClick={popBtn('owner')}>
-          {owner ? <><Avatar name={owner}/><span>{owner}</span></> : <span className="mi-faint">Assign owner</span>}<ChevronDown size={11} className="mi-caret" aria-hidden="true"/></button>
-      </div>}
-      <p className="mi-ph-meta mi-faint mi-small">{item.updatedBy
-        ? `Edited by ${ctx.people[item.updatedBy] ?? 'someone'} · ${ago(item.updatedAt)}`
-        : ctx.changed.has(item.id) ? 'Changed this week' : `Updated ${shortDate(item.updatedAt.slice(0, 10))}`}</p>
     </div>
     <div className="mi-edge" data-on={edge || undefined}/>
     <div className="mi-pbody" ref={bodyRef} onScroll={(e) => setEdge(e.currentTarget.scrollTop > 2)}>
       {photos > 0 && <div className="mi-sec mi-photos">
-        {sets.map((set) => <section key={set.key} className="mi-photo-set" data-set={set.key} aria-label={set.title}>
-          <h4><span className="mi-photo-k" data-set={set.key}>{set.title}</span><span className="mi-faint">{set.refs.length ? `${set.refs.length} · ${set.hint}` : 'None yet'}</span></h4>
-          {set.refs.length > 0 && <ul className="mi-gallery">
-            {set.refs.map((ref, i) => <li key={`${ref}:${i}`}>
-              <button type="button" className="mi-gallery-btn" data-set={set.key} aria-label={`View ${set.title.toLowerCase()} ${i + 1} of ${set.refs.length}`}
-                onClick={() => ctx.actions.openPicture({ ref, alt: `${name} · ${set.title.toLowerCase()}`, itemId: item.id })}>
-                <Photo src={ref}/>
-              </button>
-            </li>)}
-          </ul>}
-        </section>)}
+        <h4>Photos<span className="mi-spacer"/><span className="mi-faint">{photos} {photos === 1 ? 'photo' : 'photos'}</span></h4>
+        <div className="mi-photo-grid">
+          {sets.map((set) => <section key={set.key} className="mi-photo-card" data-set={set.key} aria-label={set.title}>
+            <header className="mi-photo-ch">
+              <span className="mi-photo-k" data-set={set.key}>{set.title}</span>
+              <span className="mi-faint">{set.refs.length ? set.refs.length : 'None'}</span>
+            </header>
+            {set.refs.length > 0 ? <ul className="mi-gallery">
+              {set.refs.map((ref, i) => <li key={`${ref}:${i}`}>
+                <button type="button" className="mi-gallery-btn" data-set={set.key} aria-label={`View ${set.title.toLowerCase()} ${i + 1} of ${set.refs.length}`}
+                  onClick={() => ctx.actions.openPicture({ ref, alt: `${name} · ${set.title.toLowerCase()}`, itemId: item.id })}>
+                  <Photo src={ref}/>
+                </button>
+              </li>)}
+            </ul> : <p className="mi-photo-empty">{set.hint}</p>}
+          </section>)}
+        </div>
       </div>}
       {omitted && <div className="mi-omit-banner" role="note"><b>Omitted</b><span>Out of scope in the workbook. It is not counted as late or due, and its timeline is kept for reference.</span></div>}
       <div className="mi-sec">
@@ -1939,6 +1949,7 @@ function PanelTimeline({ item, today, omitted, act }: { item: MatItem; today: st
   const { batches, stored } = batchesOf(item), q = qtyOf(item), qtys = batchQty(batches, orderBase(q))
   const many = batches.length > 1
   const groups = stoneGroups(stones)
+  const [removing, setRemoving] = useState<{ id: string; index: number; qty: number; stage: string } | null>(null)
   // Four macro phases for the overview bar: Delivery combines all batches.
   const macroPhases: { key: string; label: string; stones: Stone[] }[] = [
     { key: 'submission', label: 'Submission', stones: stones.filter((s) => s.group === 'submission') },
@@ -1983,7 +1994,7 @@ function PanelTimeline({ item, today, omitted, act }: { item: MatItem; today: st
           </button>}
           <span className="mi-tg-st" data-st={badge.tone}>{badge.label}</span>
           {batch && stored && many && <button type="button" className="mi-ibtn mi-tg-x" aria-label={`Remove batch ${b!.index + 1}`} title="Remove this batch"
-            onClick={() => act.onBatch(batch.id, null)}><X size={13} aria-hidden="true"/></button>}
+            onClick={() => setRemoving({ id: batch.id, index: b!.index, qty: qtys[b!.index]!, stage: badge.label })}><X size={13} aria-hidden="true"/></button>}
         </header>
         {allSkipped
           ? <p className="mi-tg-skip-note">{first.group === 'submission' ? 'No submission required for this material.' : 'Sample approval not required.'}</p>
@@ -1994,9 +2005,37 @@ function PanelTimeline({ item, today, omitted, act }: { item: MatItem; today: st
       </section>
     })}
     {!omitted && <button type="button" className="mi-tl-add" onClick={act.onAddBatch}>
-      <span className="mi-tl-add-ic" aria-hidden="true"><Plus size={13} strokeWidth={2.6}/></span>
-      <span className="mi-tl-add-t">{many ? 'Add another batch' : 'Split into batches'}<span>{many ? 'Track another production run or delivery' : 'Track separate production runs or partial deliveries'}</span></span>
+      <span className="mi-tl-add-ic" aria-hidden="true"><Plus size={14} strokeWidth={2.5}/></span>
+      <span className="mi-tl-add-t">{many ? 'Add another batch' : 'Split into batches'}<span>{many ? 'Another production run or delivery' : 'Separate production runs or deliveries'}</span></span>
+      <ChevronRight size={15} className="mi-tl-add-chev" aria-hidden="true"/>
     </button>}
+    <Dialog.Root open={!!removing} onOpenChange={(o) => { if (!o) setRemoving(null) }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="mi-confirm-scrim"/>
+        <Dialog.Content className="mi-confirm" aria-describedby="mi-rm-batch-d">
+          <Dialog.Title className="mi-confirm-t">{removing ? `Remove Batch ${removing.index + 1}?` : 'Remove batch?'}</Dialog.Title>
+          {removing && <div id="mi-rm-batch-d">
+            <p className="mi-confirm-what">
+              <b>Batch {removing.index + 1}</b>
+              {removing.qty > 0 && <> · {NUM.format(removing.qty)}{q.unit ? ` ${q.unit}` : ''}</>}
+              {' · '}<span className="mi-faint">{removing.stage}</span>
+            </p>
+            <p className="mi-confirm-none">{batches.length === 2
+              ? 'Its recorded dates will be removed and this material will return to a single batch.'
+              : 'Its quantity and recorded dates will be removed. The remaining batches will stay.'}</p>
+          </div>}
+          <div className="mi-confirm-actions">
+            <Dialog.Close className="mi-btn">Cancel</Dialog.Close>
+            <button type="button" className="mi-btn" data-danger data-autofocus onClick={() => {
+              if (!removing) return
+              const id = removing.id
+              setRemoving(null)
+              act.onBatch(id, null)
+            }}>Remove batch</button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   </div>
 }
 /** One step on the panel timeline rail: status dot, clear title, clean Plan/Actual date pills, variance/action on the right. */

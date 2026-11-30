@@ -597,3 +597,32 @@ test('the panel timeline collapses skipped Sample and lets done steps be undone'
   fireEvent.click(within(panel).getByRole('button', { name: 'Undo order placed' }))
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ po: 0 })))
 })
+
+test('Sort is removed, removing a batch asks to confirm, and splitting from Procurement keeps popover anchored (D-92)', async () => {
+  open()
+  const x1 = await row('XX-01')
+  expect(screen.queryByRole('button', { name: /^Sort/ })).toBeNull()
+  // Splitting batches from inside the Procurement popover keeps the dialog open with B1/B2 tabs instead of detaching.
+  fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
+  const procPop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  fireEvent.click(within(procPop).getByRole('button', { name: /\+ Split batches/ }))
+  await waitFor(() => expect(within(procPop).getByRole('tab', { name: 'B1' })).toBeInTheDocument())
+  expect(within(procPop).getByRole('tab', { name: 'B2' })).toBeInTheDocument()
+  fireEvent.keyDown(window, { key: 'Escape' })
+
+  // Removing Batch 2 asks to confirm; Cancel leaves both batches intact, Remove batch deletes it.
+  fireEvent.click(within(x1).getByRole('button', { name: /Sample panel XX-01$/ }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  vi.mocked(saveFields).mockClear()
+  fireEvent.click(within(panel).getByRole('button', { name: 'Remove batch 2' }))
+  const confirm = await screen.findByRole('dialog', { name: 'Remove Batch 2?' })
+  expect(saveFields).not.toHaveBeenCalled()
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+  expect(within(panel).getByRole('region', { name: 'Batch 2' })).toBeInTheDocument()
+
+  fireEvent.click(within(panel).getByRole('button', { name: 'Remove batch 2' }))
+  const confirm2 = await screen.findByRole('dialog', { name: 'Remove Batch 2?' })
+  fireEvent.click(within(confirm2).getByRole('button', { name: 'Remove batch' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ batches: null })))
+  expect(within(panel).queryByRole('region', { name: 'Batch 2' })).toBeNull()
+})
