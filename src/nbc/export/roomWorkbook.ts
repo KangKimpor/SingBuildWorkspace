@@ -19,6 +19,29 @@ const PROJECT = 'Project: Norodom Business Center - BP-02 guestrooms'
 type Num = number | ''
 const mean = (values: Num[]) => { const n = values.filter((v): v is number => v !== ''); return n.length ? n.reduce((a, b) => a + b, 0) / n.length : '' as const }
 const quoted = (sheet: string) => `'${sheet.replaceAll("'", "''")}'`
+/**
+ * Rooms whose every cell weighs nothing (BP02 Floor 13 SK1-1318 since 30 November 2026). The room stays on the sheets with its
+ * percentages, but no figure counts it: group and floor averages, task weights and the guestroom count leave it out, as the client's
+ * report does for a room whose weight in row 7 of the floor sheet is 0. The corridor column is never one of them.
+ */
+export function unweightedRooms(floor: RoomFloor) {
+  return new Set(floor.rooms.filter((room) => {
+    const leaves = floor.rows.flatMap((r) => r.task ? cellHalves(r, room) : [])
+    return room !== 'CRD' && leaves.length > 0 && leaves.every((l) => l.globalWeight === 0 && l.relativeWeight === 0)
+  }))
+}
+/** Comma-separated cell ranges of one row over value columns lo..hi (0 is column D), without the skipped columns. */
+function rangesOf(row: number, lo: number, hi: number, skip: (i: number) => boolean, sheet = '') {
+  const out: string[] = []
+  for (let i = lo; i <= hi; i++) {
+    if (skip(i)) continue
+    let j = i
+    while (j < hi && !skip(j + 1)) j++
+    out.push(i === j ? `${sheet}${columnName(4 + i)}${row}` : `${sheet}${columnName(4 + i)}${row}:${columnName(4 + j)}${row}`)
+    i = j
+  }
+  return out.join(',')
+}
 
 interface Node { row: RoomRow; kids: Node[]; sheetRow: number; c: Num; cols: Num[] }
 
@@ -30,6 +53,7 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
   const { current } = reportValues(activities, submissions, week)
   const value = (a: NbcActivity) => current.progress.get(a.id)!
   const floors = roomFloors(activities), styles = new Styles()
+  const unweighted = new Map(floors.map((f) => [f, unweightedRooms(f)]))
   const period = `Reporting week: ${reportingBlock(week)} ${week.slice(0, 4)}`
   const st = (s: Style) => styles.id(s)
   const head = (sheet: Sheet) => { sheet.set(1, 1, PROJECT, st({ bold: true })); sheet.set(2, 1, period) }
@@ -45,6 +69,7 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
     let row = 4
     for (const floor of floors) {
       const last = 3 + floor.rooms.length, owned = (r: RoomRow) => r.leaves.some((l) => l.handler === handler)
+      const skip = unweighted.get(floor)!, skipped = (i: number) => skip.has(floor.rooms[i]!)
       const index = new Map(floor.rows.map((r) => [r.activity.id, r]))
       const wanted = new Set<string>()
       for (const r of floor.rows) if (r.task && owned(r)) for (let p: RoomRow | undefined = r; p; p = p.activity.parentId ? index.get(p.activity.parentId) : undefined) wanted.add(p.activity.id)
@@ -68,7 +93,7 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
           // A cell shared by two handlers shows each of them their own half here; the floor sheet averages the halves back into one value.
           const mine = floor.rooms.map((room) => cellHalves(r, room).find((l) => l.handler === handler))
           const values = mine.map((l) => l ? value(l) : '' as const)
-          sheet.set(row, 3, mean(values), st({ border: true, format: '0%' }), `IFERROR(AVERAGE(D${row}:${columnName(last)}${row}),"")`)
+          sheet.set(row, 3, mean(values.filter((_, i) => !skipped(i))), st({ border: true, format: '0%' }), `IFERROR(AVERAGE(${rangesOf(row, 0, floor.rooms.length - 1, skipped)}),"")`)
           mine.forEach((l, i) => {
             if (l) { sheet.set(row, 4 + i, value(l), st({ fill: INPUT, border: true, format: '0%', h: 'center' })); place.set(l.id, { sheet: handler, row }) }
             else sheet.set(row, 4 + i, null, st({ fill: GREY, border: true, h: 'center' }))
@@ -107,7 +132,9 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
   const floorSheets = floors.map((floor, floorIndex) => {
     const sheet = new Sheet(floor.root.name), last = 3 + floor.rooms.length, lastName = columnName(last)
     // The last column that counts toward a MEP task's average: the rooms, without the corridor (CRD).
-    const lastRoomName = columnName(4 + Math.max(0, ...floor.rooms.map((room, i) => room === 'CRD' ? -1 : i)))
+    const lastRoom = Math.max(0, ...floor.rooms.map((room, i) => room === 'CRD' ? -1 : i))
+    // Rooms that weigh nothing stay on the sheet but drop out of every average (see unweightedRooms).
+    const skip = unweighted.get(floor)!, skipped = (i: number) => skip.has(floor.rooms[i]!)
     head(sheet)
     sheet.widths.push({ from: 1, to: 1, width: 6 }, { from: 2, to: 2, width: 58 }, { from: 3, to: 3, width: 11 }, { from: 4, to: Math.max(last, 17), width: 10.51 })
     sheet.freeze = 'D5'
@@ -136,9 +163,9 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
     const settle = (n: Node) => {
       if (n.row.task) return
       if (!n.kids.length || !n.kids.every((k) => k.row.task)) { n.kids.forEach(settle); return }
-      const rooms = new Set(n.kids.flatMap((k) => floor.rooms.filter((room) => k.row.cells.has(room))))
+      const rooms = new Set(n.kids.flatMap((k) => floor.rooms.filter((room) => k.row.cells.has(room) && !skip.has(room))))
       let fullest = '', most = 0
-      for (const room of floor.rooms) { const count = n.kids.filter((k) => k.row.cells.has(room)).length; if (count > most) { most = count; fullest = room } }
+      for (const room of floor.rooms) { if (skip.has(room)) continue; const count = n.kids.filter((k) => k.row.cells.has(room)).length; if (count > most) { most = count; fullest = room } }
       const derived = n.kids.map((k) => (k.row.cells.get(fullest)?.relativeWeight ?? NaN) * rooms.size)
       const sound = derived.every(Number.isFinite) && Math.abs(derived.reduce((s, x) => s + x, 0) - 1) < 1e-6
       n.kids.forEach((k, i) => taskWeight.set(k, sound ? derived[i]! : weight(k)))
@@ -158,7 +185,7 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
           sheet.set(r, 4 + i, v, style, refs.every(Boolean) ? refs.length > 1 ? `AVERAGE(${refs.join(',')})` : refs[0] : undefined)
         })
         // Weekly 64: a MEP task's floor figure averages the rooms only; the corridor (CRD) cell stays on the sheet but is not counted.
-        node.c = mean(mep ? node.cols.filter((_, i) => floor.rooms[i] !== 'CRD') : node.cols)
+        node.c = mean(node.cols.filter((_, i) => !skipped(i) && (!mep || floor.rooms[i] !== 'CRD')))
         sheet.set(r, 1, a.item || '', st({})); sheet.set(r, 2, (a.item ? a.name : `    ${a.name}`), st({})); sheet.set(r, 3, w(node), st({ format: '0.00%' }))
         return
       }
@@ -186,14 +213,14 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
       }
       if (section && !mep) {
         // Each group averages the rooms that have it; the section weighs those group figures, over the groups that have any room.
-        const groups = kids.map((k) => ({ weight: w(k), value: mean(k.cols.slice(lo, hi + 1)) })).filter((g) => g.value !== '')
+        const groups = kids.map((k) => ({ weight: w(k), value: mean(k.cols.filter((_, i) => i >= lo && i <= hi && !skipped(i))) })).filter((g) => g.value !== '')
         const total = groups.reduce((s, g) => s + g.weight, 0)
         node.c = total ? groups.reduce((s, g) => s + g.weight * (g.value as number), 0) / total : ''
-        const range = (k: Node) => `${col(lo)}${k.sheetRow}:${col(hi)}${k.sheetRow}`
+        const range = (k: Node) => rangesOf(k.sheetRow, lo, hi, skipped)
         sheet.set(r, 3, node.c, progressC(fill), `IFERROR((${kids.map((k) => `$C${k.sheetRow}*IFERROR(AVERAGE(${range(k)}),0)`).join('+')})/(${kids.map((k) => `$C${k.sheetRow}*(COUNT(${range(k)})>0)`).join('+')}),"")`)
       } else if (leafGroup && mep) {
         node.c = kids.reduce((s, k) => s + weight(k) * (k.c === '' ? 0 : k.c as number), 0)
-        sheet.set(r, 3, node.c, progressC(fill), kids.map((k) => `$C${k.sheetRow}*AVERAGE(D${k.sheetRow}:${lastRoomName}${k.sheetRow})`).join('+'))
+        sheet.set(r, 3, node.c, progressC(fill), kids.map((k) => `$C${k.sheetRow}*AVERAGE(${rangesOf(k.sheetRow, 0, lastRoom, skipped)})`).join('+'))
       } else if (mep) {
         node.c = mean(kids.map((k) => k.c))
         sheet.set(r, 3, node.c, progressC(fill), `AVERAGE(${kids.map((k) => `C${k.sheetRow}`).join(',')})`)
@@ -212,13 +239,13 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
     // What the Overall sheet reads from this floor.
     const sheetName = quoted(floor.root.name)
     for (const sec of top) {
-      const item = sectionItem(sec), cols = sec.cols.flatMap((x, i) => x === '' ? [] : [i]), first = cols[0] ?? 0, end = cols.at(-1) ?? 0
+      const item = sectionItem(sec), cols = sec.cols.flatMap((x, i) => x === '' || skipped(i) ? [] : [i]), first = cols[0] ?? 0, end = cols.at(-1) ?? 0
       overallValues.set(`${floorIndex}|S|${item}`, sec.c); overallFormulas.set(`${floorIndex}|S|${item}`, `${sheetName}!C${sec.sheetRow}`)
       for (const g of sec.kids) {
         const key = `${floorIndex}|G|${item}|${g.row.activity.item ?? ''}|${g.row.activity.name}`
         if (item === 'C') { overallValues.set(key, g.c); overallFormulas.set(key, `${sheetName}!C${g.sheetRow}`) }
         else if (first === end) { overallValues.set(key, g.cols[first] ?? ''); overallFormulas.set(key, `${sheetName}!${col(first)}${g.sheetRow}`) }
-        else { overallValues.set(key, mean(g.cols.slice(first, end + 1))); overallFormulas.set(key, `AVERAGE(${sheetName}!${col(first)}${g.sheetRow}:${col(end)}${g.sheetRow})`) }
+        else { overallValues.set(key, mean(g.cols.filter((_, i) => i >= first && i <= end && !skipped(i)))); overallFormulas.set(key, `AVERAGE(${rangesOf(g.sheetRow, first, end, skipped, `${sheetName}!`)})`) }
       }
     }
     overallValues.set(`${floorIndex}|T`, total)
@@ -240,7 +267,7 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
     const rows = new Map(floor.rows.map((r) => [r.activity.id, r]))
     const inGuestroom = (row: RoomRow) => { for (let p: RoomRow | undefined = row; p; p = p.activity.parentId ? rows.get(p.activity.parentId) : undefined) if (p.level === 2) return p.activity.item === 'A'; return false }
     const rooms = new Set<string>()
-    for (const row of floor.rows) if (row.task && inGuestroom(row)) for (const room of row.cells.keys()) rooms.add(room)
+    for (const row of floor.rows) if (row.task && inGuestroom(row)) for (const room of row.cells.keys()) if (!unweighted.get(floor)!.has(room)) rooms.add(room)
     return rooms.size || floor.rooms.filter((room) => room !== 'CRD').length || 1
   })
   const totalRooms = guestRooms.reduce((s, n) => s + n, 0), roomsRow = `$E$5:$${lastLetter}$5`

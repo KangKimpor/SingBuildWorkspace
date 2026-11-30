@@ -1,17 +1,17 @@
 # Graph Report - kimpor-workspace  (2026-11-30)
 
 ## Corpus Check
-- 508 files · ~717,002 words
+- 510 files · ~721,769 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 40 file(s) not represented in the graph (top: .css 28, (none) 5, .toml 4)
 
 ## Summary
-- 6045 nodes · 13796 edges · 292 communities (265 shown, 27 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 511 edges (avg confidence: 0.9)
+- 6058 nodes · 13814 edges · 280 communities (252 shown, 28 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 513 edges (avg confidence: 0.9)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `64a7e29f`
+- Built from commit: `d4124d36`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -25,7 +25,7 @@
 - MatSourcePanel.tsx
 - showToast
 - PhoneUpdate.tsx
-- workspace-test.ts
+- read_material
 - NbcActivity
 - run
 - showToast
@@ -57,35 +57,35 @@
 - el
 - scripts
 - el
-- n
-- TopBar.tsx
+- mat-import.py
+- derivedOf
 - PhoneProjects.tsx
 - setLiveState
-- WorkspaceOverlays.tsx
+- re
 - setLiveState
 - with
 - App.tsx
 - The Toolkit
 - vercel.json
 - init
-- Design
+- Material list tracker (BP03 and BP04): design
 - PhoneProgress.tsx
 - Write Swift
 - .agents/skills/impeccable/reference/audit.native.md
-- Team
+- vite.config.ts
 - sync.ts
 - m03-nbc-update.js
 - Animation Performance
 - Responsive Design
 - install.ts
-- NbcProject.tsx
+- Overview.tsx
 - fixtures.ts
 - Responsive Design
 - Supabase Performance Advisor review · November 7, 2026
 - Visualize: Direction Comps & Asset Production
 - NbcActivity
 - 20261115021338_material_tracker.sql
-- TabBar.tsx
+- NbcProject.tsx
 - Build status · October 20, 2026
 - MaterialTracker.tsx
 - n
@@ -109,7 +109,7 @@
 - .agents/skills/impeccable/reference/live.md
 - @playwright/test
 - Responsive Design
-- submission-actions.ts
+- .claude/skills/impeccable/reference/bolder.md
 - .agents/skills/impeccable/reference/onboard.md
 - .claude/skills/impeccable/reference/onboard.md
 - kw_private.nbc_submission_write
@@ -137,7 +137,7 @@
 - Generate Report
 - Write Swift
 - Generate Report
-- syncWorkspace
+- 20261130084249_nbc_bp02_restore_sk1_1318.sql
 - New visual work
 - .agents/skills/impeccable/reference/optimize.md
 - New visual work
@@ -164,7 +164,7 @@
 - .claude/skills/impeccable/reference/polish.md
 - .claude/skills/impeccable/reference/quieter.md
 - NBC BP02 progress tracker
-- Init flow
+- Read
 - Region map
 - Generate Combined Critique Report
 - Impeccable Documenter
@@ -173,23 +173,19 @@
 - Impeccable Documenter
 - reportPatch.test.ts
 - Shape
-- Persuade and Experience
+- 20261130084542_nbc_bp02_sk1_1318_unweighted.sql
 - Common Cognitive Load Violations
 - Diagnostic Scan
 - iOS platform
 - Shape
 - .claude/skills/impeccable/reference/colorize.md
 - Persona-Based Design Testing
-- Material list tracker (BP03 and BP04): design
-- Read
 - RO
 - Persona-Based Design Testing
 - Extract Flow
-- changedAppliedActivityIds
 - Supabase Performance Advisor review · November 7, 2026
 - Scan mode (approach C: auto-extract, then confirm descriptive language)
 - Cognitive Load Assessment
-- actor
 - Impeccable Manual Edit Applier
 - .agents/skills/impeccable/scripts/live-browser-ignores.js
 - Impeccable Finish Reviewer
@@ -198,15 +194,12 @@
 - Impeccable Manual Edit Applier
 - .claude/skills/impeccable/scripts/live-browser-ignores.js
 - Region map
-- index.ts
-- .agents/skills/impeccable/reference/doctor.md
+- normalize.ts
 - RO
 - .agents/skills/impeccable/reference/colorize.md
 - interface
-- Extract Flow
 - Impeccable Documenter
-- Impeccable Documenter
-- nbc/types.ts
+- NbcActivity
 - Layout
 - 20261119083231_nbc_bp04_weekly28_structure.sql
 - submissions.ts
@@ -218,18 +211,13 @@
 - 20261119083053_nbc_bp02_weekly64_mep_corridor.sql
 - .opencode/skills/impeccable/reference/colorize.md
 - 20261029041539_nbc_export_template.sql
-- Material List Tracker Implementation Plan
-- Material
-- Region map
+- index.tsx
 - Impeccable Finish Reviewer
-- 3. Concurrency: stay single-threaded until profiling says otherwise
 - glass.ts
 - Android platform
 - Operate mode depth (and Read notes)
-- 3. Concurrency: stay single-threaded until profiling says otherwise
 - Android platform
 - sync-merge.ts
-- Moving off Supabase: backend analysis and migration study
 - initGlobalBar
 - initGlobalBar
 - initGlobalBar
@@ -286,7 +274,7 @@
 - Debugging Animations
 
 ## God Nodes (most connected - your core abstractions)
-1. `Decisions` - 93 edges
+1. `Decisions` - 94 edges
 2. `useWorkspace` - 92 edges
 3. `NbcActivity` - 72 edges
 4. `react` - 71 edges
@@ -298,33 +286,33 @@
 10. `connectSSE()` - 37 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `D-40 Material list responsiveness: click-to-edit cells, spacer-row virtualization, single-pass averages, and column views - November 19, 2026` --references--> `Tab`  [INFERRED]
-  docs/DECISIONS.md → src/mat/MaterialTracker.tsx
-- `D-58 Material list activity: who changed what, and the logo opens the material list - November 26, 2026` --references--> `MatState`  [INFERRED]
-  docs/DECISIONS.md → src/mat/store.ts
-- `D-57 Material list: item-centric List and Board views, workbook kept as Sheet - November 26, 2026` --references--> `useMat()`  [INFERRED]
-  docs/DECISIONS.md → src/mat/store.ts
 - `D-35 Phone app overhaul: dedicated phone views below 768 px; calendar removed - November 13, 2026` --references--> `useUpdateDraft()`  [INFERRED]
   docs/DECISIONS.md → src/nbc/update/useUpdateDraft.ts
+- `D-51 Remove desktop/tablet topbar breadcrumb and align Supabase migration timestamp - November 22, 2026` --references--> `TopBar()`  [INFERRED]
+  docs/DECISIONS.md → src/shell/TopBar.tsx
+- `D-57 Material list: item-centric List and Board views, workbook kept as Sheet - November 26, 2026` --references--> `useMat()`  [INFERRED]
+  docs/DECISIONS.md → src/mat/store.ts
+- `D-58 Material list activity: who changed what, and the logo opens the material list - November 26, 2026` --references--> `MatState`  [INFERRED]
+  docs/DECISIONS.md → src/mat/store.ts
 - `D-60 Material list: 21 November workbooks, nested List sections, photos, and Export to workbook - November 26, 2026` --references--> `sectionTree()`  [INFERRED]
   docs/DECISIONS.md → src/mat/stage.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (292 total, 27 thin omitted)
+## Communities (280 total, 28 thin omitted)
 
 ### Community 0 - "index.ts"
 Cohesion: 0.04
-Nodes (84): D-34 BP02 room matrix on iPad: render one row per edit, roll up one floor - November 13, 2026, lucide-react, @radix-ui/react-dialog, react, react-dom, @tanstack/react-virtual, TipPos, GlassPopover() (+76 more)
+Nodes (122): lucide-react, @radix-ui/react-dialog, react, @tanstack/react-virtual, zustand, GlassPopover(), GlassPopoverProps, Choice (+114 more)
 
 ### Community 1 - "extract"
 Cohesion: 0.12
 Nodes (10): extract(), add(), leaf(), settle(), tidy(), Lin, lsum(), mean() (+2 more)
 
 ### Community 2 - "MatItems.tsx"
-Cohesion: 0.05
-Nodes (105): D-90 Project Progress section headers and unified Apple-design timeline overhaul - November 30, 2026, codeOf(), ACT_FILTERS, ActDetail(), ActFilter, ActivityFeed(), ago(), asDate() (+97 more)
+Cohesion: 0.04
+Nodes (89): D-92 Popover anchor fix, uniform Detail Panel layout, Apple Split Batches row, batch removal confirm, Sort removed - November 30, 2026, ACT_FILTERS, ActDetail(), ActFilter, ActivityFeed(), ago(), Avatar(), BatchQty() (+81 more)
 
 ### Community 3 - "public.kw_nbc_activities"
 Cohesion: 0.15
@@ -335,28 +323,28 @@ Cohesion: 0.08
 Nodes (35): findColumns(), GROUPS, letter(), norm(), Role, TOP, ATTR(), Cell (+27 more)
 
 ### Community 5 - "NbcActivity"
-Cohesion: 0.05
-Nodes (55): D-45 Apple Operate-mode table redesign across Project Progress, Update Progress, and Material List - November 21, 2026, Task 4: Progress view (drill-down), ChangedDot(), Activities(), ActivityTable(), Calculation, HandlerLabel(), Rollups (+47 more)
+Cohesion: 0.06
+Nodes (56): D-45 Apple Operate-mode table redesign across Project Progress, Update Progress, and Material List - November 21, 2026, Task 4: Progress view (drill-down), ChangedDot(), TipPos, Activities(), ActivityTable(), Calculation, HandlerLabel() (+48 more)
 
 ### Community 6 - "MatSourcePanel.tsx"
-Cohesion: 0.10
-Nodes (32): @supabase/supabase-js, initializeSupabase(), rpc(), colPatchValue(), imagesPatchValue(), MAX_LONG_TEXT, MAX_SHORT_TEXT, ALLOWED_IMAGE_TYPES (+24 more)
+Cohesion: 0.11
+Nodes (28): colPatchValue(), imagesPatchValue(), MAX_LONG_TEXT, MAX_SHORT_TEXT, ALLOWED_IMAGE_TYPES, canvasToBlob(), deleteMatImages(), extFor() (+20 more)
 
 ### Community 7 - "showToast"
-Cohesion: 0.09
-Nodes (15): close(), extract(), build(), settle(), main(), add(), leaf(), settle() (+7 more)
+Cohesion: 0.11
+Nodes (9): close(), extract(), build(), settle(), extract(), seed_sql(), main(), num() (+1 more)
 
 ### Community 8 - "PhoneUpdate.tsx"
 Cohesion: 0.18
 Nodes (10): compact_rows(), extract(), add(), child(), reroll(), rollup(), settle(), link() (+2 more)
 
-### Community 9 - "workspace-test.ts"
-Cohesion: 0.06
-Nodes (30): Commands, Commands, anchored_pictures(), as_text(), attach_pictures(), average(), clean(), effective() (+22 more)
+### Community 9 - "read_material"
+Cohesion: 0.09
+Nodes (17): Commands, Commands, as_text(), clean(), fill_key(), hidden_columns(), hidden_rows(), legend() (+9 more)
 
 ### Community 10 - "NbcActivity"
-Cohesion: 0.07
-Nodes (42): CORE_ROUTES, OVERFLOW_ROUTES, seedAll(), historical(), now, setup(), react-router-dom, @testing-library/react (+34 more)
+Cohesion: 0.06
+Nodes (45): CORE_ROUTES, OVERFLOW_ROUTES, seedAll(), history(), historical(), now, fflate, react-router-dom (+37 more)
 
 ### Community 11 - "run"
 Cohesion: 0.12
@@ -379,16 +367,16 @@ Cohesion: 0.06
 Nodes (33): Bottom sheet you can drag to dismiss, Collapsing header on scroll, Expo Animation Recipes, Firing something once at a threshold, Keyboard-synced UI, List entrances, Press feedback, Screen transitions (Expo Router) (+25 more)
 
 ### Community 16 - "workspace-test.ts"
-Cohesion: 0.21
-Nodes (7): routes, sizes, Window, authStorageKey, env, test, @axe-core/playwright
+Cohesion: 0.19
+Nodes (8): routes, sizes, setup(), Window, authStorageKey, env, test, @axe-core/playwright
 
 ### Community 17 - "react"
 Cohesion: 0.12
 Nodes (15): Cleanup, Hard Rules, Initial Response, Operating Posture, Part 1 — Removed and reduced, Part 2 — Kept (REQUIRED), Part 3 — Cleanup and verdict, Reducing (+7 more)
 
 ### Community 18 - "Design.tsx"
-Cohesion: 0.12
-Nodes (29): EmptyState(), Ambient(), Glass(), GlassProps, useSheen(), ButtonStatus, GlassButton(), GlassButtonProps (+21 more)
+Cohesion: 0.13
+Nodes (23): EmptyState(), GlassButton(), GlassPanel(), useListStagger(), useSpringPress(), ButtonStates(), Chip(), Chips() (+15 more)
 
 ### Community 19 - "dependencies"
 Cohesion: 0.06
@@ -412,7 +400,7 @@ Nodes (19): abandonForeignSession(), abandonSupersededGo(), discardOrphanedSessi
 
 ### Community 24 - "index.ts"
 Cohesion: 0.18
-Nodes (18): motion, Detent, DETENTS, useListStagger(), useMotionReduced(), useSheetDrag(), useSpringPress(), DURATION (+10 more)
+Nodes (17): motion@^14.3.0, motion, Detent, DETENTS, useMotionReduced(), useSheetDrag(), DURATION, EASE (+9 more)
 
 ### Community 25 - "showToast"
 Cohesion: 0.08
@@ -464,39 +452,39 @@ Nodes (6): collectEditableTextRows(), visit(), enableInlineEdit(), onInlineInput
 
 ### Community 37 - "Overlays.tsx"
 Cohesion: 0.08
-Nodes (66): D-64 Material list: Submission and Procurement columns, Delivering, a Timeline column, revertable activity, and a ruled Sheet - November 26, 2026, D-66 Material list: one quantity per box, two-team note history, plain capsules, the panel's timeline in the List; changed floors in Project Progress - November 26, 2026, D-89 Material batches, a timeline of every step, Apple-style section headers - November 29, 2026, D-91 Revert-clean Changed indicator, red Set plan reminders, and logical multi-batch Procurement statuses - November 30, 2026, effective(), n(), batchNote(), initials() (+58 more)
+Nodes (72): D-64 Material list: Submission and Procurement columns, Delivering, a Timeline column, revertable activity, and a ruled Sheet - November 26, 2026, D-66 Material list: one quantity per box, two-team note history, plain capsules, the panel's timeline in the List; changed floors in Project Progress - November 26, 2026, D-89 Material batches, a timeline of every step, Apple-style section headers - November 29, 2026, D-91 Revert-clean Changed indicator, red Set plan reminders, and logical multi-batch Procurement statuses - November 30, 2026, effective(), n(), batchNote(), cleanBatch() (+64 more)
 
 ### Community 38 - "el"
 Cohesion: 0.07
 Nodes (57): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+49 more)
 
 ### Community 39 - "scripts"
-Cohesion: 0.07
-Nodes (54): D-94 Fix first section header band color and optimize Material List switching, scrolling, and Supabase RPC usage - November 30, 2026, File Structure, Task 4: Data module, Task 5: Page and material table, Task 6: Summary and notes tabs, decision record, Task 7 (Fable): Import, apply, verify, devSaved(), fetchAccess() (+46 more)
+Cohesion: 0.06
+Nodes (60): File Structure, Task 2: Types and formulas, Task 4: Data module, Task 5: Page and material table, Task 6: Summary and notes tabs, decision record, Task 7 (Fable): Import, apply, verify, @supabase/supabase-js, initializeSupabase() (+52 more)
 
 ### Community 40 - "el"
 Cohesion: 0.07
 Nodes (57): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+49 more)
 
-### Community 41 - "n"
-Cohesion: 0.11
-Nodes (22): Narrative mapping, Narrative mapping, Task 2: Types and formulas, Task 3: Workbook importer, Data, arrived(), constant(), walk() (+14 more)
+### Community 41 - "mat-import.py"
+Cohesion: 0.09
+Nodes (26): Data, anchored_pictures(), arrived(), attach_pictures(), average(), constant(), walk(), difference() (+18 more)
 
-### Community 42 - "TopBar.tsx"
-Cohesion: 0.21
-Nodes (13): useSyncStatus(), PageNode, ic, SyncButton(), flat(), ScreenMeta, useCrumb(), SyncGlyph() (+5 more)
+### Community 42 - "derivedOf"
+Cohesion: 0.23
+Nodes (20): D-90 Project Progress section headers and unified Apple-design timeline overhaul - November 30, 2026, D-94 Fix first section header band color and optimize Material List switching, scrolling, and Supabase RPC usage - November 30, 2026, asDate(), derivedOf(), dueWord(), fullDate(), groupTitle(), realYear() (+12 more)
 
 ### Community 43 - "PhoneProjects.tsx"
-Cohesion: 0.11
-Nodes (28): File Structure, Global Constraints, Phone App Overhaul Implementation Plan, Review Focus, Task 1: Remove the calendar, Task 3: Projects list and project frame, Task 7: Tasks and the remaining screens, Workspace UI and data contract (+20 more)
+Cohesion: 0.09
+Nodes (33): File Structure, Global Constraints, Phone App Overhaul Implementation Plan, Review Focus, Task 1: Remove the calendar, Task 3: Projects list and project frame, Task 7: Tasks and the remaining screens, Task 8: Clean-up and full verification (+25 more)
 
 ### Community 44 - "setLiveState"
 Cohesion: 0.06
 Nodes (84): applyEditing(), beginNewLiveConfiguration(), buildInsertPlaceholderSnapshotFromDom(), buildLocatorForLeaf(), buildPickedAnchorSnapshot(), cancelEditing(), cancelEditingToPicking(), cancelInsertConfigure() (+76 more)
 
-### Community 45 - "WorkspaceOverlays.tsx"
-Cohesion: 0.17
-Nodes (17): zustand, Reminders(), contentText(), searchRank(), dueReminders(), Breakpoint, isMac(), modKey() (+9 more)
+### Community 45 - "re"
+Cohesion: 0.21
+Nodes (9): find_columns(), norm(), subtotal_range(), main(), add(), leaf(), settle(), number() (+1 more)
 
 ### Community 46 - "setLiveState"
 Cohesion: 0.06
@@ -522,29 +510,29 @@ Nodes (6): buildCommand, framework, headers, installCommand, outputDirectory, re
 Cohesion: 0.06
 Nodes (31): Accordion / collapse, Animation Recipes, Button press, Drag to dismiss, Drawer / sheet, Dropdown, popover, menu, select, Hold to confirm, Masking a crossfade that won't settle (+23 more)
 
-### Community 52 - "Design"
-Cohesion: 0.15
-Nodes (15): Changes on `main` this branch had to keep (D-37, 15 November), Decisions made along the way, Done, Left to the owner, Live database (already done; do not redo), Material tracker: handoff (finished 16 November 2026), Access, Design (+7 more)
+### Community 52 - "Material list tracker (BP03 and BP04): design"
+Cohesion: 0.06
+Nodes (31): Changes on `main` this branch had to keep (D-37, 15 November), Decisions made along the way, Done, Left to the owner, Live database (already done; do not redo), Material tracker: handoff (finished 16 November 2026), Material List Tracker Implementation Plan, Review Focus (+23 more)
 
 ### Community 53 - "PhoneProgress.tsx"
 Cohesion: 0.13
-Nodes (21): ActivitySheet(), ActivitySheetProps, points(), Calculation, DrillOptions, DrillRow, drillRows(), drillSearch() (+13 more)
+Nodes (20): ActivitySheet(), ActivitySheetProps, points(), Calculation, DrillOptions, DrillRow, drillRows(), drillSearch() (+12 more)
 
 ### Community 54 - "Write Swift"
-Cohesion: 0.13
-Nodes (14): 10. ARC and object lifetime, 12. Macros, 13. Logging and debugging, 14. Unsafe code and interop, 15. Modern syntax you should be using, 16. Migrating an existing codebase to Swift 6, 2. Errors and optionals — make the failure paths visible, 4. Sendable and sharing data (+6 more)
+Cohesion: 0.09
+Nodes (24): 10. ARC and object lifetime, 11. Testing — Swift Testing by default, 12. Macros, 13. Logging and debugging, 14. Unsafe code and interop, 15. Modern syntax you should be using, 16. Migrating an existing codebase to Swift 6, 2. Errors and optionals — make the failure paths visible (+16 more)
 
 ### Community 55 - ".agents/skills/impeccable/reference/audit.native.md"
 Cohesion: 0.12
 Nodes (15): 1. Accessibility (VoiceOver / TalkBack), 2. Performance, 3. Appearance & Theming, 4. Platform Conformance (CRITICAL), 5. Adaptivity, Audit Health Score, Detailed Findings by Severity, Diagnostic Scan (+7 more)
 
-### Community 56 - "Team"
-Cohesion: 0.13
-Nodes (20): MatRemark, RemarkCellProps, Derived, Note, PanelProps, PopBodyProps, RowProps, TimelineActions (+12 more)
+### Community 56 - "vite.config.ts"
+Cohesion: 0.17
+Nodes (7): vite@^8.3.4, vite-plugin-pwa@^2.0.0, vite, vite-plugin-pwa, dir, env, headless
 
 ### Community 57 - "sync.ts"
-Cohesion: 0.09
-Nodes (46): D-48 Sync watermark ordering, restore-flush guard, and NBC calculation self-healing - November 21, 2026, Collection, collections, persist(), purgedRows(), SnapshotRow, acknowledgeSavedRow(), applyDeletedRow() (+38 more)
+Cohesion: 0.06
+Nodes (75): D-37 Staff-only company data, legacy quarantine, id-only Realtime and a per-row local snapshot - November 15, 2026, D-48 Sync watermark ordering, restore-flush guard, and NBC calculation self-healing - November 21, 2026, syncWorkspaceFiles(), contentFields(), Collection, collections, persist(), purgedRows() (+67 more)
 
 ### Community 58 - "m03-nbc-update.js"
 Cohesion: 0.17
@@ -559,16 +547,16 @@ Cohesion: 0.20
 Nodes (10): Breakpoints: Content-Driven, Detect Input Method, Not Just Screen Size, Layout Adaptation Patterns, Mobile-First: Write It Right, Picture Element for Art Direction, Responsive Design, Responsive Images: Get It Right, Safe Areas: Handle the Notch (+2 more)
 
 ### Community 61 - "install.ts"
-Cohesion: 0.28
+Cohesion: 0.26
 Nodes (7): AppUpdate, InstallPrompt, UpdateStatus, useInstall, announceUpdate(), UPDATE_NOTICE_DELAY, UpdateNotice()
 
-### Community 62 - "NbcProject.tsx"
-Cohesion: 0.08
-Nodes (68): Task 5: Overview on phone, Global Constraints, Weeks and the rollover, receiveDeleteNotice(), confirmationTime(), delta(), exportSubmission(), percent() (+60 more)
+### Community 62 - "Overview.tsx"
+Cohesion: 0.12
+Nodes (28): Task 5: Overview on phone, Collapsible(), Breakdown(), BreakdownField, breakdownRows(), link(), TITLES, GROUPS (+20 more)
 
 ### Community 63 - "fixtures.ts"
-Cohesion: 0.19
-Nodes (20): ago(), demo(), fixturePackage(), huge(), item(), one(), PCT_FORMULAS, PHOTO (+12 more)
+Cohesion: 0.24
+Nodes (17): MatRemark, ago(), demo(), fixturePackage(), huge(), item(), one(), PCT_FORMULAS (+9 more)
 
 ### Community 64 - "Responsive Design"
 Cohesion: 0.20
@@ -583,28 +571,28 @@ Cohesion: 0.33
 Nodes (5): After approval: the comp becomes a spec, Generate three compositional options, One approval point, Plates and provenance, Visualize: Direction Comps & Asset Production
 
 ### Community 67 - "NbcActivity"
-Cohesion: 0.05
-Nodes (69): fflate, areaWorkbook(), itemValue(), mean(), Num, Place, quoted(), Report (+61 more)
+Cohesion: 0.06
+Nodes (59): D-95 BP02 Floor 13 room SK1-1318 back as a zero-weight room - November 30, 2026, areaWorkbook(), itemValue(), mean(), Num, Place, quoted(), Report (+51 more)
 
 ### Community 68 - "20261115021338_material_tracker.sql"
 Cohesion: 0.18
 Nodes (6): kw_mat_items_package_updated_idx, kw_mat_remarks_week_updated_idx, kw_private.mat_access(), kw_private.mat_admins, public.kw_mat_set_cell(), public.kw_mat_set_remark()
 
-### Community 69 - "TabBar.tsx"
-Cohesion: 0.40
-Nodes (4): aliases, ic, tabFor(), tabs
+### Community 69 - "NbcProject.tsx"
+Cohesion: 0.12
+Nodes (16): session, BRAND_ICON, useAccount, issuesEnabled, EMPTY_ACTIVITIES, EMPTY_SUBMISSIONS, EMPTY_SUMMARIES, ExportWorkbook (+8 more)
 
 ### Community 70 - "Build status · October 20, 2026"
 Cohesion: 0.15
 Nodes (13): 2026-10-20 — Google Calendar connection handoff, Build status · October 20, 2026, Continuation verification · October 20, evening, Current calendar safeguard validation, Current checkpoint, Design reference, Historical checkpoints, Historical takeover checkpoint · October 19 (+5 more)
 
 ### Community 71 - "MaterialTracker.tsx"
-Cohesion: 0.06
-Nodes (55): CellFailure, CellMove, OnCell, OnRemark, COUNT, distinct(), ExportNote, ItemsView() (+47 more)
+Cohesion: 0.04
+Nodes (85): D-39 Material list expansion: inline submission/procurement editing, Material Source slide-over, private photo uploads, and layout updates - November 19, 2026, CELL_KEYS, changedCells(), changedColumns(), FIELD_DIFF, FieldDiffCache, fieldDiffsOf(), IMAGE_KEYS (+77 more)
 
 ### Community 72 - "n"
-Cohesion: 0.20
-Nodes (13): AppShell, Design, MaterialTracker, PageEditor, Projects, SearchPage, Settings, Tasks (+5 more)
+Cohesion: 0.18
+Nodes (16): App(), AppShell, Design, MaterialTracker, PageEditor, Projects, SearchPage, Settings (+8 more)
 
 ### Community 74 - "s20-design.js"
 Cohesion: 0.13
@@ -615,8 +603,8 @@ Cohesion: 0.09
 Nodes (21): Component translation rules, Scan mode (approach C: auto-extract, then confirm descriptive language), Schema, Seed mode, Step 1: Find the design assets, Step 1: Route through new-work's workshop, Step 2: Auto-extract what can be auto-extracted, Step 2: Write seed DESIGN.md (+13 more)
 
 ### Community 76 - "main.tsx"
-Cohesion: 0.11
-Nodes (24): D-59 App-shell CSS back under its 15 KiB budget - November 26, 2026, D-59 follow-up: first paint for signed-out visitors, and the CI checks it unblocked, D-70 Always load the latest version on open/refresh and block outdated loads - November 26, 2026, App(), afterFirstPaint(), registerUpdates(), checkAppVersion(), clearClientCaches() (+16 more)
+Cohesion: 0.13
+Nodes (21): D-59 App-shell CSS back under its 15 KiB budget - November 26, 2026, D-59 follow-up: first paint for signed-out visitors, and the CI checks it unblocked, D-70 Always load the latest version on open/refresh and block outdated loads - November 26, 2026, afterFirstPaint(), registerUpdates(), hasStoredSession(), checkAppVersion(), clearClientCaches() (+13 more)
 
 ### Community 77 - ".setPointerCapture"
 Cohesion: 0.08
@@ -631,16 +619,16 @@ Cohesion: 0.17
 Nodes (12): 21 November 2026 - Weekly 28 sync and report-patch fix (D-47), 29 October 2026 baseline and export update, 3 November 2026 — Vuth added as the seventh handler, 6 November 2026 - weekly report 26 (1-7 November) applied, Autosave and confirmation, Current implementation, History and summaries, NBC BP03 progress tracker (+4 more)
 
 ### Community 81 - ".claude/skills/impeccable/SKILL.md"
-Cohesion: 0.05
-Nodes (34): Craft (deprecated alias), Monorepo notes, Opting out of the boot check, Step 1: Run the pass, Step 2: Act by severity, Step 3: Deprecated fields are binding, Step 4: Do not overclaim on truth drift, What this owns, and what it does not (+26 more)
+Cohesion: 0.06
+Nodes (30): Craft (deprecated alias), Monorepo notes, Opting out of the boot check, Step 1: Run the pass, Step 2: Act by severity, Step 3: Deprecated fields are binding, Step 4: Do not overclaim on truth drift, What this owns, and what it does not (+22 more)
 
 ### Community 82 - "BUILD-STATUS.md"
 Cohesion: 0.21
 Nodes (6): bp02Activities(), bp02Project, HANDLERS, ROOMS, Action, seed()
 
 ### Community 83 - ".agents/skills/impeccable/SKILL.md"
-Cohesion: 0.07
-Nodes (23): Craft (deprecated alias), Apply, Live-mode signature params, Set the spatial thesis, Two isolated assessments, Verify, Visitor mode, Comps (+15 more)
+Cohesion: 0.05
+Nodes (35): Craft (deprecated alias), Impeccable Documenter, Input Contract, Output Contract, Workflow, Monorepo notes, Opting out of the boot check, Step 1: Run the pass (+27 more)
 
 ### Community 84 - ".claude/skills/impeccable/reference/live.md"
 Cohesion: 0.08
@@ -672,23 +660,23 @@ Nodes (15): kw_private.nbc_activity_guard(), kw_private.nbc_report_guard(), kw_p
 
 ### Community 91 - "Decisions"
 Cohesion: 0.08
-Nodes (21): Activities, NBC BP03 weekly progress UX, Overview, Release boundary, Structure, Update Progress, WBS table, Task 1: Database migration (+13 more)
+Nodes (22): Activities, NBC BP03 weekly progress UX, Overview, Release boundary, Structure, Update Progress, WBS table, Task 1: Database migration (+14 more)
 
 ### Community 92 - ".agents/skills/impeccable/reference/live.md"
 Cohesion: 0.08
 Nodes (22): Step 1: Parse the request, Step 2: Reuse the page, then start, Step 3: Generate, Step 4: Accept and close, Cleanup, Exit, First-time setup, Handle `accept` (+14 more)
 
 ### Community 93 - "@playwright/test"
-Cohesion: 0.22
-Nodes (5): cors, @playwright/test@^1.64.1, @playwright/test, env, headless
+Cohesion: 0.25
+Nodes (3): cors, @playwright/test@^1.64.1, @playwright/test
 
 ### Community 94 - "Responsive Design"
 Cohesion: 0.08
 Nodes (22): Assess Adaptation Challenge, Content Adaptation, Desktop Adaptation (Mobile → Desktop), Email Adaptation (Web → Email), Implement Adaptations, Layout Adaptation Techniques, Mobile Adaptation (Desktop → Mobile), Adaptation Strategies (+14 more)
 
-### Community 95 - "submission-actions.ts"
-Cohesion: 0.08
-Nodes (42): D-27 Room cells shared 50/50 by two handlers - November 11, 2026, flushPending(), initializeData(), pendingCollectionIds(), assignActivities(), isSharedHalf(), sharedHalfIds(), updateActivity() (+34 more)
+### Community 95 - ".claude/skills/impeccable/reference/bolder.md"
+Cohesion: 0.33
+Nodes (5): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat
 
 ### Community 96 - ".agents/skills/impeccable/reference/onboard.md"
 Cohesion: 0.09
@@ -779,8 +767,8 @@ Cohesion: 0.12
 Nodes (16): 1. Read the screenshot (if present), 2. Wrap the element, 3. Load the action's reference, 4. Plan three variants: identity first, then mode, then axes, 5. Apply the freeform prompt (if present), 6. Deliver variants, 7. Parameters (composition-sized, 0-4 per variant), 8. Signal done (+8 more)
 
 ### Community 118 - "AppShell.tsx"
-Cohesion: 0.12
-Nodes (29): D-49 NBC Overview, toolbar rhythm, shared handler avatars, progress-curve hover, and Apple cloud sync sign - November 22, 2026, D-51 Remove desktop/tablet topbar breadcrumb and align Supabase migration timestamp - November 22, 2026, Amendment — 13 November 2026 (owner: Tasks and Search are retired), Task 2: Phone shell, AppShell(), BottomSheet, isTyping(), QuickAdd (+21 more)
+Cohesion: 0.07
+Nodes (50): D-49 NBC Overview, toolbar rhythm, shared handler avatars, progress-curve hover, and Apple cloud sync sign - November 22, 2026, Amendment — 13 November 2026 (owner: Tasks and Search are retired), Task 2: Phone shell, Workspace UI and data contract, Glass(), usePages(), useSyncStatus(), idle() (+42 more)
 
 ### Community 119 - "auth.users"
 Cohesion: 0.23
@@ -791,16 +779,16 @@ Cohesion: 0.12
 Nodes (15): 1. Accessibility (A11y), 2. Performance, 3. Theming, 4. Responsive Design, 5. Implementation Integrity (CRITICAL), Audit Health Score, Detailed Findings by Severity, Diagnostic Scan (+7 more)
 
 ### Community 121 - "Write Swift"
-Cohesion: 0.13
-Nodes (14): 10. ARC and object lifetime, 12. Macros, 13. Logging and debugging, 14. Unsafe code and interop, 15. Modern syntax you should be using, 16. Migrating an existing codebase to Swift 6, 2. Errors and optionals — make the failure paths visible, 4. Sendable and sharing data (+6 more)
+Cohesion: 0.11
+Nodes (17): 10. ARC and object lifetime, 12. Macros, 13. Logging and debugging, 14. Unsafe code and interop, 15. Modern syntax you should be using, 16. Migrating an existing codebase to Swift 6, 2. Errors and optionals — make the failure paths visible, 3. Concurrency: stay single-threaded until profiling says otherwise (+9 more)
 
 ### Community 122 - "Generate Report"
 Cohesion: 0.12
 Nodes (15): 1. Accessibility (A11y), 2. Performance, 3. Theming, 4. Responsive Design, 5. Implementation Integrity (CRITICAL), Audit Health Score, Detailed Findings by Severity, Diagnostic Scan (+7 more)
 
-### Community 123 - "syncWorkspace"
-Cohesion: 0.28
-Nodes (15): D-37 Staff-only company data, legacy quarantine, id-only Realtime and a per-row local snapshot - November 15, 2026, compactSubmissionPayload(), markWritten(), normalize(), readSnapshot(), recoverAbandoned(), recoverConflict(), recoverLegacy() (+7 more)
+### Community 123 - "20261130084249_nbc_bp02_restore_sk1_1318.sql"
+Cohesion: 0.40
+Nodes (4): bp02_add, bp02_parent, bp02_scale, bp02_src
 
 ### Community 124 - "New visual work"
 Cohesion: 0.14
@@ -819,8 +807,8 @@ Cohesion: 0.14
 Nodes (13): Animation Performance, Assess Performance Issues, Core Web Vitals Optimization, Cumulative Layout Shift (CLS < 0.1), Interaction to Next Paint (INP < 200ms), Largest Contentful Paint (LCP < 2.5s), Loading Performance, Network Optimization (+5 more)
 
 ### Community 128 - "package.json"
-Cohesion: 0.06
-Nodes (40): devDependencies, @axe-core/playwright@^4.14.0, jsdom@^30.1.3, oxlint@1.88.0, sharp@^0.35.5, tailwindcss@^4.3.3, @tailwindcss/vite@^4.3.3, @testing-library/jest-dom@^7.0.1 (+32 more)
+Cohesion: 0.07
+Nodes (35): devDependencies, @axe-core/playwright@^4.14.0, jsdom@^30.1.3, oxlint@1.88.0, sharp@^0.35.5, tailwindcss@^4.3.3, @tailwindcss/vite@^4.3.3, @testing-library/jest-dom@^7.0.1 (+27 more)
 
 ### Community 129 - ".agents/skills/impeccable/reference/critique.md"
 Cohesion: 0.17
@@ -843,8 +831,8 @@ Cohesion: 0.22
 Nodes (9): Color & materials, Components & controls, iOS platform, Layout & structure, Motion, The iOS slop test, Touch targets, Typography (+1 more)
 
 ### Community 134 - "AuthGate.tsx"
-Cohesion: 0.14
-Nodes (13): D-54 Minimal SingBuild sign-in gate - November 23, 2026, D-55 Apple-style centered Google-only sign-in screen - November 23, 2026, AccountSettings(), backupWorkspace(), GoogleMark(), AuthGate(), session, initializeCloud() (+5 more)
+Cohesion: 0.07
+Nodes (24): D-54 Minimal SingBuild sign-in gate - November 23, 2026, D-55 Apple-style centered Google-only sign-in screen - November 23, 2026, 10. What I did not check, 1. Recommendation, 2. What the backend is today, 3. Where the egress and log-query usage come from, 4. Options checked against current free tiers, 5. Target architecture (+16 more)
 
 ### Community 135 - "Simplify the Design"
 Cohesion: 0.17
@@ -903,12 +891,12 @@ Cohesion: 0.18
 Nodes (10): Assess Current State, Color Refinement, Composition Refinement, Motion Reduction, Plan Refinement, Refine the Design, Simplification, Verify Quality (+2 more)
 
 ### Community 151 - "NBC BP02 progress tracker"
-Cohesion: 0.14
-Nodes (13): 12 November 2026 - Weekly 63 structure and formulas, 19 November 2026 - Weekly 64: the corridor no longer counts toward MEP (D-41), 21 November 2026 - Weekly 64 finalized (`P.sum!G18` formula fix, labels, S-curve plan) (D-46), 3 November 2026 — new baseline workbook, 5 November 2026 — 1–7 November room workbook baseline, 6 November 2026 - weekly report 60 (1-7 November) applied, 7 November 2026 - report formulas applied to the ID weights, Earlier setup (30 October 2026) (+5 more)
+Cohesion: 0.13
+Nodes (14): 12 November 2026 - Weekly 63 structure and formulas, 19 November 2026 - Weekly 64: the corridor no longer counts toward MEP (D-41), 21 November 2026 - Weekly 64 finalized (`P.sum!G18` formula fix, labels, S-curve plan) (D-46), 30 November 2026 - Floor 13 SK1-1318 back as a zero-weight room (D-95), 3 November 2026 — new baseline workbook, 5 November 2026 — 1–7 November room workbook baseline, 6 November 2026 - weekly report 60 (1-7 November) applied, 7 November 2026 - report formulas applied to the ID weights (+6 more)
 
-### Community 152 - "Init flow"
-Cohesion: 0.25
-Nodes (7): Extract Flow, Step 1: Discover the Design System, Step 2: Identify Patterns, Step 3: Plan Extraction, Step 4: Extract & Enrich, Step 5: Migrate, Step 6: Document
+### Community 152 - "Read"
+Cohesion: 0.50
+Nodes (3): Comps, Directions, Read
 
 ### Community 153 - "Region map"
 Cohesion: 0.08
@@ -942,10 +930,6 @@ Nodes (6): Checks, in order, Disposition, Impeccable Finish Reviewer, Input Cont
 Cohesion: 0.22
 Nodes (8): Cadence, Confirm and stop, Phase 1: Discovery interview, Phase 2: Resolve the design direction, Phase 3: Write the brief, Round 1: purpose, people, and outcome, Round 2: material, behavior, and boundaries, Shape
 
-### Community 161 - "Persuade and Experience"
-Cohesion: 0.50
-Nodes (3): Comps, Directions, Persuade and Experience
-
 ### Community 162 - "Common Cognitive Load Violations"
 Cohesion: 0.22
 Nodes (9): 1. The Wall of Options, 2. The Memory Bridge, 3. The Hidden Navigation, 4. The Jargon Barrier, 5. The Visual Noise Floor, 6. The Inconsistent Pattern, 7. The Multi-Task Demand, 8. The Context Switch (+1 more)
@@ -970,41 +954,25 @@ Nodes (7): Apply at system scale, Audit before choosing, Choose a strategy, Cont
 Cohesion: 0.25
 Nodes (8): 1. Impatient Power User: "Alex", 2. Confused First-Timer: "Jordan", 3. Accessibility-Dependent User: "Sam", 4. Deliberate Stress Tester: "Riley", 5. Distracted Mobile User: "Casey", Persona-Based Design Testing, Project-Specific Personas, Selecting Personas
 
-### Community 168 - "Material list tracker (BP03 and BP04): design"
-Cohesion: 0.14
-Nodes (13): Anti-goals, Approaches considered, Calls made by Claude (not decided by the owner), Constraints, Formulas found, Goals, Intent, Left to the builder (+5 more)
-
-### Community 169 - "Read"
-Cohesion: 0.50
-Nodes (3): Comps, Directions, Read
-
 ### Community 171 - "Persona-Based Design Testing"
 Cohesion: 0.25
 Nodes (8): 1. Impatient Power User: "Alex", 2. Confused First-Timer: "Jordan", 3. Accessibility-Dependent User: "Sam", 4. Deliberate Stress Tester: "Riley", 5. Distracted Mobile User: "Casey", Persona-Based Design Testing, Project-Specific Personas, Selecting Personas
 
 ### Community 172 - "Extract Flow"
-Cohesion: 0.09
-Nodes (18): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat, Craft floor, Refuse, Verify (+10 more)
-
-### Community 173 - "changedAppliedActivityIds"
-Cohesion: 1.00
-Nodes (3): changedAppliedActivityIds(), compactDraft(), ensureDraftOnServer()
+Cohesion: 0.08
+Nodes (20): Craft floor, Refuse, Verify, Extract Flow, Step 1: Discover the Design System, Step 2: Identify Patterns, Step 3: Plan Extraction, Step 4: Extract & Enrich (+12 more)
 
 ### Community 174 - "Supabase Performance Advisor review · November 7, 2026"
 Cohesion: 0.10
 Nodes (19): Behavior contract, Markup, Reference wiring, Rules, Styles, The Picker, Hard Rules, Initial Response (+11 more)
 
 ### Community 175 - "Scan mode (approach C: auto-extract, then confirm descriptive language)"
-Cohesion: 0.17
-Nodes (12): Component translation rules, Scan mode (approach C: auto-extract, then confirm descriptive language), Schema, Step 1: Find the design assets, Step 2: Auto-extract what can be auto-extracted, Step 2b: Stage the frontmatter, Step 3: Ask the user for qualitative language, Step 4: Write DESIGN.md (+4 more)
+Cohesion: 0.09
+Nodes (22): Component translation rules, Pitfalls, Scan mode (approach C: auto-extract, then confirm descriptive language), Schema, Seed mode, Step 1: Find the design assets, Step 1: Route through new-work's workshop, Step 2: Auto-extract what can be auto-extracted (+14 more)
 
 ### Community 176 - "Cognitive Load Assessment"
 Cohesion: 0.29
 Nodes (7): Cognitive Load Assessment, Cognitive Load Checklist, Extraneous Load: Bad Design, Germane Load: Learning Effort, Intrinsic Load: The Task Itself, The Working Memory Rule, Three Types of Cognitive Load
-
-### Community 177 - "actor"
-Cohesion: 0.22
-Nodes (7): 11. Testing — Swift Testing by default, Initial Response, Quick Reference, 11. Testing — Swift Testing by default, Initial Response, Quick Reference, actor()
 
 ### Community 178 - "Impeccable Manual Edit Applier"
 Cohesion: 0.29
@@ -1038,13 +1006,9 @@ Nodes (6): globToRegex(), matchesScope(), normalizeIgnoreRule(), normalizeIgnore
 Cohesion: 0.20
 Nodes (10): Completion gate, Init flow, Step 1: Load current state, Step 2: Explore the project, Step 3: Interview for product truth, Step 4: Write PRODUCT.md, Step 5: Record workflow defaults, Step 6: Wrap up or resume (+2 more)
 
-### Community 186 - "index.ts"
-Cohesion: 0.06
-Nodes (47): D-31 Sunday-to-Saturday reporting weeks - November 12, 2026, D-32 Editing and snapshot performance at BOQ scale - November 12, 2026, D-85 Uniform sidebar element sizing inside the 196 px / 56 px frame - November 28, 2026, parseQuickAdd(), QuickAdd(), contentFields(), contentKeys, contentOf() (+39 more)
-
-### Community 187 - ".agents/skills/impeccable/reference/doctor.md"
-Cohesion: 0.25
-Nodes (7): Monorepo notes, Opting out of the boot check, Step 1: Run the pass, Step 2: Act by severity, Step 3: Deprecated fields are binding, Step 4: Do not overclaim on truth drift, What this owns, and what it does not
+### Community 186 - "normalize.ts"
+Cohesion: 0.31
+Nodes (8): D-31 Sunday-to-Saturday reporting weeks - November 12, 2026, contentOf(), normalizeActivity(), StoredActivity, sundayOf(), sundayWeekSubmission(), sundayWeekSummary(), stored
 
 ### Community 188 - "RO"
 Cohesion: 0.10
@@ -1058,21 +1022,13 @@ Nodes (7): Apply at system scale, Audit before choosing, Choose a strategy, Cont
 Cohesion: 0.40
 Nodes (4): interface, default_prompt, display_name, short_description
 
-### Community 191 - "Extract Flow"
-Cohesion: 0.25
-Nodes (7): Extract Flow, Step 1: Discover the Design System, Step 2: Identify Patterns, Step 3: Plan Extraction, Step 4: Extract & Enrich, Step 5: Migrate, Step 6: Document
-
-### Community 192 - "Impeccable Documenter"
-Cohesion: 0.40
-Nodes (4): Impeccable Documenter, Input Contract, Output Contract, Workflow
-
 ### Community 193 - "Impeccable Documenter"
 Cohesion: 0.40
 Nodes (4): Impeccable Documenter, Input Contract, Output Contract, Workflow
 
-### Community 194 - "nbc/types.ts"
-Cohesion: 0.08
-Nodes (38): Task 6: Update Progress on phone, Task 8: Clean-up and full verification, history(), fixtureTemplate(), text(), handlerComplete(), DeleteUpdate(), FILTERS (+30 more)
+### Community 194 - "NbcActivity"
+Cohesion: 0.05
+Nodes (108): D-27 Room cells shared 50/50 by two handlers - November 11, 2026, D-32 Editing and snapshot performance at BOQ scale - November 12, 2026, D-34 BP02 room matrix on iPad: render one row per edit, roll up one floor - November 13, 2026, Task 6: Update Progress on phone, pendingCollectionIds(), assignActivities(), isSharedHalf(), sharedHalfIds() (+100 more)
 
 ### Community 195 - "Layout"
 Cohesion: 0.40
@@ -1110,25 +1066,13 @@ Nodes (15): Cleanup, Hard Rules, Initial Response, Operating Posture, Part 1 —
 Cohesion: 0.11
 Nodes (18): Animation Vocabulary, Easing — how speed changes over an animation, Entrances & Exits — how elements appear and disappear, Examples, Feedback & Interaction — responding to the user's actions, Glossary, Initial Response, Instructions (+10 more)
 
-### Community 210 - "Material List Tracker Implementation Plan"
-Cohesion: 0.50
-Nodes (3): Material List Tracker Implementation Plan, Review Focus, Pending
-
-### Community 211 - "Material"
-Cohesion: 0.67
-Nodes (3): 1. Model data with value types, 1. Model data with value types, Material
-
-### Community 212 - "Region map"
-Cohesion: 0.40
-Nodes (4): Containment, Painted material, Region map, What varies independently
+### Community 211 - "index.tsx"
+Cohesion: 0.23
+Nodes (10): 1. Model data with value types, 1. Model data with value types, Ambient(), GlassProps, Material, useSheen(), ButtonStatus, GlassButtonProps (+2 more)
 
 ### Community 214 - "Impeccable Finish Reviewer"
 Cohesion: 0.29
 Nodes (6): Checks, in order, Disposition, Impeccable Finish Reviewer, Input Contract, Output Contract, Verdict Pass
-
-### Community 215 - "3. Concurrency: stay single-threaded until profiling says otherwise"
-Cohesion: 0.67
-Nodes (3): 3. Concurrency: stay single-threaded until profiling says otherwise, Actor reentrancy, The rule that changed
 
 ### Community 216 - "glass.ts"
 Cohesion: 0.31
@@ -1142,10 +1086,6 @@ Nodes (8): Android platform, Color & theming, Components & motion, Layout & stru
 Cohesion: 0.22
 Nodes (9): Color, Components, Layout, Motion, Operate mode depth (and Read notes), Product constraints, Product permissions, The product slop test (+1 more)
 
-### Community 219 - "3. Concurrency: stay single-threaded until profiling says otherwise"
-Cohesion: 0.67
-Nodes (3): 3. Concurrency: stay single-threaded until profiling says otherwise, Actor reentrancy, The rule that changed
-
 ### Community 226 - "Android platform"
 Cohesion: 0.25
 Nodes (8): Android platform, Color & theming, Components & motion, Layout & structure, The Android slop test, Touch targets, Typography, Verifying the build
@@ -1153,10 +1093,6 @@ Nodes (8): Android platform, Color & theming, Components & motion, Layout & stru
 ### Community 229 - "sync-merge.ts"
 Cohesion: 0.70
 Nodes (4): changedFields(), equal(), rebaseWrite(), RecordData
-
-### Community 235 - "Moving off Supabase: backend analysis and migration study"
-Cohesion: 0.14
-Nodes (14): 10. What I did not check, 1. Recommendation, 2. What the backend is today, 3. Where the egress and log-query usage come from, 4. Options checked against current free tiers, 5. Target architecture, 6. Egress by design (worth doing on either platform), 7. Data and auth mapping (+6 more)
 
 ### Community 236 - "initGlobalBar"
 Cohesion: 0.12
@@ -1187,12 +1123,12 @@ Cohesion: 0.13
 Nodes (14): First decision: build it, or use a solution that exists?, Gesture-Driven UI, Hold gestures are asymmetric, Interruptibility is non-negotiable, Linked values, Motion drag props, Reduced motion, Release phase rules (+6 more)
 
 ### Community 374 - "MatCells.tsx"
-Cohesion: 0.06
-Nodes (83): D-40 Material list responsiveness: click-to-edit cells, spacer-row virtualization, single-pass averages, and column views - November 19, 2026, CELL_KEYS, changedCells(), changedColumns(), FIELD_DIFF, FieldDiffCache, fieldDiffsOf(), IMAGE_KEYS (+75 more)
+Cohesion: 0.05
+Nodes (76): Narrative mapping, Narrative mapping, D-40 Material list responsiveness: click-to-edit cells, spacer-row virtualization, single-pass averages, and column views - November 19, 2026, Task 3: Workbook importer, average(), CELLS, computeSheetAverages(), difference() (+68 more)
 
 ### Community 381 - "NbcActivity"
-Cohesion: 0.09
-Nodes (18): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat, Craft floor, Refuse, Verify (+10 more)
+Cohesion: 0.06
+Nodes (25): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat, Craft floor, Refuse, Verify (+17 more)
 
 ### Community 384 - "Working With Sonner"
 Cohesion: 0.08
@@ -1375,22 +1311,22 @@ Cohesion: 0.50
 Nodes (4): Debugging Animations, Frame-by-frame inspection, Slow motion testing, Test on real devices
 
 ## Knowledge Gaps
-- **27 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **28 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Layout()` connect `Layout` to `.claude/skills/impeccable/SKILL.md`, `PhoneProjects.tsx`?**
-  _High betweenness centrality (0.062) - this node is a cross-community bridge._
+- **Why does `Layout()` connect `Layout` to `PhoneProjects.tsx`, `Scan mode (approach C: auto-extract, then confirm descriptive language)`?**
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
 - **Should `index.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.044648807143809144 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `index.ts` to `package.json`, `MatItems.tsx`, `NbcActivity`, `AuthGate.tsx`, `MatSourcePanel.tsx`, `NbcActivity`, `Design.tsx`, `dependencies`, `index.ts`, `scripts`, `TopBar.tsx`, `PhoneProjects.tsx`, `WorkspaceOverlays.tsx`, `PhoneProgress.tsx`, `index.ts`, `NbcProject.tsx`, `nbc/types.ts`, `NbcActivity`, `MaterialTracker.tsx`, `n`, `main.tsx`, `submission-actions.ts`, `MatCells.tsx`, `AppShell.tsx`?**
-  _High betweenness centrality (0.046) - this node is a cross-community bridge._
+  _Cohesion score 0.03720779220779221 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `index.ts` to `package.json`, `MatItems.tsx`, `NbcActivity`, `AuthGate.tsx`, `MatSourcePanel.tsx`, `Design.tsx`, `dependencies`, `index.ts`, `scripts`, `PhoneProjects.tsx`, `PhoneProgress.tsx`, `Overview.tsx`, `NbcActivity`, `NbcActivity`, `NbcProject.tsx`, `MaterialTracker.tsx`, `n`, `main.tsx`, `index.tsx`, `MatCells.tsx`, `AppShell.tsx`?**
+  _High betweenness centrality (0.048) - this node is a cross-community bridge._
 - **Should `extract` be split into smaller, more focused modules?**
   _Cohesion score 0.1225296442687747 - nodes in this community are weakly interconnected._
-- **Why does `Write` connect `Operate mode depth (and Read notes)` to `sync.ts`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+- **Why does `vitest` connect `NbcActivity` to `package.json`, `index.ts`, `workbookExport.ts`, `NbcActivity`, `Impeccable Documenter`, `reportPatch.test.ts`, `Overlays.tsx`, `scripts`, `PhoneProjects.tsx`, `vite.config.ts`, `sync.ts`, `normalize.ts`, `install.ts`, `Overview.tsx`, `NbcActivity`, `NbcActivity`, `NbcProject.tsx`, `submissions.ts`, `main.tsx`, `MatCells.tsx`?**
+  _High betweenness centrality (0.046) - this node is a cross-community bridge._
 - **Should `MatItems.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.04619996473285135 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.03711843711843712 - nodes in this community are weakly interconnected._
 - **Should `public.kw_nbc_activities` be split into smaller, more focused modules?**
   _Cohesion score 0.14736842105263157 - nodes in this community are weakly interconnected._

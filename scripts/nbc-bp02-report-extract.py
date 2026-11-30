@@ -8,7 +8,9 @@ The report's formulas (P.sum!E7 and the floor sheets) become leaf weights:
 
     overall = 50% Guestroom + 5% Corridor + 45% MEP
     Guestroom, MEP  floors weigh by their room count ('F<n> (ID)'!D6); the corridor weighs floors equally
-    Guestroom       groups by D; rooms equally within a group; a room's tasks by E re-weighted over the tasks it has (N/A drops out)
+    Guestroom       groups by D; rooms equally within a group; a room's tasks by E re-weighted over the tasks it has (N/A drops out);
+                    a room whose weight in row 7 of 'F<n> (ID)' is 0 keeps its cells as leaves of weight 0 (BP02 SK1-1318 since
+                    30 November 2026): it is not counted in any average, room count or task weight
     Corridor        groups by D, tasks by E
     MEP             systems and subsystems equally, tasks by D, rooms equally over the cells that hold a number, the corridor (CRD)
                     column excluded since Weekly 64 (AVERAGE(E:last room)); its leaf stays at weight 0;
@@ -50,6 +52,7 @@ def parse(path):
     for n in range(23, 12, -1):
         idf, idv = formulas[f'F{n} (ID)'], values[f'F{n} (ID)']
         rooms = {c: str(idf.cell(6, c).value).strip() for c in range(6, idf.max_column + 1) if idf.cell(6, c).value}
+        unweighted = {room for c, room in rooms.items() if idv.cell(7, c).value == 0}
         sections, section, group = [], None, None
         for r in range(8, idf.max_row + 1):
             a = str(idf.cell(r, 1).value or '').strip()
@@ -92,7 +95,7 @@ def parse(path):
             elif DOTTED.match(a):
                 cells = {room: float(mepf.cell(r, c).value) for c, room in mrooms.items() if isinstance(mepf.cell(r, c).value, (int, float))}
                 sub['tasks'].append(dict(item=a, name=b, D=number(mepf.cell(r, 4).value), cells=cells))
-        floors.append(dict(floor=n, count=idv['D6'].value, rooms=list(rooms.values()), A=sections[0], B=sections[1], C=systems,
+        floors.append(dict(floor=n, count=idv['D6'].value, rooms=list(rooms.values()), unweighted=unweighted, A=sections[0], B=sections[1], C=systems,
                            figure=values['P.sum'].cell(7, 7 + (23 - n)).value))
     return floors, values['P.sum']['E7'].value
 
@@ -141,6 +144,7 @@ def main(source, output):
                 g_wbs = f'{sec_wbs}.{gi}'
                 grp = add(id=PREFIX + g_wbs, wbs=g_wbs, parentId=sec['id'], name=g['name'], area=SECTIONS[key], item=g['item'], relativeWeight=g['D'] / d_sum)
                 rooms = sorted({r for t in g['tasks'] for r in t['cells']}, key=lambda r: f['rooms'].index(r) if r in f['rooms'] else 99)
+                counted = [r for r in rooms if r not in f['unweighted']]
                 s_room = {r: sum(t['E'] for t in g['tasks'] if r in t['cells']) for r in rooms}
                 e_sum = sum(t['E'] for t in g['tasks'] if t['cells'])
                 for ti, t in enumerate(g['tasks'], start=1):
@@ -152,7 +156,7 @@ def main(source, output):
                         if room not in t['cells']:
                             continue
                         if key == 'A':
-                            share = t['E'] / (len(rooms) * s_room[room])
+                            share = t['E'] / (len(counted) * s_room[room]) if room in counted else 0
                             gw = 0.5 * n / total_rooms * g['D'] / d_sum * share
                         else:
                             share = 1
@@ -175,9 +179,9 @@ def main(source, output):
                     shared = t['name'].startswith('Installation Water Closet')
                     # Weekly 64: the corridor (CRD) column no longer counts toward a task's floor average, so its cell stays on the
                     # sheet (and editable) with weight 0 and the rooms share the task.
-                    counted = [r for r in t['cells'] if r != 'CRD']
+                    counted = [r for r in t['cells'] if r != 'CRD' and r not in f['unweighted']]
                     for k, (room, value) in enumerate(t['cells'].items(), start=1):
-                        weigh = room != 'CRD'
+                        weigh = room in counted
                         gw = 0.45 * n / total_rooms / len(f['C']) / len(system['subs']) * t['D'] / len(counted) if weigh else 0
                         if shared:
                             first = leaf(t_wbs, task, k, room, value, 0.5 * weigh, gw / 2, 'MEP WORKS', 'Chhorvaon')

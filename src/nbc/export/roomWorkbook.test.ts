@@ -153,6 +153,28 @@ describe('the report formulas', () => {
   })
 })
 
+/** weekly() with room z between a and b on Floor 23: it has cells with percentages but weighs nothing (BP02 SK1-1318). */
+function withUnweightedRoom(): NbcActivity[] {
+  const out = weekly().map((a) => a.id === 'nbc-bp02:x' ? { ...a, roomList: ['a', 'z', 'b', 'CRD'] } : a)
+  const t1 = out.find((a) => a.id === 'nbc-bp02:x.1.1.1.2')!, t2 = out.find((a) => a.id === 'nbc-bp02:x.1.1.2.1')!
+  out.push({ ...t1, id: 'nbc-bp02:x.1.1.1.9', wbs: 'x.1.1.1.9', name: 'z', room: 'z', progress: 0.9, baseline: 0.9, relativeWeight: 0, globalWeight: 0, order: t1.order + 0.5 })
+  out.push({ ...t2, id: 'nbc-bp02:x.1.1.2.9', wbs: 'x.1.1.2.9', name: 'z', room: 'z', progress: 0.3, baseline: 0.3, relativeWeight: 0, globalWeight: 0, order: t2.order + 0.5 })
+  return out
+}
+
+describe('a room that weighs nothing', () => {
+  test('keeps its cells on the sheets but changes no figure', () => {
+    const before = roomWorkbook(weekly(), [], '2026-11-08'), after = roomWorkbook(withUnweightedRoom(), [], '2026-11-08')
+    expect(calculate(withUnweightedRoom()).overall).toBeCloseTo(calculate(weekly()).overall, 12)
+    expect(after.overall).toBeCloseTo(before.overall, 12)
+    const files = unzipSync(after.bytes), overall = strFromU8(files['xl/worksheets/sheet1.xml']!), floor = strFromU8(files['xl/worksheets/sheet2.xml']!)
+    expect(overall).toMatch(/<c r="E5"[^>]*><v>2<\/v>/)
+    // The guestroom section averages rooms a (D) and b (F) and skips z (E).
+    expect(floor).toMatch(/IFERROR\(AVERAGE\(D(\d+),F\1\),0\)/)
+    expect(floor).toContain('<v>0.9</v>')
+  })
+})
+
 // Full-size check against the client's weekly report (python scripts/nbc-bp02-report-extract.py REPORT.xlsx); runs only where the private extract exists.
 const source = '.private/nbc-bp02-weekly/initial.json'
 describe.skipIf(!existsSync(source))('BP02 dataset', () => {
