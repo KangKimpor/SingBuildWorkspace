@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportingDate, weekStart } from '@/nbc/submissions'
-import { createMatItem, fetchPackage, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import { createMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatPackage, MatSaved, NewMatItemInput } from './api'
 import { devDataset } from './devData'
 import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
@@ -395,6 +395,34 @@ export function useMat(pkg: Pkg) {
     return res
   }, [pkg, loaded, commit])
 
+  /** Reverts one material's edits, notes, and activity from this week back to start-of-week values (D-101). */
+  const resetItemWeek = useCallback(async (id: string) => {
+    const res = await inOrder(id, () => resetItemWeekApi(id))
+    const cur = loaded()
+    const weekStartMs = Date.parse(`${cur.week}T00:00:00+07:00`)
+    const nowIso = res.updatedAt || new Date().toISOString()
+    const items = cur.items.map((item) => {
+      if (item.id !== id) return item
+      const nextEdits = res.edits ?? (item.changedWeek === cur.week ? (item.weekEdits ? { ...item.weekEdits } : {}) : item.edits)
+      return {
+        ...item,
+        edits: nextEdits,
+        changedWeek: item.changedWeek === cur.week ? null : item.changedWeek,
+        weekEdits: item.changedWeek === cur.week ? null : item.weekEdits,
+        updatedAt: nowIso,
+      }
+    })
+    const remarks = { ...cur.remarks }
+    for (const key of Object.keys(remarks)) {
+      if (key.startsWith(`${id}:`) && key.endsWith(`:${cur.week}`)) remarks[key] = ''
+    }
+    const log = cur.log.filter((l) => !(l.itemId === id && Date.parse(l.at) >= weekStartMs))
+    const next: MatState = { ...cur, items, remarks, log }
+    commit(next)
+    void writeCache(pkg, next)
+    return res
+  }, [pkg, inOrder, loaded, commit])
+
   /** Adds a new material into a chosen section (or at the end of the sheet) and keeps local section bounds aligned. */
   const addItem = useCallback(async (input: Omit<NewMatItemInput, 'package'>) => {
     const created = await createMatItem({ package: pkg, ...input })
@@ -461,5 +489,5 @@ export function useMat(pkg: Pkg) {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [refresh])
 
-  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, addItem }
+  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, resetItemWeek, addItem }
 }

@@ -10,7 +10,7 @@ import { Tile } from '@/components/WorkspaceUI'
 import { addDays, weekLabel } from '@/nbc/submissions'
 import { usePhone } from '@/shell/usePhone'
 import { fetchAccess } from './api'
-import type { MatResetWeekResult, NewMatItemInput } from './api'
+import type { MatResetItemWeekResult, MatResetWeekResult, NewMatItemInput } from './api'
 import { AddMaterialDialog } from './AddMaterialDialog'
 import { changedCells } from './changes'
 import { codeOf, effectiveCol, effectiveMark, formatCol } from './formulas'
@@ -80,7 +80,7 @@ function MaterialList() {
   const setView = (next: View) => setParams((prev) => { prev.set('v', next); return prev })
   const [expanded, setExpanded] = useState(false)
   const [exportNote, setExportNote] = useState<ExportNote | null>(null)
-  const { state, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, addItem } = useMat(pkg)
+  const { state, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, resetItemWeek, addItem } = useMat(pkg)
   const go = (nextPkg: Pkg, nextTab: Tab) => setParams((prev) => { prev.set('p', nextPkg); prev.set('s', nextTab); return prev })
   const toggleExpand = useCallback(() => setExpanded((e) => !e), [])
 
@@ -117,7 +117,7 @@ function MaterialList() {
   } else if (deferredView !== 'sheet') {
     body = <ItemsView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state} view={deferredView}
       expanded={expanded} onToggleExpand={toggleExpand} onFields={setFields} onRemark={setRemark}
-      onRevertLog={revertLog} onResetWeek={resetWeek} onAddItem={addItem}/>
+      onRevertLog={revertLog} onResetWeek={resetWeek} onResetItemWeek={resetItemWeek} onAddItem={addItem}/>
   } else {
     body = <SheetView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state} saveStatus={saveStatus}
       caption={`${pkg.toUpperCase()} ${SHEETS.find((t) => t.id === deferredTab)!.label}`}
@@ -213,11 +213,12 @@ function WorkbookExport({ pkg, state, onDone }: { pkg: Pkg; state: MatState; onD
 }
 
 /** List and Board, with the existing details-and-photos panel and picture viewer behind "edit details". */
-function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onRemark, onRevertLog, onResetWeek, onAddItem }: {
+function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onRemark, onRevertLog, onResetWeek, onResetItemWeek, onAddItem }: {
   sheet: Tab; state: MatState; view: 'list' | 'board'; expanded: boolean; onToggleExpand: () => void
   onFields: OnFields; onRemark: OnRemark
   onRevertLog: (entry: MatLog) => Promise<void>
   onResetWeek: (sheet: Tab) => Promise<MatResetWeekResult>
+  onResetItemWeek: (id: string) => Promise<MatResetItemWeekResult>
   onAddItem: (input: Omit<NewMatItemInput, 'package'>) => Promise<MatItem>
 }) {
   const [sourceId, setSourceId] = useState<string | null>(null)
@@ -226,7 +227,7 @@ function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onR
   const pics = useMemo(() => sheet === 'mep' ? [] : distinct(state.items.filter((i) => i.sheet === sheet && i.kind === 'item').map((i) => text(i, 'pic'))), [state.items, sheet])
   return <>
     <MatItems sheet={sheet} state={state} view={view} expanded={expanded} onToggleExpand={onToggleExpand}
-      onFields={onFields} onRemark={onRemark} onRevertLog={onRevertLog} onResetWeek={onResetWeek} onAddItem={onAddItem}
+      onFields={onFields} onRemark={onRemark} onRevertLog={onRevertLog} onResetWeek={onResetWeek} onResetItemWeek={onResetItemWeek} onAddItem={onAddItem}
       onOpenSource={setSourceId} onPicture={setPicture}/>
     <MatSourcePanel item={item} picOptions={pics} pictureOpen={!!picture} onClose={() => setSourceId(null)} onFields={onFields} onPicture={setPicture}/>
     <MatPictureDialog picture={picture} onClose={() => setPicture(null)}

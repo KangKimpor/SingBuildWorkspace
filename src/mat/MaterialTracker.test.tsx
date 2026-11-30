@@ -11,7 +11,7 @@ import MaterialTracker from './MaterialTracker'
 
 vi.mock('./api', () => ({
   fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
-  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), createMatItem: vi.fn(),
+  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(),
 }))
 vi.mock('./images', () => ({
   MAX_IMAGES_PER_SET: 10,

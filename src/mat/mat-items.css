@@ -1668,9 +1668,7 @@ div.mi-tlp-row { cursor: default; }
 
 /* ---------------- D-100: workflow smoothness — completion dates, plan highlights, clear activity, omit & add ---------------- */
 
-/* Toolbar: Missing plan filter chip, Reset week chip, and primary Add material button. */
-.mi-chip-plan svg { color: #c4000f; }
-.mi-chip-plan[aria-pressed='true'] svg { color: #fff; opacity: 0.9; }
+/* Toolbar: Reset week chip and primary Add material button. */
 .mi-chip-danger { background: rgb(215 0 21 / 0.1); color: #b80010; }
 .mi-chip-danger:hover { background: rgb(215 0 21 / 0.16); }
 .mi-toolbar .mi-add-btn { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; }
@@ -1829,6 +1827,121 @@ div.mi-tlp-row { cursor: default; }
 .mi-ae-cat[data-cat='add'] { background: rgb(52 199 89 / 0.16); color: #1d7a35; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mi-pop .mi-sd-qbtn, .mi-panel .mi-omit-btn { transition: none; }
+  .mi-pop .mi-sd-qbtn, .mi-panel .mi-omit-btn, .mi-panel .mi-reset-item-btn, .mi-chg-reset { transition: none; }
   .mi-pop .mi-sd-qbtn:active { transform: none; }
+}
+
+/* ---------------- D-101: backward status confirm, flat simplified Timeline popover, per-item week reset ---------------- */
+
+/* Backward status switch confirmation (Submission / Procurement popovers + Board dialog). */
+.mi-sb-flow {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 8px 10px; border-radius: 10px; background: rgb(118 118 128 / 0.08);
+}
+.mi-sb-flow .mi-stage { height: 24px; padding: 0 9px 0 4px; font-size: 12px; border-width: 1.25px; }
+.mi-sb-flow .mi-stage .mi-sicon { width: 16px; height: 16px; }
+.mi-sb-arrow { flex: none; color: var(--mi-ink-3); }
+.mi-sb-warn { margin: 0 2px; font-size: 12px; line-height: 1.4; color: #a34400; font-weight: 550; }
+.mi-sb-acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+.mi-sb-acts .mi-btn { height: 30px; padding: 0 13px; }
+
+/* Per-item Reset week controls (List row next to Changed tag + Detail Panel byline). */
+.mi-chg-reset {
+  display: inline-flex; align-items: center; gap: 3px; flex: none; box-sizing: border-box;
+  height: 17px; margin-inline-end: 6px; padding: 0 6px; border: 0; border-radius: 5px;
+  background: rgb(215 0 21 / 0.08); color: #b80010;
+  font-size: 10.5px; font-weight: 650; line-height: 1; white-space: nowrap; vertical-align: middle;
+  transition: background-color 120ms, color 120ms, opacity 120ms;
+}
+.mi-chg-reset:hover { background: rgb(215 0 21 / 0.16); color: #9e000b; }
+@media (hover: hover) {
+  .mi-row:not(:hover):not(:focus-within):not([data-sel]) .mi-chg-reset { opacity: 0.72; }
+}
+.mi-panel .mi-reset-item-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px;
+  border: 0; border-radius: 999px; background: rgb(215 0 21 / 0.08); color: #b80010;
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  transition: background-color 120ms, color 120ms, transform 90ms ease-out;
+}
+.mi-panel .mi-reset-item-btn:hover { background: rgb(215 0 21 / 0.16); color: #9e000b; }
+
+/* Flat simplified Timeline popover: crisp white surface, hairline phase dividers, auto-collapsed done phases,
+   1-click inline plan pills, and a clean active step without nested cards or redundant Actual boxes. */
+.mi-pop[data-type='next'] { background: rgb(255 255 255 / 0.96); }
+.mi-tlp-scroll { padding: 4px 0; gap: 0; }
+.mi-tlp-g {
+  border-radius: 0; background: transparent; padding: 8px 12px; margin: 0;
+  box-shadow: none;
+}
+.mi-tlp-g + .mi-tlp-g {
+  margin-top: 0; box-shadow: none;
+  border-top: 0.5px solid var(--mi-sep);
+}
+.mi-tlp-g-done { padding: 3px 8px; }
+.mi-tlp-g-skip { padding: 6px 12px; }
+.mi-tlp-done-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 6px;
+  border: 0; border-radius: 8px; background: transparent; text-align: start;
+  transition: background-color 120ms;
+}
+.mi-tlp-done-row:hover { background: rgb(118 118 128 / 0.07); }
+.mi-tlp-done-row .mi-o { flex: none; width: 14px; height: 14px; border-color: #34c759; background: #34c759; color: #fff; }
+.mi-tlp-done-t { font-size: 12.5px; font-weight: 600; color: var(--mi-ink); }
+.mi-tlp-done-meta {
+  margin-inline-start: auto; font-size: 11.5px; font-weight: 500;
+  color: var(--mi-green); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.mi-tlp-done-chev { flex: none; color: var(--mi-ink-3); }
+.mi-tlp-gh { padding: 0 2px 6px; gap: 6px; }
+.mi-tlp-g-skip .mi-tlp-gh { padding-bottom: 0; }
+.mi-tlp-gh-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--mi-ink); font: inherit;
+}
+.mi-tlp-gh-btn:hover { color: var(--mi-blue); }
+.mi-tlp-gh-btn svg { color: var(--mi-ink-3); }
+.mi-tlp-gt { font-size: 11px; font-weight: 650; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); }
+.mi-tlp-skip-tag { font-size: 11.5px; font-weight: 500; color: var(--mi-ink-3); }
+
+/* Rail lines in the simplified popover. */
+.mi-tlp-item:not(:last-child)::after { left: 11px; top: 24px; bottom: -6px; }
+.mi-tlp-now-item:not(:last-child)::after { left: 17px; top: 28px; bottom: -6px; }
+
+/* Active step: flat gentle tint band (not a nested card) with inline Plan pill and Done button. */
+.mi-tlp-now-item {
+  margin: 2px -4px; padding: 8px 10px; border-radius: 10px;
+  background: rgb(0 113 227 / 0.055);
+}
+.mi-tlp-now-item[data-tone='late'] { background: rgb(215 0 21 / 0.045); }
+.mi-tlp-now-item[data-tone='soon'] { background: rgb(255 149 0 / 0.065); }
+.mi-tlp-now-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mi-tlp-now-top .mi-o { flex: none; }
+.mi-tlp-now-top .mi-tlp-t { flex: 1 1 auto; font-size: 13px; }
+.mi-tlp-now-sub {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 6px; padding-inline-start: 22px;
+}
+.mi-tlp-pair { display: inline-flex; align-items: center; gap: 6px; }
+.mi-tlp-pair .mi-tlp-fl { font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--mi-ink-3); }
+.mi-tlp-done-wrap { margin-top: 8px; padding-inline-start: 22px; }
+
+/* Upcoming step rows: 1-click inline Plan date pill on the right, calm by default. */
+.mi-tlp-next-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 2px 2px 4px; }
+.mi-tlp-next-btn {
+  display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0;
+  padding: 4px 4px 4px 0; border: 0; border-radius: 7px; background: transparent; text-align: start;
+  transition: background-color 120ms;
+}
+.mi-tlp-next-btn:not(:disabled):hover { background: rgb(118 118 128 / 0.07); }
+.mi-tlp-next-btn:disabled { cursor: default; }
+.mi-tlp-next-btn .mi-o { flex: none; }
+.mi-tlp-next-r { flex: none; }
+.mi-tlp-next-r .mi-dp { height: 22px; }
+.mi-tlp-next-r .mi-dp-face { font-size: 11px; padding: 0 7px; }
+.mi-tlp-next-r .mi-dp[data-filled] .mi-dp-face { padding-inline-end: 20px; }
+
+/* Expanded done-step inline edit bar (no nested white card). */
+.mi-tlp-inline {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 4px 4px 8px 26px;
 }

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createMatItem, fetchAccess, fetchPackage, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import { createMatItem, fetchAccess, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatPackage } from './api'
 import { deleteMatImages, uploadMatImage } from './images'
 import { cache } from './store'
@@ -10,7 +10,7 @@ import MaterialTracker from './MaterialTracker'
 
 vi.mock('./api', () => ({
   fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
-  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), createMatItem: vi.fn(),
+  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(),
 }))
 vi.mock('./images', () => ({
   MAX_IMAGES_PER_SET: 10,
@@ -67,6 +67,7 @@ beforeEach(() => {
   vi.mocked(saveRemark).mockResolvedValue({ week: WEEK })
   vi.mocked(revertLogEntry).mockResolvedValue({ deletedLogId: 1, itemId: 'x1', kind: 'fields', updatedAt: NOW, edits: {} })
   vi.mocked(resetSheetWeek).mockResolvedValue({ week: WEEK, resetItems: 1, resetRemarks: 0, deletedLogs: 1 })
+  vi.mocked(resetItemWeekApi).mockResolvedValue({ itemId: 'x1', week: WEEK, edits: {}, updatedAt: NOW, resetRemarks: 0, deletedLogs: 1 })
   vi.mocked(createMatItem).mockImplementation(async (input) => ({
     item: {
       id: 'app-new-1', package: input.package, sheet: input.sheet, pos: 999999, kind: 'item',
@@ -87,7 +88,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, createMatItem, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
+  for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
 })
 
 /** The workbook table is the Sheet view; List and Board have their own tests (MatItems.test.tsx). */
@@ -128,19 +129,32 @@ test('changing the procurement stage asks for a completion date, saves column ed
   expect(within(x1).getByRole('button', { name: /^Procurement: Ordered/ })).toBeInTheDocument()
 })
 
-test('the submission stage moves on its own with a chosen date and leaves the order alone', async () => {
+test('the submission stage moves on its own, asks to confirm when moving backward, and leaves the order alone', async () => {
   open()
   const x1 = await row('XX-01')
   fireEvent.click(within(x1).getByRole('button', { name: /^Submission:/ }))
   const pop = await screen.findByRole('dialog', { name: 'Change submission stage' })
   fireEvent.click(within(pop).getByRole('button', { name: /^Under review/ }))
-  fireEvent.change(within(pop).getByLabelText('Completion date'), { target: { value: '2026-11-10' } })
-  fireEvent.click(within(pop).getByRole('button', { name: 'Save' }))
-  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ msStatus: 'Under Review', msActual: '2026-11-10' })))
+  // Moving backward from Approved -> Under review asks to confirm first (D-101).
+  const confirm = within(pop).getByRole('group', { name: 'Move stage backward?' })
+  expect(saveFields).not.toHaveBeenCalled()
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+  expect(within(pop).queryByRole('group', { name: 'Move stage backward?' })).toBeNull()
+  expect(saveFields).not.toHaveBeenCalled()
+  fireEvent.click(within(pop).getByRole('button', { name: /^Under review/ }))
+  fireEvent.click(within(pop).getByRole('button', { name: 'Move back' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ msStatus: 'Under Review' })))
   const patch = vi.mocked(saveFields).mock.calls.at(-1)![1]
   expect(patch).not.toHaveProperty('po')
   expect(patch).not.toHaveProperty('poActual')
   expect(within(x1).getByRole('button', { name: /^Procurement: Ordered/ })).toBeInTheDocument()
+  // Moving forward from Under review -> Approved asks for the completion date.
+  fireEvent.click(within(x1).getByRole('button', { name: /^Submission:/ }))
+  const pop2 = await screen.findByRole('dialog', { name: 'Change submission stage' })
+  fireEvent.click(within(pop2).getByRole('button', { name: /^Approved/ }))
+  fireEvent.change(within(pop2).getByLabelText('Completion date'), { target: { value: '2026-11-10' } })
+  fireEvent.click(within(pop2).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ msStatus: null, msApproved: '2026-11-10' })))
 })
 
 test('Procurement stages include In production, Waiting for shipment and Shipping', async () => {
@@ -284,16 +298,22 @@ test('the timeline cell says Place order before an order is placed, and its popo
   expect(x1.querySelector('.mi-tm-bar i[title^="Order placed"]')).toHaveAttribute('data-state', 'late')
   fireEvent.click(within(x1).getByText('Place order'))
   const pop = await screen.findByRole('dialog', { name: 'Timeline' })
-  // All 9 stages are present across Submission, Sample, Order and Production & Delivery (D-90).
+  // Completed Submission phase collapses into a 1-line summary (D-101) and expands on click; unstarted phases hide duplicate "Not ordered" badges.
+  expect(within(pop).queryByText('Not ordered')).toBeNull()
+  const subSummary = within(pop).getByRole('button', { name: /^Submission.*Approved/ })
+  expect(subSummary).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(subSummary)
   for (const title of ['Material submitted', 'Material approved', 'Sample submitted', 'Sample approved', 'Place order', 'Production started', 'Production finished', 'Shipped', 'Fully on site']) {
     expect(within(pop).getByText(title)).toBeInTheDocument()
   }
-  expect(within(pop).getByRole('button', { name: /^Place order/ })).toHaveAttribute('aria-expanded', 'true')
-  // A complete 20xx date saves immediately without closing the popover, while an incomplete year is ignored.
+  // A complete 20xx date saves immediately without closing the popover or opening a drawer, while an incomplete year is ignored.
   fireEvent.change(within(pop).getByLabelText('Order placed plan date'), { target: { value: '0002-12-15' } })
   expect(saveFields).not.toHaveBeenCalled()
   fireEvent.change(within(pop).getByLabelText('Order placed plan date'), { target: { value: '2026-12-15' } })
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { poPlan: '2026-12-15' }))
+  // Upcoming steps expose direct 1-click plan date inputs inline.
+  fireEvent.change(within(pop).getByLabelText('Production started plan date'), { target: { value: '2026-12-20' } })
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', { startPlan: '2026-12-20' }))
   // Steps can be marked done directly from the popover after choosing when they were completed.
   fireEvent.click(within(pop).getByRole('button', { name: 'Mark order placed done' }))
   fireEvent.click(within(pop).getByRole('button', { name: 'Today' }))
@@ -693,7 +713,7 @@ test('Sort is removed, removing a batch asks to confirm, and splitting from Proc
   expect(within(panel).queryByRole('region', { name: 'Batch 2' })).toBeNull()
 })
 
-test('missing plan dates are highlighted in the List, filterable via Missing plan, and called out in the panel (D-100)', async () => {
+test('missing plan dates are highlighted in the List and called out in the panel, without a Missing plan toolbar chip (D-100, D-101)', async () => {
   vi.mocked(fetchPackage).mockResolvedValue(load([
     section('s1', 1, 'Wall Finishing'),
     material('x1', 2, 'XX-01', 4),
@@ -702,11 +722,7 @@ test('missing plan dates are highlighted in the List, filterable via Missing pla
   open()
   const x1 = await row('XX-01')
   expect(within(x1).getByText('Set plan')).toHaveAttribute('data-tone', 'missing')
-  const filterBtn = screen.getByRole('button', { name: /^Missing plan/ })
-  expect(within(filterBtn).getByText('1')).toBeInTheDocument()
-  fireEvent.click(filterBtn)
-  expect(screen.getByText('Sample panel XX-01')).toBeInTheDocument()
-  expect(screen.queryByText('Sample panel XX-02')).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Missing plan/ })).toBeNull()
 
   fireEvent.click(within(x1).getByRole('button', { name: /Sample panel XX-01$/ }))
   const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
@@ -769,4 +785,54 @@ test('an active material can be switched to Omitted and restored from the Detail
   fireEvent.click(within(panel).getByRole('button', { name: 'Restore material' }))
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', { mark: null }))
   expect(within(panel).queryByRole('note')).toBeNull()
+})
+
+test('switching Procurement stage backward asks to confirm before clearing progress (D-101)', async () => {
+  open()
+  const x1 = await row('XX-01')
+  fireEvent.click(within(x1).getByRole('button', { name: /^Procurement: Ordered/ }))
+  const pop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  fireEvent.click(within(pop).getByRole('button', { name: /^Not ordered/ }))
+  const ask = within(pop).getByRole('group', { name: 'Move stage backward?' })
+  expect(saveFields).not.toHaveBeenCalled()
+  fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+  expect(saveFields).not.toHaveBeenCalled()
+  fireEvent.click(within(pop).getByRole('button', { name: /^Not ordered/ }))
+  fireEvent.click(within(pop).getByRole('button', { name: 'Move back' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ po: 0 })))
+  expect(within(x1).getByRole('button', { name: /^Procurement: Not ordered/ })).toBeInTheDocument()
+})
+
+test('each changed item can reset its own changes for this week from the List row or Detail Panel (D-101)', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue({
+    ...load([
+      section('s1', 1, 'Wall Finishing'),
+      material('x1', 2, 'XX-01', 4, { edits: { po: 9 }, changedWeek: WEEK, weekEdits: {} }),
+      material('x2', 3, 'XX-02', 8, { edits: { po: 12 }, changedWeek: WEEK, weekEdits: {} }),
+    ]),
+    log: [
+      { id: 12, itemId: 'x1', at: NOW, by: 'u1', kind: 'fields', detail: { po: 9 }, before: { po: null } },
+      { id: 13, itemId: 'x2', at: NOW, by: 'u1', kind: 'fields', detail: { po: 12 }, before: { po: null } },
+    ],
+    people: { u1: 'Dara' },
+  })
+  vi.mocked(resetItemWeekApi).mockResolvedValue({ itemId: 'x1', week: WEEK, edits: {}, updatedAt: NOW, resetRemarks: 1, deletedLogs: 1 })
+  open()
+  const x1 = await row('XX-01')
+  const x2 = await row('XX-02')
+  expect(within(screen.getByRole('button', { name: /^Changed this week/ })).getByText('2')).toBeInTheDocument()
+  // Trigger per-item reset from the List row for XX-01 only.
+  fireEvent.click(within(x1).getByRole('button', { name: "Reset this week's changes" }))
+  const confirm = await screen.findByRole('dialog', { name: "Reset this week's changes?" })
+  expect(resetItemWeekApi).not.toHaveBeenCalled()
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Reset item' }))
+  await waitFor(() => expect(resetItemWeekApi).toHaveBeenCalledExactlyOnceWith('x1'))
+  // XX-01 is no longer Changed; XX-02 stays Changed and still shows Reset week in its Detail Panel.
+  expect(within(x1).queryByText('Changed')).toBeNull()
+  expect(within(x2).getByText('Changed')).toBeInTheDocument()
+  expect(within(screen.getByRole('button', { name: /^Changed this week/ })).getByText('1')).toBeInTheDocument()
+
+  fireEvent.click(within(x2).getByRole('button', { name: /Sample panel XX-02$/ }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-02 details' })
+  expect(within(panel).getByRole('button', { name: 'Reset week' })).toBeInTheDocument()
 })

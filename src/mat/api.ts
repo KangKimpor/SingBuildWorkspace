@@ -26,6 +26,15 @@ export interface MatResetWeekResult {
   deletedLogs: number
 }
 
+export interface MatResetItemWeekResult {
+  itemId: string
+  week: string
+  edits?: MatEdits
+  updatedAt: string
+  resetRemarks: number
+  deletedLogs: number
+}
+
 export interface NewMatItemInput {
   package: Pkg
   sheet: Extract<Sheet, 'id' | 'mep'>
@@ -151,6 +160,25 @@ export async function resetSheetWeek(pkg: Pkg, sheet: Extract<Sheet, 'id' | 'mep
     p_package: pkg, p_sheet: sheet,
   })
   return { week: data.week, resetItems: data.reset_items, resetRemarks: data.reset_remarks, deletedLogs: data.deleted_logs }
+}
+
+// Reverts one material's edits and notes from this week back to start-of-week values (D-101).
+export async function resetItemWeekApi(id: string): Promise<MatResetItemWeekResult> {
+  if (import.meta.env.DEV && devDataset()) {
+    const week = (await import('./fixtures')).fixturePackage('empty', 'bp03').week
+    return { itemId: id, week, updatedAt: new Date().toISOString(), resetRemarks: 0, deletedLogs: 0 }
+  }
+  const data = await rpc<{ item_id: string; week: string; edits?: MatEdits; updated_at: string; reset_remarks: number; deleted_logs: number }>('kw_mat_reset_item_week', {
+    p_id: id,
+  })
+  return {
+    itemId: data.item_id,
+    week: data.week,
+    edits: data.edits,
+    updatedAt: data.updated_at,
+    resetRemarks: data.reset_remarks,
+    deletedLogs: data.deleted_logs,
+  }
 }
 
 // Creates a new material item inside a chosen section (or at the end of the sheet) (D-100).
