@@ -250,3 +250,40 @@ test('a failed edit to one field rolls back only that field, and a newer edit to
   await waitFor(() => expect(result.current.loading).toBe(false))
   expect(edits(result.current.state, 'a')).toEqual({ brand: 'Y' })
 })
+
+test('switching packages keeps visited packages in memory and skips redundant fetches while fresh (D-94)', async () => {
+  const bp04Item: MatItem = { ...item('p4', 1), package: 'bp04' }
+  vi.mocked(fetchPackage).mockImplementation(async (pkg) =>
+    response({ items: pkg === 'bp03' ? [item('a', 1)] : [bp04Item] }),
+  )
+  const { result, rerender } = renderHook(({ pkg }: { pkg: 'bp03' | 'bp04' }) => useMat(pkg), {
+    initialProps: { pkg: 'bp03' as 'bp03' | 'bp04' },
+  })
+  await waitFor(() => expect(result.current.loading).toBe(false))
+  expect(result.current.state?.items.map((i) => i.id)).toEqual(['a'])
+  expect(fetchPackage).toHaveBeenCalledTimes(1)
+
+  // First switch to bp04 starts null (never renders bp03 rows under bp04) then loads bp04.
+  rerender({ pkg: 'bp04' })
+  expect(result.current.state).toBeNull()
+  await waitFor(() => expect(result.current.loading).toBe(false))
+  expect(result.current.state?.items.map((i) => i.id)).toEqual(['p4'])
+  expect(fetchPackage).toHaveBeenCalledTimes(2)
+
+  // Switching back to bp03 within 60s shows bp03 immediately without another Supabase RPC.
+  vi.setSystemTime(Date.parse(NOW) + 20_000)
+  rerender({ pkg: 'bp03' })
+  expect(result.current.state?.items.map((i) => i.id)).toEqual(['a'])
+  expect(fetchPackage).toHaveBeenCalledTimes(2)
+
+  // After 60s, switching back to bp04 still shows cached state immediately while running a delta sync.
+  vi.setSystemTime(Date.parse(NOW) + 90_000)
+  vi.mocked(fetchPackage).mockResolvedValueOnce(response({ now: '2026-11-15T03:01:30.000Z', items: [] }))
+  rerender({ pkg: 'bp04' })
+  const prevItems = result.current.state?.items
+  expect(prevItems?.map((i) => i.id)).toEqual(['p4'])
+  await waitFor(() => expect(fetchPackage).toHaveBeenCalledTimes(3))
+  await waitFor(() => expect(result.current.loading).toBe(false))
+  // An empty delta preserves the existing items array reference so memoized views skip recomputing.
+  expect(result.current.state?.items).toBe(prevItems)
+})

@@ -72,6 +72,9 @@ function MaterialList() {
   const pkg: Pkg = params.get('p') === 'bp04' ? 'bp04' : 'bp03'
   const tab = SHEETS.find((t) => t.id === params.get('s'))?.id ?? 'id'
   const view = VIEWS.find((v) => v.id === params.get('v'))?.id ?? 'list'
+  // Defer heavy sheet/view tree swaps so the pressed tab highlights immediately without blocking click feedback (D-94).
+  const deferredTab = useDeferredValue(tab)
+  const deferredView = useDeferredValue(view)
   const setView = (next: View) => setParams((prev) => { prev.set('v', next); return prev })
   const [expanded, setExpanded] = useState(false)
   const [exportNote, setExportNote] = useState<ExportNote | null>(null)
@@ -109,17 +112,17 @@ function MaterialList() {
           <div className="skeleton mat-skeleton-bar"/>
           <div className="skeleton mat-skeleton"/>
         </div>
-  } else if (view !== 'sheet') {
-    body = <ItemsView key={`${pkg}:${tab}`} sheet={tab} state={state} view={view}
+  } else if (deferredView !== 'sheet') {
+    body = <ItemsView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state} view={deferredView}
       expanded={expanded} onToggleExpand={toggleExpand} onFields={setFields} onRemark={setRemark}/>
   } else {
-    body = <SheetView key={`${pkg}:${tab}`} sheet={tab} state={state} saveStatus={saveStatus}
-      caption={`${pkg.toUpperCase()} ${SHEETS.find((t) => t.id === tab)!.label}`}
+    body = <SheetView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state} saveStatus={saveStatus}
+      caption={`${pkg.toUpperCase()} ${SHEETS.find((t) => t.id === deferredTab)!.label}`}
       expanded={expanded} onToggleExpand={toggleExpand}
       onCell={setCell} onFields={setFields} onRemark={setRemark}/>
   }
 
-  return <div className="mat-page" data-view={view} data-expanded={expanded || undefined}>
+  return <div className="mat-page" data-view={deferredView} data-expanded={expanded || undefined}>
     <header className="page-heading mat-heading">
       <div className="mat-heading-main">
         <Tile name="hard-hat" color="orange"/>

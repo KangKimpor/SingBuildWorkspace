@@ -28,6 +28,10 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
+// Cache the access check per signed-in user for 5 minutes so navigating back to /admin skips a redundant RPC.
+const ACCESS_TTL_MS = 5 * 60_000
+let accessCache: { userId: string; allowed: boolean; expiresAt: number } | null = null
+
 // False rather than an error for a signed-out visitor, so the page can simply not show itself.
 export async function fetchAccess(): Promise<boolean> {
   if (devDataset()) return true
@@ -35,8 +39,17 @@ export async function fetchAccess(): Promise<boolean> {
   if (!client) return false
   const { data, error } = await client.auth.getSession()
   if (error) throw new Error(error.message)
-  if (!data.session) return false
-  return (await rpc<boolean>('kw_mat_access', {})) === true
+  const userId = data.session?.user?.id
+  if (!userId) {
+    accessCache = null
+    return false
+  }
+  if (accessCache && accessCache.userId === userId && accessCache.expiresAt > Date.now()) {
+    return accessCache.allowed
+  }
+  const allowed = (await rpc<boolean>('kw_mat_access', {})) === true
+  accessCache = { userId, allowed, expiresAt: Date.now() + ACCESS_TTL_MS }
+  return allowed
 }
 
 export async function fetchPackage(pkg: Pkg, itemsSince: string | null, remarksSince: string | null): Promise<MatPackage> {

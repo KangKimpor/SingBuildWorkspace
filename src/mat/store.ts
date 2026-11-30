@@ -30,6 +30,8 @@ const STORE = 'packages'
 // overlap catches it; merging by id and by remark key makes the repeated rows harmless.
 const DELTA_OVERLAP_MS = 10_000
 const HIDDEN_REFRESH_MS = 5 * 60_000
+// Switching back to a package synced within this window uses memory directly without firing another Supabase RPC (D-94).
+const FRESH_SWITCH_MS = 60_000
 
 function request<T>(req: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
@@ -98,21 +100,30 @@ function mergeItems(items: MatItem[], changed: MatItem[]) {
   return [...byId.values()].sort((a, b) => (a.sheet < b.sheet ? -1 : a.sheet > b.sheet ? 1 : a.pos - b.pos))
 }
 function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
-  const merged = { ...base?.remarks }
-  const remarkBy = { ...base?.remarkBy }
-  for (const r of loaded.remarks) {
-    const key = remarkKey(r.itemId, r.team, r.weekStart)
-    merged[key] = r.body
-    if (r.updatedBy) remarkBy[key] = r.updatedBy
+  const sameWeek = !!base && base.week === loaded.week
+  let remarks = base?.remarks ?? {}
+  let remarkBy = base?.remarkBy ?? {}
+  if (!sameWeek || loaded.remarks.length > 0) {
+    const merged = { ...base?.remarks }
+    const nextRemarkBy = { ...base?.remarkBy }
+    for (const r of loaded.remarks) {
+      const key = remarkKey(r.itemId, r.team, r.weekStart)
+      merged[key] = r.body
+      if (r.updatedBy) nextRemarkBy[key] = r.updatedBy
+    }
+    remarks = latestRemarks(merged, loaded.week)
+    for (const key of Object.keys(nextRemarkBy)) if (!(key in remarks)) delete nextRemarkBy[key]
+    remarkBy = nextRemarkBy
   }
-  const remarks = latestRemarks(merged, loaded.week)
-  for (const key of Object.keys(remarkBy)) if (!(key in remarks)) delete remarkBy[key]
   // Activity is kept for two weeks (D-80); the server deletes older rows, and a saved state drops them here.
   const since = new Date(Date.parse(loaded.now) - LOG_DAYS * 864e5).toISOString()
-  return {
-    week: loaded.week, items: mergeItems(base?.items ?? [], loaded.items), remarks, syncedAt: loaded.now,
-    remarkBy, log: mergeLog(base?.log ?? [], loaded.log ?? []).filter((l) => l.at > since), people: { ...base?.people, ...loaded.people },
-  }
+  const items = base && loaded.items.length === 0 ? base.items : mergeItems(base?.items ?? [], loaded.items)
+  const baseLog = base?.log ?? []
+  const log = (!loaded.log || loaded.log.length === 0) && baseLog.every((l) => l.at > since)
+    ? baseLog
+    : mergeLog(baseLog, loaded.log ?? []).filter((l) => l.at > since)
+  const people = base && Object.keys(loaded.people ?? {}).length === 0 ? base.people : { ...base?.people, ...loaded.people }
+  return { week: loaded.week, items, remarks, syncedAt: loaded.now, remarkBy, log, people }
 }
 /** Days of activity kept (D-80). */
 export const LOG_DAYS = 14
@@ -175,12 +186,17 @@ function withRemark(state: MatState, key: string, body: string | undefined): Mat
 }
 
 export function useMat(pkg: Pkg) {
-  const [state, setState] = useState<MatState | null>(null)
+  // Keep each visited package in state so switching BP03 <-> BP04 renders synchronously without flashing a skeleton,
+  // never renders the previous package's rows under the new key, and skips redundant Supabase RPCs while fresh (D-94).
+  const [byPkg, setByPkg] = useState<Partial<Record<Pkg, MatState>>>({})
+  const state = byPkg[pkg] ?? null
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   // The latest state, read by async code without waiting for a render.
   const current = useRef<MatState | null>(null)
+  const memory = useRef<Partial<Record<Pkg, MatState>>>({})
+  const syncedAtMs = useRef<Partial<Record<Pkg, number>>>({})
   const live = useRef(pkg)
   // Optimistic writes by cell or remark, applied again over every load so that a load which
   // started before a save committed cannot put the old value back on screen. An entry is
@@ -191,8 +207,10 @@ export function useMat(pkg: Pkg) {
   const saves = useRef(0)
 
   const commit = useCallback((next: MatState) => {
+    const active = live.current
     current.current = next
-    setState(next)
+    memory.current[active] = next
+    setByPkg((prev) => prev[active] === next ? prev : { ...prev, [active]: next })
   }, [])
 
   const refresh = useCallback(async () => {
@@ -215,6 +233,7 @@ export function useMat(pkg: Pkg) {
         if (entry.ackedAt !== null && seq > entry.ackedAt) pending.current.delete(key)
         else next = entry.apply(next)
       }
+      syncedAtMs.current[pkg] = Date.now()
       commit(next)
       setError(null)
       void writeCache(pkg, next)
@@ -311,9 +330,15 @@ export function useMat(pkg: Pkg) {
 
   useEffect(() => {
     live.current = pkg
-    current.current = null
     pending.current.clear()
-    setState(null)
+    const cached = memory.current[pkg] ?? null
+    current.current = cached
+    const lastSync = syncedAtMs.current[pkg] ?? 0
+    if (cached && Date.now() - lastSync < FRESH_SWITCH_MS && cached.week === weekStart(reportingDate())) {
+      setError(null)
+      if (loads.current === 0) setLoading(false)
+      return
+    }
     void refresh()
   }, [pkg, refresh])
 

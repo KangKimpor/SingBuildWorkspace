@@ -16,7 +16,7 @@ import type { MatState } from './store'
 import {
   ATTENTION, BATCH_PROC_STAGES, BATCH_STEPS, DONE, PROC_NONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchProcStage, batchQty, batchStage,
   batchStagePatch, batchesOf, batchesPatch, cellPatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
-  qtyOf, sampleSkipPatch, sectionTree, setBatchStep, snapshot, stageOf, stagePatch, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
+  qtyOf, sampleSkipPatch, sectionTree, setBatchStep, snapshot, stagePatch, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
 } from './stage'
 import type { AttentionId, BatchProcStage, DateTarget, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, Stone, SubStage } from './stage'
 import { PCT_CELLS, QTY_CELLS } from './types'
@@ -36,11 +36,23 @@ const TEAM_LABEL: Record<Team, string> = { purchase: 'Purchase', pm: 'PM' }
 const GROUPS: [Group, string][] = [['section', 'Section'], ['stage', 'Stage'], ['owner', 'Owner'], ['none', 'None']]
 const realYear = (iso: string) => /^20\d\d-\d\d-\d\d$/.test(iso)
 const text = (item: MatItem, key: EditableColKey) => formatCol(effectiveCol(item, key)).trim()
-// One formatter each, built once: a list of 2,000 rows formats a date in every row.
+// One formatter each, plus string caches: scrolling mounts rows repeatedly over the same ~100 workbook dates (D-94).
 const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
 const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const SHORT_DATE_CACHE = new Map<string, string>()
+const FULL_DATE_CACHE = new Map<string, string>()
 const asDate = (iso: string) => new Date(`${iso}T00:00:00`)
-const shortDate = (iso: string | null) => iso ? DAY_MONTH.format(asDate(iso)) : '—'
+function shortDate(iso: string | null): string {
+  if (!iso) return '—'
+  let hit = SHORT_DATE_CACHE.get(iso)
+  if (hit === undefined) { hit = DAY_MONTH.format(asDate(iso)); SHORT_DATE_CACHE.set(iso, hit) }
+  return hit
+}
+function fullDate(iso: string): string {
+  let hit = FULL_DATE_CACHE.get(iso)
+  if (hit === undefined) { hit = DAY_MONTH_YEAR.format(asDate(iso)); FULL_DATE_CACHE.set(iso, hit) }
+  return hit
+}
 const weekName = (week: string, current: string) => week === current ? 'This week' : week === addDaysIso(current, -7) ? 'Last week' : `Week of ${shortDate(week)}`
 /** "just now", "5m ago", "3h ago", "2d ago", "3w ago". */
 function ago(at: string, now = Date.now()) {
@@ -158,9 +170,8 @@ function phaseShort(first: Stone, batchCount: number): string {
  * segmented rail covering every stage (Submission, Sample, Order, Production & Delivery / batches), so both the current step
  * and its place in the full lifecycle read at a glance.
  */
-function TimeSummary({ stones, current, today, omitted }: { stones: Stone[]; current: Stone | null; today: string; omitted?: boolean }) {
-  const groups = stoneGroups(stones)
-  const batchCount = groups.filter((g) => !!g.stones[0]?.batch).length
+function TimeSummary({ d, omitted }: { d: Derived; omitted?: boolean }) {
+  const { current, stoneGroups: groups, batchCount, stoneLines, timeChip, timeRest, timeTone } = d
   const bar = (state: (s: Stone) => string | undefined) => <span className="mi-tm-bar">
     {groups.map((g) => {
       const first = g.stones[0]!
@@ -171,7 +182,7 @@ function TimeSummary({ stones, current, today, omitted }: { stones: Stone[]; cur
       const gState = allSkip ? 'skip' : hasCurrent ? curState ?? 'now' : allDone ? 'done' : undefined
       return <span key={g.key} className="mi-tm-g" data-phase={first.group} data-state={gState} style={{ flexGrow: Math.max(first.group === 'order' ? 1.25 : 1, g.stones.length) }}>
         <span className="mi-tm-gl">{phaseShort(first, batchCount)}</span>
-        <span className="mi-tm-segs">{g.stones.map((s) => <i key={s.key} title={stoneLine(s, today)} data-state={state(s)}/>)}</span>
+        <span className="mi-tm-segs">{g.stones.map((s) => <i key={s.key} title={stoneLines.get(s.key)} data-state={state(s)}/>)}</span>
       </span>
     })}
   </span>
@@ -182,29 +193,15 @@ function TimeSummary({ stones, current, today, omitted }: { stones: Stone[]; cur
     </span>
     <span className="mi-tm-track">{bar((s) => s.done ? 'done' : 'skip')}</span>
   </>
-  const st = current ? stoneStatus(current, today) : null
-  const tone = st?.tone === 'late' ? 'late' : st?.tone === 'soon' ? 'soon' : 'now'
-  const diff = current?.due ? days(current.due, today) : null
-  let chip: string | null = null, rest = ''
-  if (current) {
-    if (current.skipped) rest = 'Not required'
-    else if (!current.due) rest = 'No plan'
-    else if (diff !== null && diff < 0) { chip = `${-diff}d late`; rest = `${dueWord(current)} ${shortDate(current.due)}` }
-    else if (diff !== null && diff <= 14) { chip = diff ? `In ${diff}d` : 'Today'; rest = `${dueWord(current)} ${shortDate(current.due)}` }
-    else rest = `${dueWord(current)} ${shortDate(current.due)}`
-  } else {
-    const last = stones.filter((s) => s.group === 'batch').at(-1) ?? stones.at(-1)
-    rest = last?.date ? shortDate(last.date) : 'Complete'
-  }
   return <>
     <span className="mi-tm-top">
       <span className="mi-tm-t" data-done={!current || undefined}>{!current && <Check size={12} strokeWidth={2.8} aria-hidden="true"/>}{current ? current.todo : 'All on site'}</span>
       <span className="mi-tm-meta">
-        {chip && <span className="mi-tm-chip" data-tone={tone}>{chip}</span>}
-        {rest && <span className="mi-tm-d" title={rest}>{chip && current?.due ? shortDate(current.due) : rest}</span>}
+        {timeChip && <span className="mi-tm-chip" data-tone={timeTone}>{timeChip}</span>}
+        {timeRest && <span className="mi-tm-d" title={timeRest}>{timeChip && current?.due ? shortDate(current.due) : timeRest}</span>}
       </span>
     </span>
-    <span className="mi-tm-track">{bar((s) => s === current ? tone : s.done ? 'done' : s.skipped ? 'skip' : undefined)}</span>
+    <span className="mi-tm-track">{bar((s) => s === current ? timeTone : s.done ? 'done' : s.skipped ? 'skip' : undefined)}</span>
   </>
 }
 function QtyBar({ q, large }: { q: Qty; large?: boolean }) {
@@ -238,12 +235,13 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
   const tree = useMemo(() => sectionTree(rows), [rows])
   const changed = useMemo(() => changedCells(rows, state.remarks, state.week), [rows, state.remarks, state.week])
+  // Decoupled from `byId` so editing any row field keeps the same Note[] references for all rows with notes (D-94).
   const notes = useMemo(() => {
     const out = new Map<string, Note[]>()
     for (const [key, body] of Object.entries(state.remarks)) {
       if (!body.trim()) continue
-      const [id, team, week] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1, key.lastIndexOf(':')), key.slice(key.lastIndexOf(':') + 1)]
-      if (!byId.has(id)) continue
+      const firstColon = key.indexOf(':'), lastColon = key.lastIndexOf(':')
+      const id = key.slice(0, firstColon), team = key.slice(firstColon + 1, lastColon), week = key.slice(lastColon + 1)
       const list = out.get(id) ?? []
       const author = state.remarkBy?.[key]
       list.push({ team: team as Team, week, body, by: author ? state.people?.[author] ?? 'Someone' : undefined })
@@ -251,7 +249,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
     }
     for (const list of out.values()) list.sort((a, b) => b.week.localeCompare(a.week) || (a.team === 'pm' ? -1 : 1))
     return out
-  }, [state.remarks, state.remarkBy, state.people, byId])
+  }, [state.remarks, state.remarkBy, state.people])
   const hasOwner = sheet !== 'mep'
   const people = useMemo(() => state.people ?? {}, [state.people])
   /** This sheet's recent activity, newest first. */
@@ -284,11 +282,10 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
 
   const scope = useMemo(() => items.filter((i) => !owner || text(i, 'pic') === owner), [items, owner])
   const list = useMemo(() => {
-    const attnTest = attn ? ATTENTION.find((a) => a.id === attn)!.test : null
     // Omitted materials never count as needing attention, here and on the overview cards.
     return scope.filter((i) => { const d = derived.get(i.id)!; return (!q || d.search.includes(q))
-      && (!stage || d.stage === stage) && (!attnTest || (i.data.mark !== 'omit' && attnTest(i, today))) && (!changedOnly || changed.has(i.id)) })
-  }, [scope, derived, q, stage, attn, changedOnly, changed, today])
+      && (!stage || d.stage === stage) && (!attn || d.attn[attn]) && (!changedOnly || changed.has(i.id)) })
+  }, [scope, derived, q, stage, attn, changedOnly, changed])
   const filtering = !!(q || owner || stage || attn || changedOnly)
   // Every group header the List can show for the current grouping, for "Collapse all sections".
   const groupKeys = useMemo(() => group === 'section' ? ['section:none', ...tree.sections.map((x) => `section:${x.id}`)]
@@ -415,6 +412,11 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
     return () => removeEventListener('keydown', onKey)
   }, [pop, open, nav, toast, undo])
 
+  const toggleGroup = useCallback((k: string) => setCollapsed((old) => {
+    const n = new Set(old); if (!n.delete(k)) n.add(k); return n
+  }), [])
+  const onAttn = useCallback((a: AttentionId) => { setAttn((cur) => cur === a ? '' : a); setStage('') }, [])
+  const onStage = useCallback((s: StageId) => { setStage((cur) => cur === s ? '' : s); setAttn('') }, [])
   const actions = useMemo<RowActions>(() => ({ openPop, openPanel: setOpen, openPicture: onPicture }), [openPop, onPicture])
   const canRevert = useCallback((l: MatLog) => !!l.before && byId.has(l.itemId)
     && (l.kind === 'fields' || (l.before as { week?: string }).week === state.week), [byId, state.week])
@@ -423,9 +425,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
   const popItem = pop?.id ? byId.get(pop.id) ?? null : null
 
   return <div className="mi" data-view={view}>
-    <Overview scope={scope} derived={derived} today={today} attn={attn} stage={stage}
-      onAttn={(a) => { setAttn((cur) => cur === a ? '' : a); setStage('') }}
-      onStage={(s) => { setStage((cur) => cur === s ? '' : s); setAttn('') }}/>
+    <Overview scope={scope} derived={derived} attn={attn} stage={stage} onAttn={onAttn} onStage={onStage}/>
     <div className="mi-toolbar">
       <label className="mi-search">
         <Search size={15} aria-hidden="true"/>
@@ -460,8 +460,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
       : list.length === 0
       ? <div className="mi-empty">No materials match.<button type="button" className="mi-btn" onClick={clearFilters}>Clear filters</button></div>
       : view === 'list'
-      ? <ListView list={list} group={group} tree={tree} collapsed={collapsed} ctx={ctx} handle={listHandle}
-          onToggleGroup={(k) => setCollapsed((old) => { const n = new Set(old); if (!n.delete(k)) n.add(k); return n })}/>
+      ? <ListView list={list} group={group} tree={tree} collapsed={collapsed} ctx={ctx} handle={listHandle} onToggleGroup={toggleGroup}/>
       : <BoardView list={list} ctx={ctx} onDrop={(id, to, card) => {
           if (to === 'partial') { const el = document.querySelector<HTMLElement>(`[data-mi-card="${CSS.escape(id)}"]`) ?? card; openPop('qty', id, el, { field: 'onsite' }); return }
           moveTo([id], to as MoveStage)
@@ -517,38 +516,60 @@ function MenuButton({ label, value, active, onOpen }: { label: string; value: st
   </button>
 }
 
-function Overview({ scope, derived, today, attn, stage, onAttn, onStage }: { scope: MatItem[]; derived: Map<string, Derived>; today: string; attn: string; stage: string; onAttn: (a: AttentionId) => void; onStage: (s: StageId) => void }) {
-  const counts = useMemo(() => {
-    const c = Object.fromEntries(STAGES.map((s) => [s.id, 0])) as Record<StageId, number>
+const Overview = memo(function Overview({ scope, derived, attn, stage, onAttn, onStage }: { scope: MatItem[]; derived: Map<string, Derived>; attn: string; stage: string; onAttn: (a: AttentionId) => void; onStage: (s: StageId) => void }) {
+  const { stages, pct, attnCounts } = useMemo(() => {
+    const stages = Object.fromEntries(STAGES.map((s) => [s.id, 0])) as Record<StageId, number>
+    const attnCounts: Record<AttentionId, number> = { late: 0, soon: 0, consultant: 0, quiet: 0 }
     let delivered = 0
-    for (const i of scope) { const d = derived.get(i.id)!; c[d.stage]++; delivered += d.qty.total > 0 ? Math.min(1, d.qty.onsite / d.qty.total) : 0 }
-    return { stages: c, pct: Math.round(delivered / Math.max(1, scope.length) * 100) }
+    for (const i of scope) {
+      const d = derived.get(i.id)!
+      stages[d.stage]++
+      delivered += d.qty.total > 0 ? Math.min(1, d.qty.onsite / d.qty.total) : 0
+      if (d.attn.late) attnCounts.late++
+      if (d.attn.soon) attnCounts.soon++
+      if (d.attn.consultant) attnCounts.consultant++
+      if (d.attn.quiet) attnCounts.quiet++
+    }
+    return { stages, pct: Math.round(delivered / Math.max(1, scope.length) * 100), attnCounts }
   }, [scope, derived])
-  const attention = useMemo(() => ATTENTION.map((a) => ({ ...a, count: scope.filter((i) => i.data.mark !== 'omit' && a.test(i, today)).length })), [scope, today])
   return <section className="mi-overview" aria-label="Overview">
     {/* Compact cards (D-73): the label and its hint on the left, the count on the right, one short row each. */}
-    {attention.map((a) => <button key={a.id} type="button" className="mi-card" data-attn={a.id} data-zero={a.count === 0 || undefined} aria-pressed={attn === a.id} onClick={() => onAttn(a.id)}>
-      <span className="mi-card-tx">
-        <span className="mi-card-k"><span className="mi-dot" aria-hidden="true"/>{a.label}</span>
-        <span className="mi-card-d" title={a.hint}>{a.hint}</span>
-      </span>
-      <span className="mi-card-v">{NUM.format(a.count)}</span>
-    </button>)}
+    {ATTENTION.map((a) => {
+      const count = attnCounts[a.id]
+      return <button key={a.id} type="button" className="mi-card" data-attn={a.id} data-zero={count === 0 || undefined} aria-pressed={attn === a.id} onClick={() => onAttn(a.id)}>
+        <span className="mi-card-tx">
+          <span className="mi-card-k"><span className="mi-dot" aria-hidden="true"/>{a.label}</span>
+          <span className="mi-card-d" title={a.hint}>{a.hint}</span>
+        </span>
+        <span className="mi-card-v">{NUM.format(count)}</span>
+      </button>
+    })}
     <div className="mi-pipe">
-      <div className="mi-pipe-h"><b>Pipeline</b><span>{scope.length ? `${NUM.format(counts.stages.onsite)} of ${NUM.format(scope.length)} fully on site · ${counts.pct}% of quantity delivered` : 'No materials yet'}</span></div>
+      <div className="mi-pipe-h"><b>Pipeline</b><span>{scope.length ? `${NUM.format(stages.onsite)} of ${NUM.format(scope.length)} fully on site · ${pct}% of quantity delivered` : 'No materials yet'}</span></div>
       <div className="mi-pipe-bar" aria-hidden="true">
-        {STAGES.filter((s) => counts.stages[s.id] > 0).map((s) => <i key={s.id} data-stage={s.id} data-dim={(stage && stage !== s.id) || undefined} style={{ flexGrow: counts.stages[s.id] }}/>)}
+        {STAGES.filter((s) => stages[s.id] > 0).map((s) => <i key={s.id} data-stage={s.id} data-dim={(stage && stage !== s.id) || undefined} style={{ flexGrow: stages[s.id] }}/>)}
       </div>
       <div className="mi-pipe-stages">
-        {STAGES.map((s) => <button key={s.id} type="button" data-stage={s.id} data-zero={counts.stages[s.id] === 0 || undefined} aria-pressed={stage === s.id} onClick={() => onStage(s.id)}>
-          <span className="mi-dot" aria-hidden="true"/>{s.label} <b>{NUM.format(counts.stages[s.id])}</b>
+        {STAGES.map((s) => <button key={s.id} type="button" data-stage={s.id} data-zero={stages[s.id] === 0 || undefined} aria-pressed={stage === s.id} onClick={() => onStage(s.id)}>
+          <span className="mi-dot" aria-hidden="true"/>{s.label} <b>{NUM.format(stages[s.id])}</b>
         </button>)}
       </div>
     </div>
   </section>
-}
+})
 
-interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones: Stone[]; next: NextStep; qty: Qty; name: string; owner: string; sub: string; search: string; photos: number; photo: string | null; late: boolean
+interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones: Stone[]; current: Stone | null; next: NextStep; qty: Qty; name: string; owner: string; sub: string; search: string; photos: number; photo: string | null; late: boolean
+  /** Precomputed timeline groups, labels, and tooltips so virtualized row mounts allocate no dates or strings (D-94). */
+  stoneGroups: { key: string; stones: Stone[] }[]
+  batchCount: number
+  stoneLines: Map<string, string>
+  timeChip: string | null
+  timeRest: string
+  timeTone: 'late' | 'soon' | 'now'
+  timelineAria: string
+  timelineTitle: string
+  /** Attention card membership (omitted materials are always false), matching ATTENTION predicates in one pass. */
+  attn: Record<AttentionId, boolean>
   /** "1 of 2 batches on site", for a material split into batches (D-89). */
   batchNote: string | null
   /** Per-batch Procurement stages when split into 2+ batches (D-91); null for single-batch materials. */
@@ -563,17 +584,60 @@ function derivedOf(i: MatItem, today: string): Derived {
   const hit = DERIVED.get(i)
   if (hit && hit.today === today) return hit.d
   const next = nextOf(i, today), name = text(i, 'description') || codeOf(i), sub = submissionOf(i), proc = procurementOf(i)
+  const stage: StageId = proc === 'none' ? sub : proc
+  const stones = stonesOf(i, today)
+  const current = currentStone(stones)
+  const groups = stoneGroups(stones)
+  let batchCount = 0
+  for (const g of groups) if (g.stones[0]?.batch) batchCount++
+  const stoneLines = new Map<string, string>()
+  const doneTitles: string[] = []
+  const titleLines: string[] = []
+  for (const s of stones) {
+    const line = stoneLine(s, today)
+    stoneLines.set(s.key, line)
+    titleLines.push(line)
+    if (s.done) doneTitles.push(stoneTitle(s))
+  }
+  const curSt = current ? stoneStatus(current, today) : null
+  const timeTone: 'late' | 'soon' | 'now' = curSt?.tone === 'late' ? 'late' : curSt?.tone === 'soon' ? 'soon' : 'now'
+  const curDiff = current?.due ? days(current.due, today) : null
+  let timeChip: string | null = null, timeRest = ''
+  if (current) {
+    if (current.skipped) timeRest = 'Not required'
+    else if (!current.due) timeRest = 'No plan'
+    else if (curDiff !== null && curDiff < 0) { timeChip = `${-curDiff}d late`; timeRest = `${dueWord(current)} ${shortDate(current.due)}` }
+    else if (curDiff !== null && curDiff <= 14) { timeChip = curDiff ? `In ${curDiff}d` : 'Today'; timeRest = `${dueWord(current)} ${shortDate(current.due)}` }
+    else timeRest = `${dueWord(current)} ${shortDate(current.due)}`
+  } else {
+    const last = stones.filter((s) => s.group === 'batch').at(-1) ?? stones.at(-1)
+    timeRest = last?.date ? shortDate(last.date) : 'Complete'
+  }
+  const timelineAria = `Timeline: ${doneTitles.join(', ') || 'nothing done yet'}. ${current ? `Next: ${current.todo}, ${curSt!.text}` : 'Complete'}. Update`
+  const timelineTitle = titleLines.join('\n')
+  const omitted = i.data.mark === 'omit'
+  const attn: Record<AttentionId, boolean> = omitted
+    ? { late: false, soon: false, consultant: false, quiet: false }
+    : {
+        late: next.diff !== null && next.diff < 0,
+        soon: next.diff !== null && next.diff >= 0 && next.diff <= 14,
+        consultant: stage === 'review' || stage === 'revise',
+        quiet: stage !== 'onsite' && days(today, i.updatedAt.slice(0, 10)) > 14,
+      }
   const stored = storedBatches(i)
   const batchStages = stored && stored.length > 1
     ? stored.map((b, index) => ({ id: b.id, index, stage: batchProcStage(i, b) }))
     : null
+  const images = effectiveImages(i, 'image')
+  const samples = effectiveImages(i, 'sample')
   const d: Derived = {
-    stage: stageOf(i), subStage: sub, proc, stones: stonesOf(i, today), next, qty: qtyOf(i), name, owner: text(i, 'pic'),
+    stage, subStage: sub, proc, stones, current, next, qty: qtyOf(i), name, owner: text(i, 'pic'),
     sub: [codeOf(i), text(i, 'brand'), text(i, 'location')].filter(Boolean).join(' · '),
     search: `${codeOf(i)} ${name} ${text(i, 'brand')} ${text(i, 'location')} ${text(i, 'spec')}`.toLowerCase(),
-    photos: effectiveImages(i, 'image').length + effectiveImages(i, 'sample').length,
-    photo: effectiveImages(i, 'image')[0] ?? effectiveImages(i, 'sample')[0] ?? null,
-    late: i.data.mark !== 'omit' && next.diff !== null && next.diff < 0,
+    photos: images.length + samples.length,
+    photo: images[0] ?? samples[0] ?? null,
+    late: attn.late,
+    stoneGroups: groups, batchCount, stoneLines, timeChip, timeRest, timeTone, timelineAria, timelineTitle, attn,
     batchNote: batchNote(i),
     batchStages,
   }
@@ -678,16 +742,20 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
   const tableRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const headRef = useRef<HTMLDivElement>(null)
+  const scrollerRef = useRef<HTMLElement | null>(null)
   const virtual = entries.length > LIST_VIRTUAL_THRESHOLD
   // Where the rows start inside the page scroller (below the overview, the toolbar and the column header), how much of the
   // top the sticky toolbar and column header cover, and the toolbar's height (the column header sticks just under it).
-  // They move when the overview or toolbar wrap, so they are re-measured on resize.
+  // Observe only the siblings above, the column header, and the scroller itself — never `table`, whose height changes on
+  // every virtualized row measurement during scroll (D-94).
   const [frame, setFrame] = useState({ margin: 0, cover: 0, toolbar: 0 })
   useLayoutEffect(() => {
-    const table = tableRef.current, body = listRef.current, scroller = table?.closest<HTMLElement>('.mi')
+    const table = tableRef.current, body = listRef.current, scroller = table?.closest<HTMLElement>('.mi') ?? null
+    scrollerRef.current = scroller
     if (!table || !body || !scroller) return
+    const toolbarEl = scroller.querySelector<HTMLElement>('.mi-toolbar')
     const measure = () => {
-      const toolbar = scroller.querySelector<HTMLElement>('.mi-toolbar')?.offsetHeight ?? 0, head = headRef.current?.offsetHeight ?? 0
+      const toolbar = toolbarEl?.offsetHeight ?? 0, head = headRef.current?.offsetHeight ?? 0
       const margin = Math.round(body.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop)
       const cover = toolbar + head
       setFrame((f) => f.margin === margin && f.cover === cover && f.toolbar === toolbar ? f : { margin, cover, toolbar })
@@ -695,7 +763,8 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
     measure()
     const ro = new ResizeObserver(measure)
     for (let el = table.previousElementSibling; el; el = el.previousElementSibling) ro.observe(el)
-    ro.observe(table)
+    if (headRef.current) ro.observe(headRef.current)
+    ro.observe(scroller)
     return () => ro.disconnect()
   }, [])
   // The column header sits outside the rows' sideways scroller (so it can stick to the page scroller), and follows it.
@@ -705,7 +774,7 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
   // oxlint-disable-next-line react/incompatible-library -- React Compiler is not enabled; this virtualizer is not memoized.
   const virtualizer = useVirtualizer({
     count: virtual ? entries.length : 0,
-    getScrollElement: () => listRef.current?.closest<HTMLElement>('.mi') ?? null,
+    getScrollElement: () => scrollerRef.current ?? listRef.current?.closest<HTMLElement>('.mi') ?? null,
     estimateSize: (i) => entries[i]?.kind === 'head' ? ((entries[i] as { depth: number }).depth === 0 ? 40 : 36) : 70,
     getItemKey: (i) => { const e = entries[i]!; return e.kind === 'head' ? e.key : e.item.id },
     scrollMargin: frame.margin,
@@ -743,20 +812,9 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
     <div ref={listRef} className="mi-list-body" role="rowgroup" onScroll={syncHead}>
     {padTop > 0 && <div className="mi-vpad" style={{ height: padTop }} aria-hidden="true"/>}
     {rowsOnScreen.map(({ e, index }) => e.kind === 'head'
-      // Project Progress section hierarchy (D-90): level 0 is a soft gray band, nested levels are crisp white, the number sits
-      // in the leading column, the chevron + name + muted count step in by depth, and there is no late indicator on the right.
-      ? <div key={e.key} ref={measure} data-index={virtual ? index : undefined} aria-rowindex={virtual ? index + 2 : undefined}
-          role="row" className="mi-gh" data-depth={Math.min(e.depth, 3)}><div role="rowheader" aria-colspan={columns} className="mi-grp" style={{ ['--depth' as string]: e.depth }}>
-          <span className="mi-grp-no" aria-hidden={!e.no || undefined}>{e.no}</span>
-          <div className="mi-grp-main">
-            <button type="button" className="mi-grp-btn" aria-expanded={!collapsed.has(e.key)} title={e.title} onClick={() => onToggleGroup(e.key)}>
-              <ChevronDown className="mi-chev" size={12} aria-hidden="true"/>
-              <span className="mi-grp-name">{e.name}</span>
-            </button>
-            <span className="mi-grp-n" title={`${NUM.format(e.count)} ${e.count === 1 ? 'material' : 'materials'}`}>{NUM.format(e.count)}</span>
-          </div>
-        </div></div>
-      : <Row key={e.item.id} item={e.item} d={derived.get(e.item.id)!} notes={ctx.notes.get(e.item.id)} week={ctx.week} today={ctx.today}
+      ? <SectionRow key={e.key} entry={e} columns={columns} expanded={!collapsed.has(e.key)}
+          index={virtual ? index : undefined} measure={measure} onToggle={onToggleGroup}/>
+      : <Row key={e.item.id} item={e.item} d={derived.get(e.item.id)!} notes={ctx.notes.get(e.item.id)} week={ctx.week}
           changed={ctx.changed.has(e.item.id)} sel={ctx.open === e.item.id} flash={ctx.flash.has(e.item.id)}
           popType={ctx.pop?.id === e.item.id ? ctx.pop.type : undefined} popKey={ctx.pop?.id === e.item.id ? ctx.pop.field ?? ctx.pop.team ?? ctx.pop.batchId : undefined} actions={ctx.actions}
           index={virtual ? index : undefined} measure={measure}/>)}
@@ -765,25 +823,43 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
   </div>
 }
 
+type HeadEntry = Extract<Entry, { kind: 'head' }>
+const SectionRow = memo(function SectionRow({ entry: e, columns, expanded, index, measure, onToggle }: {
+  entry: HeadEntry; columns: number; expanded: boolean; index?: number; measure?: (el: HTMLElement | null) => void; onToggle: (key: string) => void
+}) {
+  // Project Progress section hierarchy (D-90): level 0 is a soft gray band, nested levels are crisp white, the number sits
+  // in the leading column, the chevron + name + muted count step in by depth, and there is no late indicator on the right.
+  return <div ref={measure} data-index={index} aria-rowindex={index === undefined ? undefined : index + 2}
+    role="row" className="mi-gh" data-depth={Math.min(e.depth, 3)}><div role="rowheader" aria-colspan={columns} className="mi-grp" style={{ ['--depth' as string]: e.depth }}>
+    <span className="mi-grp-no" aria-hidden={!e.no || undefined}>{e.no}</span>
+    <div className="mi-grp-main">
+      <button type="button" className="mi-grp-btn" aria-expanded={expanded} title={e.title} onClick={() => onToggle(e.key)}>
+        <ChevronDown className="mi-chev" size={12} aria-hidden="true"/>
+        <span className="mi-grp-name">{e.name}</span>
+      </button>
+      <span className="mi-grp-n" title={`${NUM.format(e.count)} ${e.count === 1 ? 'material' : 'materials'}`}>{NUM.format(e.count)}</span>
+    </div>
+  </div></div>
+})
+
 /** A material photo: the workbook thumbnail or an uploaded one. Falls back to the placeholder icon if it cannot load. */
-function Photo({ src: ref }: { src: string }) {
+const Photo = memo(function Photo({ src: ref, size = 44 }: { src: string; size?: number }) {
   const src = useMatImageSrc(ref)
   const [failed, setFailed] = useState<string | null>(null)
   if (!src || failed === src) return <ImageIcon size={16} aria-hidden="true"/>
-  return <img src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(src)}/>
-}
+  return <img src={src} width={size} height={size} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(src)}/>
+})
 
 interface RowProps {
-  item: MatItem; d: Derived; notes: Note[] | undefined; week: string; today: string; changed: boolean; sel: boolean; flash: boolean
+  item: MatItem; d: Derived; notes: Note[] | undefined; week: string; changed: boolean; sel: boolean; flash: boolean
   /** The open popover on this row, and which quantity, note team or batch it is for. */
   popType: PopType | undefined; popKey: QtyField | Team | string | undefined; actions: RowActions
   /** Set when the List is virtualized: the entry index the virtualizer measures this row under. */
   index?: number; measure?: (el: HTMLElement | null) => void
 }
 /** Memoized on plain props: opening a popover on one row re-renders that row, not all of them. */
-const Row = memo(function Row({ item, d, notes, week, today, changed, sel, flash, popType, popKey, actions, index, measure }: RowProps) {
-  const { subStage: sub, proc, stones, qty: q, name } = d
-  const current = currentStone(stones)
+const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popType, popKey, actions, index, measure }: RowProps) {
+  const { subStage: sub, proc, qty: q, name } = d
   const cell = (type: PopType, opts?: PopOpts) => (e: ReactMouseEvent<HTMLButtonElement>) => { e.stopPropagation(); actions.openPop(type, item.id, e.currentTarget, opts) }
   // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- A click anywhere on the row is a pointer shortcut; the name button is the keyboard path to the same panel.
   return <div ref={measure} data-index={index} aria-rowindex={index === undefined ? undefined : index + 2} className="mi-grid mi-row" role="row" data-mi-row={item.id} data-sel={sel || undefined}
@@ -810,10 +886,9 @@ const Row = memo(function Row({ item, d, notes, week, today, changed, sel, flash
         </span>
       : <button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'proc'} aria-label={`Procurement: ${stageLabel(proc)}. Change`} onClick={cell('proc')}><StagePill stage={proc}/></button>}</span>
     <span role="cell" className="mi-c-time"><button type="button" className="mi-cell mi-time" aria-haspopup="dialog" aria-expanded={popType === 'next'}
-      aria-label={`Timeline: ${stones.filter((m) => m.done).map(stoneTitle).join(', ') || 'nothing done yet'}. ${current ? `Next: ${current.todo}, ${stoneStatus(current, today).text}` : 'Complete'}. Update`}
-      title={stones.map((m) => stoneLine(m, today)).join('\n')} onClick={cell('next')}>
+      aria-label={d.timelineAria} title={d.timelineTitle} onClick={cell('next')}>
       {/* The step still to do, in its own words ("Place order"), so nothing reads as done before it is (D-69). */}
-      <TimeSummary stones={stones} current={current} today={today} omitted={item.data.mark === 'omit'}/>
+      <TimeSummary d={d} omitted={item.data.mark === 'omit'}/>
     </button></span>
     <span role="cell" className="mi-c-qty"><span className="mi-qstats">
       {QTY_FIELDS.map(([k, short]) => {
@@ -923,12 +998,12 @@ const BoardColumn = memo(function BoardColumn({ stage, label, rows, over, ghost,
   </section>
 })
 const BoardCard = memo(function BoardCard({ item, d, changed, today }: { item: MatItem; d: Derived; changed: boolean; today: string }) {
-  const { qty: q, owner } = d, current = currentStone(d.stones)
+  const { qty: q, owner, current } = d
   // The material's first photo beside its name, as in the List; the card itself stays the drag handle, so the photo is not a button.
   return <>
     <span className="mi-kc-h">
       <span className="mi-kc-ph" data-empty={!d.photo || undefined} aria-hidden="true">
-        {d.photo ? <Photo src={d.photo}/> : <ImageIcon size={15}/>}{d.photos > 1 && <span className="mi-thumb-n">{d.photos}</span>}
+        {d.photo ? <Photo src={d.photo} size={36}/> : <ImageIcon size={15}/>}{d.photos > 1 && <span className="mi-thumb-n">{d.photos}</span>}
       </span>
       <span className="mi-kc-tx">
         <span className="mi-t">{d.name}</span>
@@ -1198,7 +1273,7 @@ function TimelineDate({ label, value, empty, warn, onSave }: {
   return <span className="mi-dp" data-filled={filled || undefined} data-warn={(warn && !filled) || undefined}>
     <span className="mi-dp-face" aria-hidden="true">
       <CalendarDays size={12} strokeWidth={2.1}/>
-      <span>{filled ? DAY_MONTH_YEAR.format(asDate(value)) : empty}</span>
+      <span>{filled ? fullDate(value) : empty}</span>
     </span>
     <input ref={ref} type="date" className="mi-dp-in" aria-label={label} value={draft}
       onClick={() => { try { ref.current?.showPicker() } catch { /* older browsers open it themselves */ } }}
@@ -1512,7 +1587,7 @@ function shownValue(item: MatItem, key: string): string {
     return out.trim() || 'Empty'
   }
   const v = effectiveCol(item, key as ColKey)
-  if (isIsoDate(v)) return DAY_MONTH_YEAR.format(asDate(v))
+  if (isIsoDate(v)) return fullDate(v)
   return formatCol(v).trim() || 'Empty'
 }
 /** The material as it would be with the entry's `before` overrides put back (null: back to the workbook's own value). */
@@ -1908,7 +1983,7 @@ function TimelinePop({ item, today, act, onEditDates }: {
                           <span className="mi-tlp-fl">{s.planAt ? 'Planned' : 'Expected'}</span>
                           {s.planAt
                             ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={!s.done && !s.skipped} onSave={(v) => act.onPlan(s, v)}/>
-                            : <span className="mi-tlp-exp">{s.plan ? DAY_MONTH_YEAR.format(asDate(s.plan)) : '14d after submit'}</span>}
+                            : <span className="mi-tlp-exp">{s.plan ? fullDate(s.plan) : '14d after submit'}</span>}
                         </div>
                         {s.doneAt && <div className="mi-tlp-field">
                           <span className="mi-tlp-fl">Actual</span>
@@ -2074,7 +2149,7 @@ function StepRow({ s, today, omitted, sub, isNow, act }: { s: Stone; today: stri
       <div className="mi-st-dates">
         {s.planAt
           ? <span className="mi-st-pair"><span className="mi-st-k">Plan</span><TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={!s.done && !s.skipped} onSave={(val) => act.onPlan(s, val)}/></span>
-          : s.plan ? <span className="mi-st-pair"><span className="mi-st-k">Expected</span><span className="mi-st-exp">{DAY_MONTH_YEAR.format(asDate(s.plan))}</span></span> : null}
+          : s.plan ? <span className="mi-st-pair"><span className="mi-st-k">Expected</span><span className="mi-st-exp">{fullDate(s.plan)}</span></span> : null}
         {!s.done && !s.plan && s.due && <span className="mi-st-borrow">Due by {shortDate(s.due)}</span>}
         {(s.done || isNow) && s.doneAt && <span className="mi-st-pair">
           <span className="mi-st-k">Actual</span>

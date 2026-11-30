@@ -32,7 +32,8 @@
 /* Out-ranks index.css `input:not([type='checkbox']):not([type='radio']):focus` (0,3,1). */
 .mi :is(input, textarea):not([type='checkbox']):not([type='radio']):is(:focus, :focus-visible) { outline: 0; box-shadow: none; }
 .mi button { font-family: inherit; line-height: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.mi :is(button, .mi-kc) { transition: transform 90ms ease-out, background-color 120ms, box-shadow 160ms, color 120ms; }
+.mi :is(.mi-card, .mi-chip, .mi-menu, .mi-btn, .mi-pipe-stages button, .mi-kc) { transition: transform 90ms ease-out, background-color 120ms, box-shadow 160ms, color 120ms; }
+.mi-row button { transition: background-color 100ms; }
 .mi :is(.mi-card, .mi-chip, .mi-menu, .mi-btn, .mi-cell, .mi-pipe-stages button):active { transform: scale(0.97); }
 .mi-spacer { flex: 1; }
 .mi-faint { color: var(--mi-ink-3); }
@@ -107,11 +108,11 @@
 .mi-pipe-stages button[data-zero]:not([aria-pressed='true']) :is(b, .mi-dot) { color: var(--mi-ink-3); opacity: 0.55; }
 .mi-pipe-stages button[aria-pressed='true'] { background: var(--mi-sel); color: var(--mi-accent); }
 
-/* Toolbar: sticks to the top of the scroller as a translucent layer, the list scrolls under it. */
+/* Toolbar: sticks to the top of the scroller with a solid surface (no full-width backdrop blur during scroll, D-94). */
 .mi-toolbar {
   position: sticky; top: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
   margin-inline: calc(-1 * var(--mi-pad, var(--space-32))); padding: 10px var(--mi-pad, var(--space-32));
-  background: rgb(255 255 255 / 0.8); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  background: var(--bg-canvas, #fff);
   box-shadow: 0 0.5px 0 var(--mi-sep);
 }
 .mi-search { display: flex; align-items: center; gap: 7px; flex: 0 1 300px; min-width: 200px; height: 32px; box-sizing: border-box; padding: 0 8px 0 10px; border-radius: 9px; background: var(--mi-fill); color: var(--mi-ink-3); }
@@ -154,7 +155,7 @@
 /* The column header (D-71) sticks under the toolbar while the rows scroll. It sits outside the rows' sideways scroller
    (a scroll container would pin it to itself instead of the page), and that scroller moves it sideways in step. The list
    card clips with overflow: clip, which keeps the rounded corners without becoming a scroll container. */
-.mi-lh-wrap { position: sticky; top: var(--mi-stick, 0px); z-index: 4; overflow: hidden; background: rgb(255 255 255 / 0.92); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: inset 0 -0.5px 0 var(--mi-sep); }
+.mi-lh-wrap { position: sticky; top: var(--mi-stick, 0px); z-index: 4; overflow: hidden; background: var(--bg-raised, #fff); box-shadow: inset 0 -0.5px 0 var(--mi-sep); }
 .mi-list-body { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .mi-lh { height: 34px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); will-change: transform; }
 /* Section headers follow the workbook's nesting: each level steps in by 20 px and gets a little quieter, so
@@ -179,8 +180,8 @@
 .mi-row { position: relative; min-height: 60px; padding-block: 8px; box-sizing: border-box; transition: background-color 120ms; }
 /* Spacers for the rows a virtualized List has not mounted (D-68); they replace content-visibility, which re-laid out rows on every scroll frame. */
 .mi-vpad { pointer-events: none; }
-/* Each row paints and lays out on its own, so a row mounting at the edge while scrolling does not repaint its neighbours. */
-.mi-row { contain: layout paint; }
+/* Each row and section header paints, styles, and lays out on its own during virtualized scroll (D-94). */
+.mi-row, .mi-gh { contain: layout style paint; }
 .mi-row::after { content: ''; position: absolute; left: calc(12px + var(--mi-lead) + 12px); right: 0; bottom: 0; height: 0.5px; background: var(--mi-sep); }
 .mi-row:hover { background: var(--mi-hover); }
 .mi-row[data-sel] { background: var(--mi-sel); }
@@ -1014,7 +1015,6 @@ div.mi-tlp-row { cursor: default; }
    title with air above it, its number in grey before the name; each level below steps in and gets smaller and quieter. The
    count is plain grey text at the far right, and lateness a red word with a dot beside it. The chevron points right when
    the section is closed and turns down when it opens. */
-.mi-gh, .mi-gh[data-depth='0'], .mi-list-body > .mi-gh[data-depth='0']:first-child { background: none; box-shadow: none; }
 .mi-row + .mi-gh { box-shadow: inset 0 0.5px 0 var(--mi-sep); }
 .mi-grp { align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 22px 0 calc(12px + var(--depth, 0) * 22px); color: var(--mi-ink); }
 .mi-grp-btn { align-items: baseline; gap: 4px; padding: 3px 8px 3px 2px; margin: -3px 0 -3px -2px; border-radius: 8px; }
@@ -1100,18 +1100,22 @@ div.mi-tlp-row { cursor: default; }
   transition: background-color 150ms ease;
 }
 .mi-row + .mi-gh { box-shadow: none; }
-.mi-gh:hover { background-image: linear-gradient(var(--pp-wash, rgb(0 0 0 / 0.025)), var(--pp-wash, rgb(0 0 0 / 0.025))); }
-.mi-gh[data-depth='0'] {
+.mi-gh:hover { background-color: #f8f8f9; }
+.mi-gh[data-depth='0'],
+.mi-list-body > .mi-gh[data-depth='0']:first-child {
   background: var(--pp-l1, #f5f5f7);
   border-bottom-color: var(--pp-l1-line, rgb(0 0 0 / 0.06));
   box-shadow: none;
+}
+.mi-gh[data-depth='0']:hover,
+.mi-list-body > .mi-gh[data-depth='0']:first-child:hover {
+  background-color: #ececef;
 }
 .mi-list-body > .mi-gh[data-depth='0']:not(:first-child) {
   border-top: 1px solid var(--pp-l1-top, rgb(0 0 0 / 0.08));
 }
 .mi-list-body > .mi-gh[data-depth='0']:first-child {
   border-top: 0;
-  box-shadow: none;
 }
 .mi-grp,
 .mi-gh[data-depth='0'] .mi-grp,

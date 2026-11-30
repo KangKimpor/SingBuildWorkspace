@@ -32,18 +32,19 @@ const sameBatches = (a: MatItem, b: MatItem) => {
   return JSON.stringify(ba.map((x) => normBatch(x, single))) === JSON.stringify(bb.map((x) => normBatch(x, single)))
 }
 
-/**
- * The table columns of one item changed this week: every field whose value now differs from its
- * value at the start of the week (`weekEdits`, the edits as they stood before the week's first
- * edit), plus a remark filed under this week. Comparing values rather than recording keystrokes
- * means a cell typed back to what it was is no longer changed. Without a baseline (a row cached
- * before the server kept one) the start of the week is taken as no edits at all.
- *
- * A workbook re-import bumps `updatedAt` but leaves `changedWeek` alone, so it marks nothing.
- */
-function changedColumns(item: MatItem, remarks: Record<string, string>, week: string): ReadonlySet<string> {
-  if (item.kind !== 'item') return NONE
-  const out = new Set<string>()
+// Cache per immutable MatItem + week so editing one row never re-evaluates effective() / batchesOf() for all other rows (D-94).
+interface FieldDiffCache {
+  week: string
+  fields: readonly string[]
+  /** Cached Sets indexed by remark bitmask (0 = none, 1 = purchase, 2 = pm, 3 = both) so memoized rows keep stable refs. */
+  sets: (ReadonlySet<string> | undefined)[]
+}
+const FIELD_DIFF = new WeakMap<MatItem, FieldDiffCache>()
+
+function fieldDiffsOf(item: MatItem, week: string): FieldDiffCache {
+  const hit = FIELD_DIFF.get(item)
+  if (hit && hit.week === week) return hit
+  const fields: string[] = []
   if (item.changedWeek === week) {
     const base: MatItem = { ...item, edits: item.weekEdits ?? {} }
     const keys = new Set([...Object.keys(item.edits), ...Object.keys(base.edits)])
@@ -51,21 +52,38 @@ function changedColumns(item: MatItem, remarks: Record<string, string>, week: st
     const then = keys.size ? effective(base) : now
     for (const key of keys) {
       if (CELL_KEYS.has(key)) {
-        if (!sameCell(now[key as CellKey], then[key as CellKey])) out.add(key)
+        if (!sameCell(now[key as CellKey], then[key as CellKey])) fields.push(key)
       } else if (IMAGE_KEYS.has(key)) {
-        if (!sameList(effectiveImages(item, key as ImageSet), effectiveImages(base, key as ImageSet))) out.add(key)
+        if (!sameList(effectiveImages(item, key as ImageSet), effectiveImages(base, key as ImageSet))) fields.push(key)
       } else if (key === 'batches') {
         // Batches (D-89, D-91): compared semantically so collapsing back to one equivalent batch clears the Changed mark.
-        if (!sameBatches(item, base)) out.add(key)
+        if (!sameBatches(item, base)) fields.push(key)
       } else if (normCol(item, key as ColKey) !== normCol(base, key as ColKey)) {
-        out.add(key)
+        fields.push(key)
       }
     }
   }
-  for (const [team, column] of REMARK_COLUMNS) {
-    if (remarks[remarkKey(item.id, team, week)]?.trim()) out.add(column)
+  const entry: FieldDiffCache = { week, fields, sets: [] }
+  FIELD_DIFF.set(item, entry)
+  return entry
+}
+
+function changedColumns(item: MatItem, remarks: Record<string, string>, week: string): ReadonlySet<string> {
+  if (item.kind !== 'item') return NONE
+  const entry = fieldDiffsOf(item, week)
+  const hasPurchase = !!remarks[remarkKey(item.id, 'purchase', week)]?.trim()
+  const hasPm = !!remarks[remarkKey(item.id, 'pm', week)]?.trim()
+  const mask = (hasPurchase ? 1 : 0) | (hasPm ? 2 : 0)
+  if (entry.fields.length === 0 && mask === 0) return NONE
+  let set = entry.sets[mask]
+  if (!set) {
+    const next = new Set<string>(entry.fields)
+    if (hasPurchase) next.add(REMARK_COLUMNS[0][1])
+    if (hasPm) next.add(REMARK_COLUMNS[1][1])
+    set = next
+    entry.sets[mask] = set
   }
-  return out.size ? out : NONE
+  return set
 }
 
 /** Changed columns by item id, for the items with at least one change this week. */
