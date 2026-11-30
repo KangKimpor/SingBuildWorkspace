@@ -297,7 +297,28 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
   font: inherit; font-size: 13.5px; line-height: 1.4; font-weight: 400; letter-spacing: -0.005em;
 }
 .mat-field textarea { resize: vertical; }
-.mat-field input:focus, .mat-field textarea:focus { background: #fff; outline: 0; box-shadow: 0 0 0 1px #0071e3, 0 0 0 4px rgb(0 113 227 / 0.16); }
+.mat-field input:focus, .mat-field textarea:focus, .mat-field select:focus { background: #fff; outline: 0; box-shadow: 0 0 0 1px #0071e3, 0 0 0 4px rgb(0 113 227 / 0.16); }
+.mat-field select {
+  width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 10px;
+  background: rgb(118 118 128 / 0.09); color: #1d1d1f; font: inherit; font-size: 13.5px; cursor: pointer;
+}
+.mat-source-toggle {
+  display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-radius: 12px;
+  background: rgb(255 184 0 / 0.11); cursor: pointer;
+}
+.mat-source-toggle input { width: 16px; height: 16px; margin-top: 2px; accent-color: #b45309; cursor: pointer; }
+.mat-source-toggle label { display: grid; gap: 2px; cursor: pointer; }
+.mat-source-toggle b { font-size: 13px; font-weight: 650; color: #1d1d1f; }
+.mat-source-toggle small { font-size: 12px; color: rgb(60 60 67 / 0.78); }
+.mi-add-plans {
+  display: grid; gap: 10px; padding: 12px 14px; border-radius: 14px;
+  background: rgb(215 0 21 / 0.045); box-shadow: inset 0 0 0 1px rgb(215 0 21 / 0.16);
+}
+.mi-add-plans-h { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: #b0000d; }
+.mi-add-plans-h small { margin-inline-start: auto; font-size: 11.5px; font-weight: 500; color: rgb(60 60 67 / 0.72); }
+.mi-add-plans-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mi-add-plans-grid .mat-field input { height: 34px; padding: 0 8px; font-size: 12.5px; background: #fff; }
+.mat-add-btn { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border: 0; border-radius: 9px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .mat-source-mono { font-family: var(--font-mono) !important; }
 .mat-source-photos { --set: #0066cc; margin: 0; padding: 12px 14px 14px; border: 0; border-radius: 14px; background: rgb(118 118 128 / 0.06); }
 .mat-source-photos[data-set='sample'] { --set: #248a3d; }

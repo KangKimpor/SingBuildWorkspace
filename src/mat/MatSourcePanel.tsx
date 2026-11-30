@@ -7,7 +7,9 @@ import {
   colPatchValue,
   effectiveCol,
   effectiveImages,
+  effectiveMark,
   imagesPatchValue,
+  markPatchValue,
   MAX_LONG_TEXT,
   MAX_SHORT_TEXT,
   parseTextInput,
@@ -82,7 +84,9 @@ function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFo
     image: effectiveImages(item, 'image'),
     sample: effectiveImages(item, 'sample'),
   }))
+  const [initialOmit] = useState(() => effectiveMark(item) === 'omit')
   const [draft, setDraft] = useState<DraftCols>(() => ({ ...initial }))
+  const [omit, setOmit] = useState(initialOmit)
   const [images, setImages] = useState<{ image: string[]; sample: string[] }>(() => ({
     image: [...initialImages.image],
     sample: [...initialImages.sample],
@@ -95,6 +99,7 @@ function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFo
   const savedCleanly = useRef(false)
   const picListId = useId()
   const formId = useId()
+  const omitId = useId()
 
   useEffect(() => () => {
     if (!savedCleanly.current && uploadedInSession.current.length > 0) {
@@ -105,6 +110,7 @@ function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFo
 
   const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i])
   const hasChanges = cols.some((c) => draft[c].trim() !== initial[c])
+    || omit !== initialOmit
     || !sameList(images.image, initialImages.image)
     || !sameList(images.sample, initialImages.sample)
 
@@ -158,6 +164,9 @@ function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFo
     } catch (err) {
       setSaveError(err instanceof Error && err.message ? err.message : 'Invalid field value.')
       return
+    }
+    if (omit !== initialOmit) {
+      patch.mark = markPatchValue(item, omit ? 'omit' : (item.data.mark && item.data.mark !== 'omit' ? item.data.mark : ''))
     }
     if (!sameList(images.image, initialImages.image)) {
       patch.image = imagesPatchValue(item, 'image', images.image)
@@ -276,6 +285,10 @@ function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFo
           <span>Source Location</span>
           <input value={draft.source} maxLength={MAX_SHORT_TEXT} onChange={(e) => setCol('source', e.target.value)}/>
         </label>
+      </div>
+      <div className="mat-source-toggle">
+        <input id={omitId} type="checkbox" checked={omit} onChange={(e) => { setOmit(e.target.checked); setSaveError(null) }}/>
+        <label htmlFor={omitId}><b>Omit this material</b><small>Out of scope — excluded from late and due counts</small></label>
       </div>
     </form>
     <div className="mat-source-foot">

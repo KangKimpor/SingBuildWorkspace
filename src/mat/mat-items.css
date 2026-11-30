@@ -1665,3 +1665,170 @@ div.mi-tlp-row { cursor: default; }
   .mi-panel .mi-tl-add, .mi-tl-add-ic, .mi-tl-add-chev { transition: none; }
   .mi-panel .mi-tl-add:active, .mi-panel .mi-tl-add:hover .mi-tl-add-chev { transform: none; }
 }
+
+/* ---------------- D-100: workflow smoothness — completion dates, plan highlights, clear activity, omit & add ---------------- */
+
+/* Toolbar: Missing plan filter chip, Reset week chip, and primary Add material button. */
+.mi-chip-plan svg { color: #c4000f; }
+.mi-chip-plan[aria-pressed='true'] svg { color: #fff; opacity: 0.9; }
+.mi-chip-danger { background: rgb(215 0 21 / 0.1); color: #b80010; }
+.mi-chip-danger:hover { background: rgb(215 0 21 / 0.16); }
+.mi-toolbar .mi-add-btn { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; }
+
+/* List Timeline cell: missing plan date stands out as a clear rose pill instead of muted grey text. */
+.mi-tm-chip[data-tone='missing'] {
+  background: rgb(215 0 21 / 0.09);
+  color: #b80010;
+  box-shadow: inset 0 0 0 0.5px rgb(215 0 21 / 0.25);
+}
+.mi-tm-g[data-state='missing'] .mi-tm-gl { color: #b80010; }
+.mi-tm-segs i[data-state='missing'] { background: #ff3b30; opacity: 0.65; }
+
+/* Prominent plan-date callout banner in Timeline popover and Detail Panel. */
+.mi-plan-callout {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none;
+  padding: 10px 14px;
+  background: #fff4f5;
+  border-bottom: 0.5px solid rgb(215 0 21 / 0.2);
+}
+.mi-plan-callout-card {
+  border: 0; border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgb(215 0 21 / 0.2);
+}
+.mi-plan-callout-tx { display: grid; gap: 1px; min-width: 0; }
+.mi-plan-callout-tx b { font-size: 12px; font-weight: 700; color: #b0000d; letter-spacing: -0.01em; }
+.mi-plan-callout-tx span { font-size: 11.5px; line-height: 1.35; color: #5c1a20; }
+.mi-plan-callout-tx strong { font-weight: 650; color: #1d1d1f; }
+.mi-plan-callout .mi-dp { flex: none; }
+
+/* Prominent missing plan date pill. */
+.mi-dp[data-prominent] { height: 28px; }
+.mi-dp[data-prominent][data-warn] .mi-dp-face {
+  padding: 0 10px;
+  border-style: solid;
+  border-color: rgb(215 0 21 / 0.38);
+  background: #fff;
+  color: #b80010;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(215 0 21 / 0.08);
+}
+.mi-dp[data-prominent][data-warn]:hover .mi-dp-face {
+  border-color: #c4000f;
+  background: #fff1f2;
+  color: #9e000b;
+}
+.mi-tlp-miss {
+  padding: 1px 6px; border-radius: 5px;
+  background: rgb(215 0 21 / 0.08); color: #b80010;
+  font-size: 10.5px; font-weight: 650;
+}
+
+/* Completion-date step inside Submission, Procurement & Board popovers. */
+.mi-sd { display: grid; gap: 10px; padding: 6px 8px 8px; }
+.mi-sd-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mi-sd-top .mi-stage { height: 24px; padding: 0 9px 0 4px; font-size: 12px; border-width: 1.25px; }
+.mi-sd-top .mi-stage .mi-sicon { width: 16px; height: 16px; }
+.mi-pop .mi-sd-back {
+  display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 7px 0 5px;
+  border: 0; border-radius: 7px; background: rgb(118 118 128 / 0.1); color: var(--mi-ink-2);
+  font-size: 12px; font-weight: 600;
+}
+.mi-pop .mi-sd-back:hover { background: rgb(118 118 128 / 0.18); color: var(--mi-ink); }
+.mi-sd-badge {
+  margin-inline-start: auto; padding: 2px 7px; border-radius: 6px;
+  background: rgb(118 118 128 / 0.12); color: var(--mi-ink-2); font-size: 11px; font-weight: 650;
+}
+.mi-sd-q { margin: 0 2px; font-size: 13px; font-weight: 650; color: var(--mi-ink); letter-spacing: -0.01em; }
+.mi-sd-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mi-pop .mi-sd-qbtn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  padding: 9px 10px; border: 0; border-radius: 10px;
+  background: rgb(0 113 227 / 0.09); color: #0055b3;
+  transition: background-color 120ms, transform 90ms ease-out;
+}
+.mi-pop .mi-sd-qbtn:hover { background: var(--mi-accent); color: #fff; }
+.mi-pop .mi-sd-qbtn:hover span { color: rgb(255 255 255 / 0.85); }
+.mi-pop .mi-sd-qbtn:active { transform: scale(0.97); }
+.mi-sd-qbtn b { font-size: 13px; font-weight: 650; line-height: 1.2; }
+.mi-sd-qbtn span { font-size: 11px; font-weight: 500; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
+.mi-sd-custom { display: grid; gap: 5px; padding-top: 8px; border-top: 0.5px solid var(--mi-sep); }
+.mi-sd-label { margin: 0 2px; font-size: 11.5px; font-weight: 600; color: var(--mi-ink-3); }
+.mi-sd-row { display: flex; align-items: center; gap: 6px; }
+.mi-sd-row .mi-field { flex: 1; height: 32px; background: #fff; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.18); }
+.mi-sd-row .mi-btn { height: 32px; padding: 0 14px; }
+
+/* Inline Done completion-date bar on Timeline steps (Popover + Detail Panel). */
+.mi-done-bar {
+  display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px;
+  background: #fff; box-shadow: inset 0 0 0 1px rgb(0 113 227 / 0.25);
+}
+.mi-done-bar-l { font-size: 11px; font-weight: 650; color: var(--mi-ink-2); }
+.mi-done-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.mi-done-q {
+  height: 26px; padding: 0 9px; border: 0; border-radius: 7px;
+  background: rgb(0 113 227 / 0.1); color: #0055b3; font-size: 11.5px; font-weight: 600;
+}
+.mi-done-q:hover { background: var(--mi-accent); color: #fff; }
+.mi-done-in {
+  height: 26px; padding: 0 7px; border: 0; border-radius: 7px;
+  background: rgb(118 118 128 / 0.1); color: var(--mi-ink); font: inherit; font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.mi-done-bar .mi-btn { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 11.5px; }
+.mi-done-x {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--mi-ink-3); margin-inline-start: auto;
+}
+.mi-done-x:hover { background: rgb(118 118 128 / 0.14); color: var(--mi-ink); }
+
+/* Detail panel Omit / Restore controls. */
+.mi-panel .mi-omit-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px;
+  border: 0; border-radius: 999px; background: rgb(118 118 128 / 0.1); color: var(--mi-ink-2);
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  transition: background-color 120ms, color 120ms, transform 90ms ease-out;
+}
+.mi-panel .mi-omit-btn:hover { background: rgb(255 184 0 / 0.22); color: #7a4f00; }
+.mi-panel .mi-omit-btn[data-omitted] { background: rgb(255 184 0 / 0.22); color: #7a4f00; }
+.mi-panel .mi-omit-btn[data-omitted]:hover { background: rgb(0 113 227 / 0.12); color: #0055b3; }
+.mi-omit-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 12px;
+  background: rgb(255 184 0 / 0.14); color: #6b4600; font-size: 12.5px; line-height: 1.4;
+}
+.mi-omit-banner-tx { display: grid; gap: 2px; min-width: 0; }
+.mi-panel .mi-omit-restore {
+  flex: none; height: 28px; padding: 0 11px; border: 0; border-radius: 999px;
+  background: #fff; color: #7a4f00; font-size: 12px; font-weight: 650;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.mi-panel .mi-omit-restore:hover { background: #fff9eb; }
+
+/* Activity feed: header with Reset week action + clear category badges. */
+.mi-af-title { justify-content: space-between; align-items: center; }
+.mi-af-title > div { display: flex; align-items: baseline; gap: 8px; }
+.mi-pop .mi-af-reset {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: rgb(215 0 21 / 0.09); color: #b80010;
+  font-size: 11.5px; font-weight: 650; white-space: nowrap;
+}
+.mi-pop .mi-af-reset:hover { background: rgb(215 0 21 / 0.16); }
+.mi-ae-who { display: inline; }
+.mi-ae-cat {
+  display: inline-block; margin-inline-end: 6px; padding: 0 5px; border-radius: 4px;
+  background: rgb(118 118 128 / 0.12); color: var(--mi-ink-2);
+  font-size: 10px; font-weight: 700; line-height: 16px; letter-spacing: 0.02em; text-transform: uppercase;
+  vertical-align: 1px;
+}
+.mi-ae-cat[data-cat='stage'] { background: rgb(0 113 227 / 0.11); color: #0055b3; }
+.mi-ae-cat[data-cat='plan'] { background: rgb(215 0 21 / 0.09); color: #b80010; }
+.mi-ae-cat[data-cat='qty'] { background: rgb(52 199 89 / 0.14); color: #1d7a35; }
+.mi-ae-cat[data-cat='note'] { background: #f3e8fa; color: #7b35a0; }
+.mi-ae-cat[data-cat='omit'] { background: rgb(255 184 0 / 0.22); color: #7a4f00; }
+.mi-ae-cat[data-cat='add'] { background: rgb(52 199 89 / 0.16); color: #1d7a35; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mi-pop .mi-sd-qbtn, .mi-panel .mi-omit-btn { transition: none; }
+  .mi-pop .mi-sd-qbtn:active { transform: none; }
+}

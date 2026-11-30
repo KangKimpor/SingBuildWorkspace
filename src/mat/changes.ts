@@ -1,7 +1,7 @@
-import { effective, effectiveCol, effectiveImages, formatCell, formatCol } from './formulas'
+import { effective, effectiveCol, effectiveImages, effectiveMark, formatCell, formatCol } from './formulas'
 import { batchesOf } from './stage'
 import { remarkKey } from './store'
-import { PCT_CELLS, QTY_CELLS } from './types'
+import { MARK_LABELS, PCT_CELLS, QTY_CELLS } from './types'
 import type { Batch, CellKey, ColKey, ImageSet, MatItem, Scalar } from './types'
 
 const CELL_KEYS: ReadonlySet<string> = new Set<string>([...QTY_CELLS, ...PCT_CELLS])
@@ -58,6 +58,8 @@ function fieldDiffsOf(item: MatItem, week: string): FieldDiffCache {
       } else if (key === 'batches') {
         // Batches (D-89, D-91): compared semantically so collapsing back to one equivalent batch clears the Changed mark.
         if (!sameBatches(item, base)) fields.push(key)
+      } else if (key === 'mark') {
+        if (effectiveMark(item) !== effectiveMark(base)) fields.push(key)
       } else if (normCol(item, key as ColKey) !== normCol(base, key as ColKey)) {
         fields.push(key)
       }
@@ -108,5 +110,9 @@ export function previousCellValue(item: MatItem, colKey: string): string {
     return count === 1 ? '1 photo' : `${count} photos`
   }
   if (colKey === 'batches') return base.edits.batches?.length ? `${base.edits.batches.length} batches` : 'One batch'
+  if (colKey === 'mark') {
+    const m = effectiveMark(base)
+    return m ? MARK_LABELS[m] : 'Active'
+  }
   return formatCol(effectiveCol(base, colKey as ColKey)) || 'Empty'
 }

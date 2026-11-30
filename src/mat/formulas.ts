@@ -225,6 +225,20 @@ export function effectiveImages(item: MatItem, set: ImageSet): string[] {
   return item.edits[set] ?? item.data.images?.[set] ?? []
 }
 
+/** Effective row mark ('done' | 'tracking' | 'omit' | undefined): app override takes precedence over imported workbook mark. */
+export function effectiveMark(item: MatItem): MatData['mark'] {
+  const edit = item.edits.mark
+  if (edit !== undefined) return edit === '' ? undefined : edit
+  return item.data.mark
+}
+
+/** Patch value for `mark`: null clears the override when matching `data.mark`, otherwise stores the new mark ('' clears a workbook mark). */
+export function markPatchValue(item: MatItem, next: MatData['mark'] | ''): string | null {
+  const src = item.data.mark ?? ''
+  const val = next ?? ''
+  return val === src ? null : val
+}
+
 function validCalendarDate(year: number, month: number, day: number): boolean {
   if (month < 1 || month > 12 || day < 1 || day > 31) return false
   const dt = new Date(Date.UTC(year, month - 1, day))

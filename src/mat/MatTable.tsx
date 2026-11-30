@@ -12,6 +12,7 @@ import {
   effective,
   effectiveCol,
   effectiveImages,
+  effectiveMark,
   formatCell,
   formatCol,
   isOverride,
@@ -295,7 +296,7 @@ const ItemRow = memo(function ItemRow({
   const values = effective(item)
   const code = codeOf(item)
   const { cols, cells, notes } = item.data
-  return <tr ref={measureRef} data-index={dataIndex} data-item={item.id} data-mark={item.data.mark}>
+  return <tr ref={measureRef} data-index={dataIndex} data-item={item.id} data-mark={effectiveMark(item)}>
     {columns.map((c, index) => {
       const frozen = index < FROZEN ? `mat-f mat-f${index + 1}` : undefined
       const failure = rowFailures?.get(c.key)

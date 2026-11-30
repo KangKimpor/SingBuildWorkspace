@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportingDate, weekStart } from '@/nbc/submissions'
-import { fetchPackage, saveCell, saveFields, saveRemark } from './api'
-import type { MatPackage, MatSaved } from './api'
+import { createMatItem, fetchPackage, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import type { MatPackage, MatSaved, NewMatItemInput } from './api'
 import { devDataset } from './devData'
-import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Team } from './types'
+import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
 
 export const remarkKey = (itemId: string, team: Team, week: string) => `${itemId}:${team}:${week}`
 export interface MatState {
@@ -119,9 +119,12 @@ function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
   const since = new Date(Date.parse(loaded.now) - LOG_DAYS * 864e5).toISOString()
   const items = base && loaded.items.length === 0 ? base.items : mergeItems(base?.items ?? [], loaded.items)
   const baseLog = base?.log ?? []
-  const log = (!loaded.log || loaded.log.length === 0) && baseLog.every((l) => l.at > since)
+  const liveIds = loaded.logIds ? new Set(loaded.logIds) : null
+  const logUnchanged = (!loaded.log || loaded.log.length === 0)
+    && baseLog.every((l) => l.at > since && (!liveIds || liveIds.has(l.id)))
+  const log = logUnchanged
     ? baseLog
-    : mergeLog(baseLog, loaded.log ?? []).filter((l) => l.at > since)
+    : mergeLog(baseLog, loaded.log ?? []).filter((l) => l.at > since && (!liveIds || liveIds.has(l.id)))
   const people = base && Object.keys(loaded.people ?? {}).length === 0 ? base.people : { ...base?.people, ...loaded.people }
   return { week: loaded.week, items, remarks, syncedAt: loaded.now, remarkBy, log, people }
 }
@@ -309,10 +312,11 @@ export function useMat(pkg: Pkg) {
 
   const setFields = useCallback(async (id: string, patch: Partial<Record<FieldKey, FieldValue>>) => {
     const keys = Object.keys(patch) as FieldKey[]
-    if (keys.length === 0) return
+    if (keys.length === 0) return undefined
     const edits = editsOf(id)
     const saved = await edit(id, keys.map((k) => fieldPart(id, k, patch[k], edits[k])), () => saveFields(id, patch))
     if (saved?.log) commit(withSaved(loaded(), saved))
+    return saved?.log
   }, [edit, fieldPart, editsOf, commit, loaded])
 
   const setRemark = useCallback(async (id: string, team: Team, body: string) => {
@@ -327,6 +331,107 @@ export function useMat(pkg: Pkg) {
       await refresh()
     }
   }, [edit, loaded, commit, refresh])
+
+  /** Reverts one activity entry cleanly: puts `before` back and removes the log row without writing a second activity entry. */
+  const revertLog = useCallback(async (entry: MatLog) => {
+    const before = entry.before
+    if (!before) return
+    const id = entry.itemId
+    const removeLog = (s: MatState): MatState => ({ ...s, log: s.log.filter((l) => l.id !== entry.id) })
+    const restoreLog = (s: MatState): MatState => ({ ...s, log: mergeLog(s.log, [entry]) })
+    if (entry.kind === 'fields') {
+      const patch = before as Partial<Record<FieldKey, FieldValue>>
+      const keys = Object.keys(patch) as FieldKey[]
+      const currentEdits = editsOf(id)
+      const parts = [
+        ...keys.map((k) => fieldPart(id, k, patch[k], currentEdits[k])),
+        { key: `log:${entry.id}`, apply: removeLog, restore: restoreLog },
+      ]
+      const res = await edit(id, parts, () => revertLogEntry(entry.id))
+      if (res?.edits) {
+        const cur = loaded()
+        commit({
+          ...cur,
+          log: cur.log.filter((l) => l.id !== entry.id),
+          items: cur.items.map((item) => item.id === id ? { ...item, edits: res.edits!, updatedAt: res.updatedAt } : item),
+        })
+      }
+      return
+    }
+    const b = before as { team?: Team; week?: string; body?: string }
+    const team = b.team
+    if (!team) return
+    const week = b.week ?? loaded().week
+    const key = remarkKey(id, team, week)
+    const prevBody = loaded().remarks[key]
+    const nextBody = b.body ?? ''
+    await edit(id, [
+      { key: `remark:${key}`, apply: (s) => withRemark(s, key, nextBody), restore: (s) => withRemark(s, key, prevBody) },
+      { key: `log:${entry.id}`, apply: removeLog, restore: restoreLog },
+    ], () => revertLogEntry(entry.id))
+  }, [edit, fieldPart, editsOf, loaded, commit])
+
+  /** Reverts every edit and note made this week on one sheet back to their start-of-week values (D-100). */
+  const resetWeek = useCallback(async (sheet: Extract<Sheet, 'id' | 'mep'>) => {
+    const res = await resetSheetWeek(pkg, sheet)
+    const cur = loaded()
+    const sheetItemIds = new Set(cur.items.filter((i) => i.sheet === sheet && i.kind === 'item').map((i) => i.id))
+    const weekStartMs = Date.parse(`${cur.week}T00:00:00+07:00`)
+    const nowIso = new Date().toISOString()
+    const items = cur.items.map((item) => {
+      if (item.sheet !== sheet || item.kind !== 'item' || item.changedWeek !== cur.week) return item
+      return { ...item, edits: item.weekEdits ? { ...item.weekEdits } : {}, changedWeek: null, weekEdits: null, updatedAt: nowIso }
+    })
+    const remarks = { ...cur.remarks }
+    for (const key of Object.keys(remarks)) {
+      if (!key.endsWith(`:${cur.week}`)) continue
+      const itemId = key.slice(0, key.indexOf(':'))
+      if (sheetItemIds.has(itemId)) remarks[key] = ''
+    }
+    const log = cur.log.filter((l) => !(sheetItemIds.has(l.itemId) && Date.parse(l.at) >= weekStartMs))
+    const next: MatState = { ...cur, items, remarks, log }
+    commit(next)
+    void writeCache(pkg, next)
+    return res
+  }, [pkg, loaded, commit])
+
+  /** Adds a new material into a chosen section (or at the end of the sheet) and keeps local section bounds aligned. */
+  const addItem = useCallback(async (input: Omit<NewMatItemInput, 'package'>) => {
+    const created = await createMatItem({ package: pkg, ...input })
+    const cur = loaded()
+    const sheetRows = cur.items.filter((i) => i.sheet === input.sheet)
+    let insertPos = created.item.pos
+    let secEnd: number | null = null
+    if (input.sectionId) {
+      const sec = sheetRows.find((r) => r.id === input.sectionId && r.kind === 'section')
+      if (sec) {
+        if (sec.data.end !== undefined) {
+          secEnd = sec.data.end
+        } else {
+          const nextSec = sheetRows.find((r) => r.kind === 'section' && r.pos > sec.pos)
+          secEnd = nextSec ? nextSec.pos - 1 : Math.max(sec.pos, ...sheetRows.map((r) => r.pos))
+        }
+        if (created.item.pos === 999999) insertPos = secEnd + 1
+      }
+    } else if (created.item.pos === 999999) {
+      insertPos = sheetRows.reduce((m, r) => Math.max(m, r.pos), 0) + 1
+    }
+    const newItem: MatItem = { ...created.item, pos: insertPos }
+    const shifted = cur.items.map((r) => {
+      if (r.sheet !== input.sheet) return r
+      let next = r
+      if (secEnd !== null && r.pos >= insertPos) next = { ...next, pos: next.pos + 1 }
+      if (secEnd !== null && next.kind === 'section' && next.data.end !== undefined && next.data.end >= secEnd) {
+        next = { ...next, data: { ...next.data, end: next.data.end + 1 } }
+      }
+      return next
+    })
+    let nextState: MatState = { ...cur, items: mergeItems(shifted, [newItem]) }
+    nextState = withSaved(nextState, created)
+    commit(nextState)
+    void writeCache(pkg, nextState)
+    return newItem
+  }, [pkg, loaded, commit])
 
   useEffect(() => {
     live.current = pkg
@@ -356,5 +461,5 @@ export function useMat(pkg: Pkg) {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [refresh])
 
-  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark }
+  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, addItem }
 }

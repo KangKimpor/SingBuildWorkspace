@@ -3,15 +3,17 @@ import './mat-items.css'
 import '@/styles/apple-controls.css'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronsDown, ChevronsUp, FileDown, Maximize2, Minimize2, Search, X } from 'lucide-react'
+import { ChevronsDown, ChevronsUp, FileDown, Maximize2, Minimize2, Plus, Search, X } from 'lucide-react'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { NotFound } from '@/components/NotFound'
 import { Tile } from '@/components/WorkspaceUI'
 import { addDays, weekLabel } from '@/nbc/submissions'
 import { usePhone } from '@/shell/usePhone'
 import { fetchAccess } from './api'
+import type { MatResetWeekResult, NewMatItemInput } from './api'
+import { AddMaterialDialog } from './AddMaterialDialog'
 import { changedCells } from './changes'
-import { codeOf, effectiveCol, formatCol } from './formulas'
+import { codeOf, effectiveCol, effectiveMark, formatCol } from './formulas'
 import type { OnCell, OnFields, OnRemark } from './MatCells'
 import { MatItems } from './MatItems'
 import { MatSourcePanel } from './MatSourcePanel'
@@ -20,9 +22,9 @@ import { COLUMN_VIEWS, MatPictureDialog, MatTable } from './MatTable'
 import type { ColumnView } from './MatTable'
 import { useMat } from './store'
 import type { MatState, SaveStatus } from './store'
-import { todayIso } from './stage'
+import { sectionTree, todayIso } from './stage'
 import { MARK_LABELS } from './types'
-import type { MatItem, Pkg, Sheet } from './types'
+import type { MatItem, MatLog, Pkg, Sheet } from './types'
 
 type Tab = Extract<Sheet, 'id' | 'mep'>
 type Mark = NonNullable<MatItem['data']['mark']>
@@ -78,7 +80,7 @@ function MaterialList() {
   const setView = (next: View) => setParams((prev) => { prev.set('v', next); return prev })
   const [expanded, setExpanded] = useState(false)
   const [exportNote, setExportNote] = useState<ExportNote | null>(null)
-  const { state, error, saveStatus, refresh, setCell, setFields, setRemark } = useMat(pkg)
+  const { state, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, addItem } = useMat(pkg)
   const go = (nextPkg: Pkg, nextTab: Tab) => setParams((prev) => { prev.set('p', nextPkg); prev.set('s', nextTab); return prev })
   const toggleExpand = useCallback(() => setExpanded((e) => !e), [])
 
@@ -114,12 +116,13 @@ function MaterialList() {
         </div>
   } else if (deferredView !== 'sheet') {
     body = <ItemsView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state} view={deferredView}
-      expanded={expanded} onToggleExpand={toggleExpand} onFields={setFields} onRemark={setRemark}/>
+      expanded={expanded} onToggleExpand={toggleExpand} onFields={setFields} onRemark={setRemark}
+      onRevertLog={revertLog} onResetWeek={resetWeek} onAddItem={addItem}/>
   } else {
     body = <SheetView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state} saveStatus={saveStatus}
       caption={`${pkg.toUpperCase()} ${SHEETS.find((t) => t.id === deferredTab)!.label}`}
       expanded={expanded} onToggleExpand={toggleExpand}
-      onCell={setCell} onFields={setFields} onRemark={setRemark}/>
+      onCell={setCell} onFields={setFields} onRemark={setRemark} onAddItem={addItem}/>
   }
 
   return <div className="mat-page" data-view={deferredView} data-expanded={expanded || undefined}>
@@ -210,8 +213,12 @@ function WorkbookExport({ pkg, state, onDone }: { pkg: Pkg; state: MatState; onD
 }
 
 /** List and Board, with the existing details-and-photos panel and picture viewer behind "edit details". */
-function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onRemark }: {
-  sheet: Tab; state: MatState; view: 'list' | 'board'; expanded: boolean; onToggleExpand: () => void; onFields: OnFields; onRemark: OnRemark
+function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onRemark, onRevertLog, onResetWeek, onAddItem }: {
+  sheet: Tab; state: MatState; view: 'list' | 'board'; expanded: boolean; onToggleExpand: () => void
+  onFields: OnFields; onRemark: OnRemark
+  onRevertLog: (entry: MatLog) => Promise<void>
+  onResetWeek: (sheet: Tab) => Promise<MatResetWeekResult>
+  onAddItem: (input: Omit<NewMatItemInput, 'package'>) => Promise<MatItem>
 }) {
   const [sourceId, setSourceId] = useState<string | null>(null)
   const [picture, setPicture] = useState<MatPicture | null>(null)
@@ -219,7 +226,8 @@ function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onR
   const pics = useMemo(() => sheet === 'mep' ? [] : distinct(state.items.filter((i) => i.sheet === sheet && i.kind === 'item').map((i) => text(i, 'pic'))), [state.items, sheet])
   return <>
     <MatItems sheet={sheet} state={state} view={view} expanded={expanded} onToggleExpand={onToggleExpand}
-      onFields={onFields} onRemark={onRemark} onOpenSource={setSourceId} onPicture={setPicture}/>
+      onFields={onFields} onRemark={onRemark} onRevertLog={onRevertLog} onResetWeek={onResetWeek} onAddItem={onAddItem}
+      onOpenSource={setSourceId} onPicture={setPicture}/>
     <MatSourcePanel item={item} picOptions={pics} pictureOpen={!!picture} onClose={() => setSourceId(null)} onFields={onFields} onPicture={setPicture}/>
     <MatPictureDialog picture={picture} onClose={() => setPicture(null)}
       onEditPhotos={item ? undefined : (id) => { setPicture(null); setSourceId(id) }}/>
@@ -242,7 +250,7 @@ function searchText(item: MatItem) {
 }
 
 interface SheetViewProps {
-  sheet: Sheet
+  sheet: Tab
   state: MatState
   saveStatus: SaveStatus
   caption: string
@@ -251,18 +259,21 @@ interface SheetViewProps {
   onCell: OnCell
   onFields: OnFields
   onRemark: OnRemark
+  onAddItem: (input: Omit<NewMatItemInput, 'package'>) => Promise<MatItem>
 }
 
 /** One material sheet: search, filters, column view pills and expand controls above its table; item count and legend beneath it. */
-function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand, onCell, onFields, onRemark }: SheetViewProps) {
+function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand, onCell, onFields, onRemark, onAddItem }: SheetViewProps) {
   const items = state.items
   const rows = useMemo(() => items.filter((item) => item.sheet === sheet), [items, sheet])
+  const tree = useMemo(() => sectionTree(rows), [rows])
   const [query, setQuery] = useState(''), [pic, setPic] = useState(''), [status, setStatus] = useState(''), [mark, setMark] = useState('')
   const [changedOnly, setChangedOnly] = useState(false)
   const [view, setView] = useState<ColumnView>('all')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const [sourceItemId, setSourceItemId] = useState<string | null>(null)
   const [picture, setPicture] = useState<MatPicture | null>(null)
+  const [adding, setAdding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -278,11 +289,11 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
   const changed = useMemo(() => changedCells(rows, state.remarks, state.week), [rows, state.remarks, state.week])
   const options = useMemo(() => {
     const materials = rows.filter((row) => row.kind === 'item')
-    const marks = (Object.keys(MARKS) as Mark[]).filter((m) => materials.some((row) => row.data.mark === m))
+    const marks = (Object.keys(MARKS) as Mark[]).filter((m) => materials.some((row) => effectiveMark(row) === m))
     return {
       pics: sheet === 'mep' ? [] : distinct(materials.map((row) => text(row, 'pic'))),
       statuses: distinct(materials.map((row) => text(row, 'msStatus'))),
-      marks, unmarked: materials.some((row) => !row.data.mark),
+      marks, unmarked: materials.some((row) => !effectiveMark(row)),
       totalCount: materials.length,
     }
   }, [rows, sheet])
@@ -290,7 +301,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
   const match = useMemo(() => !active ? null : (row: MatItem) =>
     (!q || searchText(row).includes(q))
     && (!pic || text(row, 'pic') === pic) && (!status || text(row, 'msStatus') === status)
-    && (!mark || (row.data.mark ?? 'none') === mark) && (!changedOnly || changed.has(row.id)),
+    && (!mark || (effectiveMark(row) ?? 'none') === mark) && (!changedOnly || changed.has(row.id)),
   [active, q, pic, status, mark, changedOnly, changed])
   const shownCount = useMemo(
     () => active ? rows.filter((row) => row.kind === 'item' && match?.(row)).length : options.totalCount,
@@ -343,6 +354,9 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
       </div>
       <div className="mat-toolbar-actions">
         {expanded && <SaveState status={saveStatus}/>}
+        <button type="button" className="btn-accent mat-add-btn" onClick={() => setAdding(true)}>
+          <Plus size={14} aria-hidden="true"/>Add material
+        </button>
         <button type="button" className="btn-secondary" onClick={onToggleExpand}>
           {expanded ? <Minimize2 size={14} aria-hidden="true"/> : <Maximize2 size={14} aria-hidden="true"/>}
           <span className="mat-expand-label">{expanded ? 'Collapse' : 'Expand'}</span>
@@ -377,6 +391,8 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
     </div>
     <MatSourcePanel item={sourceItem} picOptions={options.pics} pictureOpen={!!picture}
       onClose={() => setSourceItemId(null)} onFields={onFields} onPicture={setPicture}/>
+    <AddMaterialDialog open={adding} sheet={sheet} sections={tree.sections} picOptions={options.pics}
+      onClose={() => setAdding(false)} onAdd={onAddItem}/>
     <MatPictureDialog picture={picture} onClose={() => setPicture(null)}
       onEditPhotos={sourceItem ? undefined : (id) => { setPicture(null); setSourceItemId(id) }}/>
   </>

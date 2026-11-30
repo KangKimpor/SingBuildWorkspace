@@ -1,11 +1,14 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { fetchPackage, saveCell, saveFields, saveRemark } from './api'
+import { createMatItem, fetchPackage, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import { cache, remarkKey, useMat } from './store'
 import type { MatState } from './store'
 import type { MatItem } from './types'
 
-vi.mock('./api', () => ({ fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn() }))
+vi.mock('./api', () => ({
+  fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
+  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), createMatItem: vi.fn(),
+}))
 
 // Sunday 15 November 2026, 10:00 in Phnom Penh: the reporting week starts 2026-11-15.
 const WEEK = '2026-11-15'
@@ -33,8 +36,11 @@ beforeEach(() => {
   vi.mocked(saveCell).mockResolvedValue({})
   vi.mocked(saveFields).mockResolvedValue({})
   vi.mocked(saveRemark).mockResolvedValue({ week: WEEK })
+  vi.mocked(revertLogEntry).mockResolvedValue({ deletedLogId: 1, itemId: 'a', kind: 'fields', updatedAt: NOW, edits: {} })
+  vi.mocked(resetSheetWeek).mockResolvedValue({ week: WEEK, resetItems: 1, resetRemarks: 1, deletedLogs: 1 })
+  vi.mocked(createMatItem).mockResolvedValue({ item: item('new-1', 3) })
 })
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.mocked(fetchPackage).mockReset(); vi.mocked(saveCell).mockReset(); vi.mocked(saveFields).mockReset(); vi.mocked(saveRemark).mockReset() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); for (const fn of [fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, createMatItem]) vi.mocked(fn).mockReset() })
 
 async function mount() {
   const hook = renderHook(() => useMat('bp03'))
@@ -242,7 +248,7 @@ test('a failed edit to one field rolls back only that field, and a newer edit to
   const { result } = await mount()
   const older = deferred<void>()
   vi.mocked(saveFields).mockReturnValueOnce(older.promise.then(() => ({}))).mockResolvedValueOnce({})
-  let first!: Promise<void>, second!: Promise<void>
+  let first!: Promise<unknown>, second!: Promise<unknown>
   act(() => { first = result.current.setFields('a', { code: 'X' }) })
   act(() => { second = result.current.setFields('a', { brand: 'Y' }) })
   expect(edits(result.current.state, 'a')).toEqual({ code: 'X', brand: 'Y' })
@@ -286,4 +292,46 @@ test('switching packages keeps visited packages in memory and skips redundant fe
   await waitFor(() => expect(result.current.loading).toBe(false))
   // An empty delta preserves the existing items array reference so memoized views skip recomputing.
   expect(result.current.state?.items).toBe(prevItems)
+})
+
+test('revertLog restores before state and removes the log row without creating a new entry (D-100)', async () => {
+  const entry = { id: 42, itemId: 'a', at: NOW, by: 'u1', kind: 'fields' as const, detail: { po: 9 }, before: { po: null } }
+  vi.mocked(fetchPackage).mockResolvedValue(response({ items: [item('a', 1, { po: 9 })], log: [entry] }))
+  vi.mocked(revertLogEntry).mockResolvedValue({ deletedLogId: 42, itemId: 'a', kind: 'fields', updatedAt: NOW, edits: {} })
+  const { result } = await mount()
+  expect(result.current.state?.log).toHaveLength(1)
+  await act(() => result.current.revertLog(entry))
+  expect(revertLogEntry).toHaveBeenCalledExactlyOnceWith(42)
+  expect(edits(result.current.state, 'a')).toEqual({})
+  expect(result.current.state?.log).toHaveLength(0)
+})
+
+test('resetWeek reverts this week edits, remarks, and activity for the chosen sheet (D-100)', async () => {
+  const logRow = { id: 50, itemId: 'a', at: NOW, by: 'u1', kind: 'fields' as const, detail: { po: 9 }, before: { po: 2 } }
+  vi.mocked(fetchPackage).mockResolvedValue(response({
+    items: [{ ...item('a', 1, { po: 9 }), changedWeek: WEEK, weekEdits: { po: 2 } }],
+    remarks: [{ itemId: 'a', team: 'pm', weekStart: WEEK, body: 'This week note' }],
+    log: [logRow],
+  }))
+  const { result } = await mount()
+  await act(async () => { await result.current.resetWeek('id') })
+  expect(resetSheetWeek).toHaveBeenCalledExactlyOnceWith('bp03', 'id')
+  expect(edits(result.current.state, 'a')).toEqual({ po: 2 })
+  expect(result.current.state?.items[0]?.changedWeek).toBeNull()
+  expect(result.current.state?.remarks[remarkKey('a', 'pm', WEEK)]).toBe('')
+  expect(result.current.state?.log).toHaveLength(0)
+})
+
+test('addItem inserts the new material inside its section and shifts section bounds (D-100)', async () => {
+  const sec: MatItem = { id: 's1', package: 'bp03', sheet: 'id', pos: 1, kind: 'section', data: { cols: { no: '1', description: 'Wall' }, cells: {}, end: 2, level: 0 }, edits: {}, updatedAt: NOW }
+  const existing = item('a', 2)
+  const after = item('b', 3)
+  vi.mocked(fetchPackage).mockResolvedValue(response({ items: [sec, existing, after] }))
+  vi.mocked(createMatItem).mockResolvedValue({ item: item('new-1', 3) })
+  const { result } = await mount()
+  await act(async () => { await result.current.addItem({ sheet: 'id', sectionId: 's1', cols: { description: 'New tile' }, total: 10 }) })
+  expect(createMatItem).toHaveBeenCalledWith({ package: 'bp03', sheet: 'id', sectionId: 's1', cols: { description: 'New tile' }, total: 10 })
+  expect(result.current.state?.items.find((i) => i.id === 's1')?.data.end).toBe(3)
+  expect(result.current.state?.items.find((i) => i.id === 'new-1')?.pos).toBe(3)
+  expect(result.current.state?.items.find((i) => i.id === 'b')?.pos).toBe(4)
 })

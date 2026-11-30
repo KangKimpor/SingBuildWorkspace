@@ -31,7 +31,8 @@ export const MS_STATUS_OPTIONS = [
 
 export type EditableColKey = Exclude<ColKey, 'lastUpdated'>
 export type ImageSet = 'image' | 'sample'
-export const MARK_LABELS = { done: 'Completed', tracking: 'On tracking', omit: 'Omitted' } as const
+export type MatMark = 'done' | 'tracking' | 'omit'
+export const MARK_LABELS: Record<MatMark, string> = { done: 'Completed', tracking: 'On tracking', omit: 'Omitted' }
 /**
  * One production and delivery batch (D-89). A material ordered once can be made and delivered in parts: each batch has a
  * quantity and four steps (production started, production finished, shipped, on site), each with a plan date and the date it
@@ -45,12 +46,12 @@ export interface Batch {
   shipPlan?: string; ship?: string
   arrPlan?: string; arr?: string
 }
-export type FieldKey = CellKey | EditableColKey | ImageSet | 'batches'
+export type FieldKey = CellKey | EditableColKey | ImageSet | 'batches' | 'mark'
 export type FieldValue = number | string | string[] | Batch[] | null
 export type MatEdits = Partial<Record<CellKey, number | string>>
   & Partial<Record<EditableColKey, string>>
   & Partial<Record<ImageSet, string[]>>
-  & { batches?: Batch[] }
+  & { batches?: Batch[]; mark?: MatMark | '' }
 
 export interface MatData {
   cols: Partial<Record<ColKey, Scalar>>        // dates as 'YYYY-MM-DD'; text kept as typed

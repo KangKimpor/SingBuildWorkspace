@@ -163,9 +163,10 @@ export type MoveStage = Exclude<StageId, 'partial'>
 
 /**
  * Moves the Submission track only: the submission and approval dates and the status. Procurement is left as it is, so marking
- * an ordered material "Under review" again does not cancel its order.
+ * an ordered material "Under review" again does not cancel its order. When `explicitDate` is true (the user picked a date),
+ * the target stage's date is updated to `on` even if a date was already recorded.
  */
-export function submissionPatch(item: MatItem, to: SubStage, on: string): Patch {
+export function submissionPatch(item: MatItem, to: SubStage, on: string, explicitDate = false): Patch {
   const patch: Patch = {}
   const keep = (key: EditableColKey) => date(item, key) ?? on
   const clearDate = (key: EditableColKey) => { if (date(item, key)) col(item, key, '', patch) }
@@ -175,14 +176,14 @@ export function submissionPatch(item: MatItem, to: SubStage, on: string): Patch 
     const srcStatus = formatCol(item.data.cols.msStatus).trim()
     col(item, 'msStatus', srcStatus ? 'Not Yet Submit' : '', patch)
   }
-  // A resubmission is a new submission: it takes the date given, where a first submission keeps a date already recorded.
-  if (to === 'review') { col(item, 'msActual', submissionOf(item) === 'revise' ? on : keep('msActual'), patch); clearDate('msApproved'); col(item, 'msStatus', 'Under Review', patch) }
+  // A resubmission or explicit date choice takes the date given; otherwise a first submission keeps a date already recorded.
+  if (to === 'review') { col(item, 'msActual', explicitDate || submissionOf(item) === 'revise' ? on : keep('msActual'), patch); clearDate('msApproved'); col(item, 'msStatus', 'Under Review', patch) }
   if (to === 'revise') { col(item, 'msActual', keep('msActual'), patch); clearDate('msApproved'); col(item, 'msStatus', 'Revise & Resubmit', patch) }
   // Not required: the status says so (the Sheet's status column shows it); an approval date would still read as approved, so it goes.
   if (to === 'notreq') { clearDate('msApproved'); if (submissionOf(item) !== 'notreq' || date(item, 'msApproved')) col(item, 'msStatus', NOT_REQUIRED_STATUS, patch) }
   if (to === 'approved') {
     col(item, 'msActual', keep('msActual'), patch)
-    col(item, 'msApproved', keep('msApproved'), patch)
+    col(item, 'msApproved', explicitDate ? on : keep('msApproved'), patch)
     if (!/^approved/i.test(text(item, 'msStatus'))) col(item, 'msStatus', 'Approved', patch)
   }
   return patch
@@ -191,20 +192,21 @@ export function submissionPatch(item: MatItem, to: SubStage, on: string): Patch 
 /**
  * Moves the Procurement track only: order date and quantity, the batches, the quantity on site and the arrival date. Every
  * material moves through its batches (D-89), one batch when it is not split: the status moves every batch to that step (keeping
- * dates already recorded, clearing later ones) and `batchesPatch` writes the workbook columns that follow from them. Production
- * In Progress and Shipping On The Way say how much of the order has finished production and how much has arrived (D-98), so a
- * material in production or on the way keeps its step in a one-batch `batches` edit: the percentages alone cannot tell it from
- * one just ordered or waiting for shipment.
+ * dates already recorded unless `explicitDate` is true, clearing later ones) and `batchesPatch` writes the workbook columns
+ * that follow from them. Production In Progress and Shipping On The Way say how much of the order has finished production and
+ * how much has arrived (D-98), so a material in production or on the way keeps its step in a one-batch `batches` edit: the
+ * percentages alone cannot tell it from one just ordered or waiting for shipment.
  */
-export function procurementPatch(item: MatItem, to: Exclude<ProcStage, 'partial'>, on: string): Patch {
+export function procurementPatch(item: MatItem, to: Exclude<ProcStage, 'partial'>, on: string, explicitDate = false): Patch {
   const step = PROC_STEP[to], upTo = step ? BATCH_STEP_KEYS.indexOf(step) : -1
   const next = batchesOf(item).batches.map((b) => {
     let out = upTo < BATCH_STEP_KEYS.length - 1 ? setBatchStep(b, BATCH_STEP_KEYS[upTo + 1]!, '') : { ...b }
-    if (step) out = setBatchStep(out, step, isDone(out[step]) ? out[step]! : on)
+    if (step) out = setBatchStep(out, step, explicitDate ? on : isDone(out[step]) ? out[step]! : on)
     return out
   })
   const patch = batchesPatch(item, next, on), q = qtyOf(item)
   if (to === 'none') { if (date(item, 'poActual')) col(item, 'poActual', '', patch); if (q.po > 0) patch.po = cellPatch(item, 'po', 0) }
+  else if (to === 'ordered' && explicitDate) { col(item, 'poActual', on, patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
   else if (!date(item, 'poActual')) { col(item, 'poActual', on, patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
   return patch
 }
@@ -232,11 +234,24 @@ function setPct(item: MatItem, key: 'waiting', value: number | null, patch: Patc
  * the order back; a procurement stage also marks the submission approved. Earlier real dates are kept and missing ones get
  * `on`; later steps are cleared only where they hold a real date or a positive quantity.
  */
-export function stagePatch(item: MatItem, stage: MoveStage, on: string): Patch {
-  if ((SUB_STAGES as readonly string[]).includes(stage)) return { ...procurementPatch(item, 'none', on), ...submissionPatch(item, stage as SubStage, on) }
+export function stagePatch(item: MatItem, stage: MoveStage, on: string, explicitDate = false): Patch {
+  if ((SUB_STAGES as readonly string[]).includes(stage)) return { ...procurementPatch(item, 'none', on), ...submissionPatch(item, stage as SubStage, on, explicitDate) }
   // A material that needs no submission keeps that when it is ordered; any other is marked approved.
   const sub = submissionOf(item) === 'notreq' ? {} : submissionPatch(item, 'approved', on)
-  return { ...sub, ...procurementPatch(item, stage as Exclude<ProcStage, 'partial'>, on) }
+  return { ...sub, ...procurementPatch(item, stage as Exclude<ProcStage, 'partial'>, on, explicitDate) }
+}
+
+/** Existing recorded ISO date for a stage, used to prefill the completion-date picker when editing or moving stages. */
+export function stageRecordedDate(item: MatItem, stage: StageId | 'none', batchId?: string): string {
+  if (stage === 'review') return date(item, 'msActual') ?? ''
+  if (stage === 'approved') return date(item, 'msApproved') ?? ''
+  if (stage === 'ordered') return date(item, 'poActual') ?? ''
+  const step = PROC_STEP[stage as Exclude<ProcStage, 'partial'>]
+  if (!step) return ''
+  const { batches } = batchesOf(item)
+  const target = batchId ? batches.find((b) => b.id === batchId) : batches[0]
+  const raw = target?.[step]
+  return isIsoDate(raw) ? raw : step === 'arr' ? (date(item, 'arrActual') ?? '') : ''
 }
 
 /** Sets the quantity on site; reaching the total stamps the arrival date and a first delivery stamps the order. More than the total is kept. */
@@ -337,16 +352,17 @@ export function batchProcStage(item: MatItem, b: Batch): Exclude<ProcStage, 'par
   return !date(item, 'poActual') && qtyOf(item).po <= 0 ? 'none' : 'ordered'
 }
 /** Moves a single batch to `to` (keeping earlier recorded dates, clearing later ones) and syncs the workbook summary. */
-export function batchStagePatch(item: MatItem, batchId: string, to: BatchProcStage, on: string): Patch {
+export function batchStagePatch(item: MatItem, batchId: string, to: BatchProcStage, on: string, explicitDate = false): Patch {
   const step = PROC_STEP[to], upTo = step ? BATCH_STEP_KEYS.indexOf(step) : -1
   const next = batchesOf(item).batches.map((b) => {
     if (b.id !== batchId) return { ...b }
     let out = upTo < BATCH_STEP_KEYS.length - 1 ? setBatchStep(b, BATCH_STEP_KEYS[upTo + 1]!, '') : { ...b }
-    if (step) out = setBatchStep(out, step, isDone(out[step]) ? out[step]! : on)
+    if (step) out = setBatchStep(out, step, explicitDate ? on : isDone(out[step]) ? out[step]! : on)
     return out
   })
   const patch = batchesPatch(item, next, on), q = qtyOf(item)
-  if (!date(item, 'poActual') && q.po <= 0) { col(item, 'poActual', on, patch); if (q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
+  if (to === 'ordered' && explicitDate && !date(item, 'poActual')) { col(item, 'poActual', on, patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
+  else if (!date(item, 'poActual') && q.po <= 0) { col(item, 'poActual', on, patch); if (q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
   return patch
 }
 

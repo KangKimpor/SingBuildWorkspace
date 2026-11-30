@@ -184,7 +184,7 @@ function planSheet(xml: string, strings: string[], items: MatItem[], remarks: Re
   for (const item of items) {
     const writes = new Map<Role, Value>()
     for (const [key, raw] of Object.entries(item.edits)) {
-      if (key === 'image' || key === 'sample' || key === 'batches') continue
+      if (key === 'image' || key === 'sample' || key === 'batches' || key === 'mark') continue
       const v = valueOf(raw, key as Role)
       if (v && columns.has(key as Role)) writes.set(key as Role, v)
     }

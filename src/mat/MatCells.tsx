@@ -13,10 +13,10 @@ import {
   patchForSource,
 } from './formulas'
 import { MS_STATUS_OPTIONS } from './types'
-import type { CellKey, EditableColKey, FieldKey, FieldValue, Scalar, Team } from './types'
+import type { CellKey, EditableColKey, FieldKey, FieldValue, MatLog, Scalar, Team } from './types'
 
 export type OnCell = (id: string, cell: FieldKey, value: FieldValue) => Promise<void>
-export type OnFields = (id: string, patch: Partial<Record<FieldKey, FieldValue>>) => Promise<void>
+export type OnFields = (id: string, patch: Partial<Record<FieldKey, FieldValue>>) => Promise<MatLog | undefined | void>
 export type OnRemark = (id: string, team: Team, body: string) => Promise<void>
 
 export interface CellFailure {

@@ -72,15 +72,38 @@ test('each material sits under the same nested sections as on the Sheet', () => 
   ])
 })
 
-test('activity entries read as plain sentences', async () => {
+test('activity entries read as plain sentences and hide internal percentage noise (D-100)', async () => {
   const { describeLog } = await import('./MatItems')
-  const log = (kind: 'fields' | 'remark', detail: Record<string, unknown>) => ({ id: 1, itemId: 'i', at: '', by: null, kind, detail })
-  expect(describeLog(log('remark', { team: 'pm', body: 'ETA 2 Dec' }))).toBe('wrote the PM note')
-  expect(describeLog(log('fields', { pic: 'Dara' }))).toBe('assigned it to Dara')
-  expect(describeLog(log('fields', { msStatus: 'Approved', msApproved: '2026-11-25' }))).toBe('set the status to Approved')
-  expect(describeLog(log('fields', { onsite: 40, arrActual: '2026-11-25' }))).toBe('set on site to 40')
-  expect(describeLog(log('fields', { msPlan: '2026-12-01' }))).toBe('edited the submission plan date')
-  expect(describeLog(log('fields', { brand: null }))).toBe('reset the brand')
+  const { logDiffs } = await import('./activity')
+  const log = (kind: 'fields' | 'remark', detail: Record<string, unknown>, before: Record<string, unknown> | null = null) => ({ id: 1, itemId: 'i', at: '', by: null, kind, detail, before })
+  expect(describeLog(log('remark', { team: 'pm', body: 'ETA 2 Dec' }))).toBe('wrote a PM note')
+  expect(describeLog(log('remark', { team: 'pm', body: 'Updated' }, { team: 'pm', body: 'Old' }))).toBe('updated the PM note')
+  expect(describeLog(log('fields', { pic: 'Dara' }))).toBe('assigned to Dara')
+  expect(describeLog(log('fields', { msStatus: 'Approved', msApproved: '2026-11-25' }))).toBe('moved submission to Approved')
+  expect(describeLog(log('fields', { onsite: 40, arrActual: '2026-11-25' }))).toBe('set on-site quantity to 40')
+  expect(describeLog(log('fields', { msPlan: '2026-12-01' }))).toBe('set submission plan date to 1 Dec 2026')
+  expect(describeLog(log('fields', { brand: null }))).toBe('cleared brand')
+  expect(describeLog(log('fields', { mark: 'omit' }))).toBe('omitted this material')
+  expect(describeLog(log('fields', { _created: true, description: 'Tile' }))).toBe('added this material')
+
+  // Batch stage changes spell out the procurement move and date, hiding derived production/waiting/shipping percentages.
+  const ordered = item({ poActual: '2026-10-01' }, [10, 10, 0])
+  const entry = log('fields', { batches: [{ id: 'b1', start: 'done', made: 'done', ship: '2026-11-24' }], production: 1, waiting: 0 }, { batches: null, production: null, waiting: null })
+  expect(describeLog(entry, ordered)).toBe('moved to Shipping')
+  const diffs = logDiffs(entry, ordered)
+  expect(diffs.map((d) => [d.label, d.from, d.to])).toEqual([
+    ['Procurement', 'Ordered', 'Shipping'],
+    ['Shipped date', 'Not set', '24 Nov 2026'],
+  ])
+})
+
+test('explicit completion date overrides recorded dates on Submission and Procurement stages (D-100)', () => {
+  const approved = item({ msActual: '2026-10-01', msApproved: '2026-10-10', msStatus: 'Approved', poActual: '2026-10-12' }, [10, 10, 0])
+  expect(submissionPatch(approved, 'approved', '2026-11-18', true)).toMatchObject({ msApproved: '2026-11-18' })
+  expect(procurementPatch(approved, 'ordered', '2026-11-19', true)).toMatchObject({ poActual: '2026-11-19' })
+  expect(procurementPatch(approved, 'shipping', '2026-11-20', true).batches).toEqual([
+    { id: 'b1', qty: null, start: 'done', made: 'done', ship: '2026-11-20' },
+  ])
 })
 
 test('a resubmission takes the date given; a first submission keeps the date already recorded', () => {
