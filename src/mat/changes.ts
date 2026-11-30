@@ -1,7 +1,8 @@
 import { effective, effectiveCol, effectiveImages, formatCell, formatCol } from './formulas'
+import { batchesOf } from './stage'
 import { remarkKey } from './store'
 import { PCT_CELLS, QTY_CELLS } from './types'
-import type { CellKey, ColKey, ImageSet, MatItem } from './types'
+import type { Batch, CellKey, ColKey, ImageSet, MatItem, Scalar } from './types'
 
 const CELL_KEYS: ReadonlySet<string> = new Set<string>([...QTY_CELLS, ...PCT_CELLS])
 const IMAGE_KEYS: ReadonlySet<string> = new Set<string>(['image', 'sample'])
@@ -11,6 +12,25 @@ const REMARK_COLUMNS = [['purchase', 'purchase-now'], ['pm', 'pm-now']] as const
 const NONE: ReadonlySet<string> = new Set()
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i])
+/** Blank (`null`) and `0` represent the same zero quantity/percentage, so reverting back to 0 clears the Changed mark. */
+const sameCell = (a: Scalar, b: Scalar) => a === b || ((a === null || a === 0) && (b === null || b === 0))
+const normCol = (item: MatItem, key: ColKey) => {
+  const s = formatCol(effectiveCol(item, key)).trim()
+  return key === 'msStatus' && /^not yet submit$/i.test(s) ? '' : s
+}
+const normBatch = (b: Batch, single: boolean) => ({
+  qty: single ? null : b.qty ?? null,
+  startPlan: b.startPlan ?? '', start: b.start ?? '',
+  madePlan: b.madePlan ?? '', made: b.made ?? '',
+  shipPlan: b.shipPlan ?? '', ship: b.ship ?? '',
+  arrPlan: b.arrPlan ?? '', arr: b.arr ?? '',
+})
+const sameBatches = (a: MatItem, b: MatItem) => {
+  const ba = batchesOf(a).batches, bb = batchesOf(b).batches
+  if (ba.length !== bb.length) return false
+  const single = ba.length === 1
+  return JSON.stringify(ba.map((x) => normBatch(x, single))) === JSON.stringify(bb.map((x) => normBatch(x, single)))
+}
 
 /**
  * The table columns of one item changed this week: every field whose value now differs from its
@@ -31,13 +51,13 @@ function changedColumns(item: MatItem, remarks: Record<string, string>, week: st
     const then = keys.size ? effective(base) : now
     for (const key of keys) {
       if (CELL_KEYS.has(key)) {
-        if (now[key as CellKey] !== then[key as CellKey]) out.add(key)
+        if (!sameCell(now[key as CellKey], then[key as CellKey])) out.add(key)
       } else if (IMAGE_KEYS.has(key)) {
         if (!sameList(effectiveImages(item, key as ImageSet), effectiveImages(base, key as ImageSet))) out.add(key)
       } else if (key === 'batches') {
-        // Batches (D-89) are a list: compared by value, not by reference.
-        if (JSON.stringify(item.edits.batches ?? null) !== JSON.stringify(base.edits.batches ?? null)) out.add(key)
-      } else if ((effectiveCol(item, key as ColKey) ?? '') !== (effectiveCol(base, key as ColKey) ?? '')) {
+        // Batches (D-89, D-91): compared semantically so collapsing back to one equivalent batch clears the Changed mark.
+        if (!sameBatches(item, base)) out.add(key)
+      } else if (normCol(item, key as ColKey) !== normCol(base, key as ColKey)) {
         out.add(key)
       }
     }

@@ -154,11 +154,11 @@ test('materials can skip submission and sample stages and order directly', () =>
   expect(orderPatch).not.toHaveProperty('msApproved')
   expect(orderPatch).not.toHaveProperty('msStatus')
 
-  // Workbook "N/A" on msActual counts as not required, and moving back to Not submitted clears it.
+  // Workbook "N/A" on msActual counts as not required, and moving back to Not submitted clears it without writing a spurious status override.
   const naItem = item({ msActual: 'N/A' })
   expect(submissionOf(naItem)).toBe('notreq')
   const backPatch = submissionPatch(naItem, 'notsub', '2026-11-25')
-  expect(backPatch).toMatchObject({ msActual: '', msStatus: 'Not Yet Submit' })
+  expect(backPatch).toMatchObject({ msActual: '', msStatus: null })
   expect(submissionOf({ ...naItem, edits: { ...(backPatch as MatItem['edits']) } })).toBe('notsub')
 
   // Sample skip marks ssApproved as N/A and clearing removes both ssApproved and ssActual N/A markers.
@@ -219,4 +219,21 @@ test('timeline includes Sample submitted and Sample approved in their own group,
   // Skipping sample skips both sample steps.
   const skipped = item({ msStatus: 'Approved', ssApproved: 'N/A' }, [10, 0, 0])
   expect(stonesOf(skipped, '2026-11-25').filter((s) => s.group === 'sample').every((s) => s.skipped)).toBe(true)
+})
+
+test('reverting edits back to original week values clears the Changed indicator, and removing Batch 2 collapses batches (D-91)', async () => {
+  const { changedCells } = await import('./changes')
+  const week = '2026-11-22'
+  // Blank workbook cells reverted to 0, or a 1-batch wrapper matching unsplit state, must not count as changed.
+  const base: MatItem = {
+    id: 'x', package: 'bp03', sheet: 'id', pos: 2, kind: 'item', updatedAt: '2026-11-25T00:00:00Z',
+    data: { cols: { msStatus: null }, cells: { total: { v: 10 }, po: { v: 0 }, production: { v: null }, shipping: { v: null }, onsite: { v: 0 } } },
+    edits: { po: 0, production: 0, shipping: 0, msStatus: 'Not Yet Submit', batches: [{ id: 'b1', qty: 10 }] },
+    changedWeek: week, weekEdits: {},
+  }
+  expect(changedCells([base], {}, week).has('x')).toBe(false)
+
+  // Removing Batch 2 when Batch 1 has no batch-only ISO actuals collapses `batches` to null.
+  const split = { ...item({ poActual: '2026-10-01' }, [10, 10, 0]), edits: { batches: [{ id: 'b1', qty: 6 }, { id: 'b2', qty: 4 }] } }
+  expect(batchesPatch(split, [{ id: 'b1', qty: 6 }], '2026-11-25')).toMatchObject({ batches: null })
 })

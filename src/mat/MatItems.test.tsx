@@ -117,13 +117,15 @@ test('the submission stage moves on its own and leaves the order alone', async (
   expect(within(x1).getByRole('button', { name: /^Procurement: Ordered/ })).toBeInTheDocument()
 })
 
-test('Procurement stages include Production, Waiting for shipment and Shipping', async () => {
+test('Procurement stages include In production, Waiting for shipment and Shipping', async () => {
   open()
   const x1 = await row('XX-01')
   fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
-  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Change procurement stage' })).getByRole('button', { name: /^Production/ }))
+  const prodPop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  expect(within(prodPop).queryByText(/Moves all 1 batches/)).toBeNull()
+  fireEvent.click(within(prodPop).getByRole('button', { name: /^In production/ }))
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ production: 1, waiting: 0 })))
-  expect(within(x1).getByRole('button', { name: /^Procurement: Production/ })).toBeInTheDocument()
+  expect(within(x1).getByRole('button', { name: /^Procurement: In production/ })).toBeInTheDocument()
 
   fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
   fireEvent.click(within(await screen.findByRole('dialog', { name: 'Change procurement stage' })).getByRole('button', { name: /^Waiting for shipment/ }))
@@ -559,19 +561,29 @@ test('an omitted material is marked clearly in the List and the panel and is nev
   expect(within(panel).queryByText('Now')).toBeNull()
 })
 
-test('a material splits into batches, each with its own steps, and a batch step is marked done', async () => {
+test('a material splits into batches, shows per-batch Procurement statuses, and updates each batch independently', async () => {
   open()
   fireEvent.click(await screen.findByRole('button', { name: /Sample panel XX-01$/ }))
   const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  // All unfinished steps missing a plan date show the red Set plan reminder (D-91).
+  expect(panel.querySelectorAll('.mi-dp[data-warn]').length).toBeGreaterThanOrEqual(4)
   fireEvent.click(within(panel).getByRole('button', { name: /Split into batches/ }))
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2 }, { id: 'b2', qty: 2 }] })))
   await waitFor(() => expect(panel.querySelectorAll('.mi-st')).toHaveLength(13))
   expect(within(panel).getByRole('region', { name: 'Batch 2' })).toBeInTheDocument()
-  fireEvent.click(within(within(panel).getByRole('region', { name: 'Batch 1' })).getByRole('button', { name: /^Mark batch 1/ }))
-  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2, start: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) }, { id: 'b2', qty: 2 }], production: 0.5 })))
+  fireEvent.click(within(within(panel).getByRole('region', { name: 'Batch 1' })).getByRole('button', { name: 'Mark batch 1 · production started done' }))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2, start: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) }, { id: 'b2', qty: 2 }], production: 0.5, waiting: 0 })))
+  // Both List row and Panel header show per-batch statuses (B1 In production, B2 Ordered).
   const x1 = document.querySelector<HTMLElement>('[data-mi-row="x1"]')!
-  expect(within(x1).getByText('2 batches')).toBeInTheDocument()
-  expect(within(x1).getByRole('button', { name: /^Procurement: Production, 2 batches/ })).toBeInTheDocument()
+  expect(within(x1).getByRole('button', { name: 'Batch 1 procurement: In production. Change' })).toBeInTheDocument()
+  expect(within(x1).getByRole('button', { name: 'Batch 2 procurement: Ordered. Change' })).toBeInTheDocument()
+  // Clicking Batch 2 opens the segmented Procurement popover on B2 and moves only Batch 2 to Shipping.
+  fireEvent.click(within(x1).getByRole('button', { name: 'Batch 2 procurement: Ordered. Change' }))
+  const pop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  expect(within(pop).getByRole('tab', { name: 'B2' })).toHaveAttribute('aria-selected', 'true')
+  fireEvent.click(within(pop).getByRole('button', { name: /^Shipping/ }))
+  await waitFor(() => expect(within(x1).getByRole('button', { name: 'Batch 2 procurement: Shipping. Change' })).toBeInTheDocument())
+  expect(within(x1).getByRole('button', { name: 'Batch 1 procurement: In production. Change' })).toBeInTheDocument()
 })
 
 test('the panel timeline collapses skipped Sample and lets done steps be undone', async () => {

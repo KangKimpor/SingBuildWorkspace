@@ -14,11 +14,11 @@ import type { OnFields, OnRemark } from './MatCells'
 import { remarkKey } from './store'
 import type { MatState } from './store'
 import {
-  ATTENTION, BATCH_STAGE_LABEL, BATCH_STEPS, DONE, PROC_NONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchQty, batchStage, batchesOf, batchesPatch,
-  cellPatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sectionTree,
-  setBatchStep, snapshot, stageOf, stagePatch, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
+  ATTENTION, BATCH_PROC_STAGES, BATCH_STEPS, DONE, PROC_NONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchProcStage, batchQty, batchStage,
+  batchStagePatch, batchesOf, batchesPatch, cellPatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
+  qtyOf, sampleSkipPatch, sectionTree, setBatchStep, snapshot, stageOf, stagePatch, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
 } from './stage'
-import type { AttentionId, DateTarget, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, Stone, SubStage } from './stage'
+import type { AttentionId, BatchProcStage, DateTarget, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, Stone, SubStage } from './stage'
 import { PCT_CELLS, QTY_CELLS } from './types'
 import type { Batch, CellKey, ColKey, EditableColKey, FieldKey, FieldValue, MatItem, MatLog, Sheet, Team } from './types'
 
@@ -26,8 +26,8 @@ type Patch = Partial<Record<FieldKey, FieldValue>>
 type Group = 'section' | 'stage' | 'owner' | 'none'
 type Sort = 'pos' | 'urgency' | 'recent'
 type PopType = 'sub' | 'proc' | 'next' | 'qty' | 'owner' | 'note' | 'filter-owner' | 'group' | 'sort' | 'activity'
-/** `field`: which quantity a `qty` popover edits. `team`: which team's note a `note` popover opens on. */
-interface PopOpts { field?: QtyField; team?: Team }
+/** `field`: which quantity a `qty` popover edits. `team`: which team's note a `note` popover opens on. `batchId`: which batch a `proc` popover opens on. */
+interface PopOpts { field?: QtyField; team?: Team; batchId?: string }
 interface Pop extends PopOpts { type: PopType; id: string | null; anchor: HTMLElement }
 interface Toast { message: string; undo?: { id: string; patch: Patch }[]; key: number }
 interface Note { team: Team; week: string; body: string; by?: string }
@@ -341,6 +341,10 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
   }, [apply, byId, today])
   const moveSub = useCallback((item: MatItem, to: SubStage, on = today) => void apply([{ item, patch: submissionPatch(item, to, on) }], `Submission: ${STAGE[to].label}`), [apply, today])
   const moveProc = useCallback((item: MatItem, to: Exclude<ProcStage, 'partial'>, on = today) => void apply([{ item, patch: procurementPatch(item, to, on) }], `Procurement: ${stageLabel(to)}`), [apply, today])
+  const moveBatchProc = useCallback((item: MatItem, batchId: string, to: BatchProcStage, on = today) => {
+    const idx = batchesOf(item).batches.findIndex((b) => b.id === batchId)
+    void apply([{ item, patch: batchStagePatch(item, batchId, to, on) }], `${idx >= 0 ? `Batch ${idx + 1}` : 'Batch'}: ${stageLabel(to)}`)
+  }, [apply, today])
   const assign = useCallback((ids: string[], name: string) => {
     const targets = ids.map((id) => byId.get(id)).filter((i): i is MatItem => !!i)
     void apply(targets.map((item) => ({ item, patch: { pic: colPatchValue(item, 'pic', name) } })), ids.length > 1 ? `${ids.length} assigned to ${name}` : `Assigned to ${name}`)
@@ -485,6 +489,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
           if (to === 'partial') { setPop({ type: 'qty', id: pop.id!, anchor: pop.anchor, field: 'onsite' }); return }
           closePop(); if (popItem) moveProc(popItem, to)
         }}
+        onBatchProc={(batchId, to) => { if (popItem) moveBatchProc(popItem, batchId, to) }}
         onTimelineSub={(to) => { if (popItem) moveSub(popItem, to) }}
         onTimelineProc={(to) => { if (popItem) moveProc(popItem, to) }}
         onTimelineDate={(key, value) => { if (popItem) setDate(popItem, key, value) }}
@@ -553,7 +558,9 @@ function Overview({ scope, derived, today, attn, stage, onAttn, onStage }: { sco
 
 interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones: Stone[]; next: NextStep; qty: Qty; name: string; owner: string; sub: string; search: string; photos: number; photo: string | null; late: boolean
   /** "1 of 2 batches on site", for a material split into batches (D-89). */
-  batchNote: string | null }
+  batchNote: string | null
+  /** Per-batch Procurement stages when split into 2+ batches (D-91); null for single-batch materials. */
+  batchStages: { id: string; index: number; stage: Exclude<ProcStage, 'partial'> }[] | null }
 /**
  * Derived values per row object and day. The store replaces only the rows that change (an edit, a save, a delta load) and
  * keeps every other row object as it was, so keying on the object gives unchanged rows the same Derived object, and their
@@ -564,6 +571,10 @@ function derivedOf(i: MatItem, today: string): Derived {
   const hit = DERIVED.get(i)
   if (hit && hit.today === today) return hit.d
   const next = nextOf(i, today), name = text(i, 'description') || codeOf(i), sub = submissionOf(i), proc = procurementOf(i)
+  const stored = storedBatches(i)
+  const batchStages = stored && stored.length > 1
+    ? stored.map((b, index) => ({ id: b.id, index, stage: batchProcStage(i, b) }))
+    : null
   const d: Derived = {
     stage: stageOf(i), subStage: sub, proc, stones: stonesOf(i, today), next, qty: qtyOf(i), name, owner: text(i, 'pic'),
     sub: [codeOf(i), text(i, 'brand'), text(i, 'location')].filter(Boolean).join(' · '),
@@ -572,6 +583,7 @@ function derivedOf(i: MatItem, today: string): Derived {
     photo: effectiveImages(i, 'image')[0] ?? effectiveImages(i, 'sample')[0] ?? null,
     late: i.data.mark !== 'omit' && next.diff !== null && next.diff < 0,
     batchNote: batchNote(i),
+    batchStages,
   }
   DERIVED.set(i, { today, d })
   return d
@@ -754,7 +766,7 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
         </div></div>
       : <Row key={e.item.id} item={e.item} d={derived.get(e.item.id)!} notes={ctx.notes.get(e.item.id)} week={ctx.week} today={ctx.today}
           changed={ctx.changed.has(e.item.id)} sel={ctx.open === e.item.id} flash={ctx.flash.has(e.item.id)}
-          popType={ctx.pop?.id === e.item.id ? ctx.pop.type : undefined} popKey={ctx.pop?.id === e.item.id ? ctx.pop.field ?? ctx.pop.team : undefined} actions={ctx.actions}
+          popType={ctx.pop?.id === e.item.id ? ctx.pop.type : undefined} popKey={ctx.pop?.id === e.item.id ? ctx.pop.field ?? ctx.pop.team ?? ctx.pop.batchId : undefined} actions={ctx.actions}
           index={virtual ? index : undefined} measure={measure}/>)}
     {padBottom > 0 && <div className="mi-vpad" style={{ height: padBottom }} aria-hidden="true"/>}
     </div>
@@ -771,8 +783,8 @@ function Photo({ src: ref }: { src: string }) {
 
 interface RowProps {
   item: MatItem; d: Derived; notes: Note[] | undefined; week: string; today: string; changed: boolean; sel: boolean; flash: boolean
-  /** The open popover on this row, and which quantity or note team it is for. */
-  popType: PopType | undefined; popKey: QtyField | Team | undefined; actions: RowActions
+  /** The open popover on this row, and which quantity, note team or batch it is for. */
+  popType: PopType | undefined; popKey: QtyField | Team | string | undefined; actions: RowActions
   /** Set when the List is virtualized: the entry index the virtualizer measures this row under. */
   index?: number; measure?: (el: HTMLElement | null) => void
 }
@@ -797,7 +809,14 @@ const Row = memo(function Row({ item, d, notes, week, today, changed, sel, flash
       <span className="mi-s">{item.data.mark === 'omit' && <span className="mi-omit-tag" title="Omitted in the workbook: out of scope, not counted as late">Omitted</span>}{changed && <span className="mi-chg-tag" title="Changed in the app this week">Changed</span>}<span className="mi-sub" title={d.sub}>{d.sub}</span></span>
     </span>
     <span role="cell" className="mi-c-sub"><button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'sub'} aria-label={`Submission: ${stageLabel(sub)}. Change`} onClick={cell('sub')}><StagePill stage={sub}/></button></span>
-    <span role="cell" className="mi-c-proc"><button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'proc'} aria-label={`Procurement: ${stageLabel(proc)}${d.batchNote ? `, ${d.batchNote}` : ''}. Change`} onClick={cell('proc')}><StagePill stage={proc}/>{d.batchNote && <span className="mi-bn">{d.batchNote}</span>}</button></span>
+    <span role="cell" className="mi-c-proc">{d.batchStages
+      ? <span className="mi-proc-batches">
+          {d.batchStages.map((b) => <button key={b.id} type="button" className="mi-cell mi-stage-cell mi-batch-btn" aria-haspopup="dialog" aria-expanded={popType === 'proc' && popKey === b.id}
+            aria-label={`Batch ${b.index + 1} procurement: ${stageLabel(b.stage)}. Change`} onClick={cell('proc', { batchId: b.id })}>
+            <span className="mi-btag" aria-hidden="true">B{b.index + 1}</span><StagePill stage={b.stage}/>
+          </button>)}
+        </span>
+      : <button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'proc'} aria-label={`Procurement: ${stageLabel(proc)}. Change`} onClick={cell('proc')}><StagePill stage={proc}/></button>}</span>
     <span role="cell" className="mi-c-time"><button type="button" className="mi-cell mi-time" aria-haspopup="dialog" aria-expanded={popType === 'next'}
       aria-label={`Timeline: ${stones.filter((m) => m.done).map(stoneTitle).join(', ') || 'nothing done yet'}. ${current ? `Next: ${current.todo}, ${stoneStatus(current, today).text}` : 'Complete'}. Update`}
       title={stones.map((m) => stoneLine(m, today)).join('\n')} onClick={cell('next')}>
@@ -929,7 +948,7 @@ const BoardCard = memo(function BoardCard({ item, d, changed, today }: { item: M
 })
 
 /* ---------------- popover: anchored to its trigger, grows from it ---------------- */
-const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 300, proc: 300, activity: 460, next: 432 }
+const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 300, proc: 324, activity: 460, next: 432 }
 const POP_LABEL: Record<PopType, string> = {
   sub: 'Change submission stage', proc: 'Change procurement stage', next: 'Timeline', qty: 'Change quantity', owner: 'Change owner', note: 'This week\'s note',
   'filter-owner': 'Filter by owner', group: 'Group by', sort: 'Sort by', activity: 'Recent activity',
@@ -993,7 +1012,7 @@ interface PopBodyProps {
   pop: Pop; item: MatItem | null; today: string; owners: string[]; owner: string; group: Group; sort: Sort; week: string; remarks: Record<string, string>; hasOwner: boolean
   /** The popover's material's notes, every team and week, for the note popover's "Past notes". */
   notes: Note[] | undefined
-  onSub: (to: SubStage) => void; onProc: (to: ProcStage) => void; onEditDates: () => void
+  onSub: (to: SubStage) => void; onProc: (to: ProcStage) => void; onBatchProc: (batchId: string, to: BatchProcStage) => void; onEditDates: () => void
   onTimelineSub: (to: SubStage) => void; onTimelineProc: (to: Exclude<ProcStage, 'partial'>) => void
   onTimelineDate: (key: EditableColKey, value: string) => void; onTimelinePlan: (at: DateTarget, value: string) => void
   onTimelineBatches: (change: (list: Batch[]) => Batch[], message: string) => void; onSkipSample: (skip: boolean) => void
@@ -1007,16 +1026,20 @@ function PopBody(p: PopBodyProps) {
   const team: Team = pop.team ?? 'purchase'
   // Keyed by popover type, row and team (see MatItems), so a draft never carries over to another material or team.
   const [body, setBody] = useState(() => item ? p.remarks[remarkKey(item.id, team, p.week)] ?? '' : '')
-  if ((pop.type === 'sub' || pop.type === 'proc') && item) {
-    const isSub = pop.type === 'sub', current: ChipStage = isSub ? submissionOf(item) : procurementOf(item)
-    const ids: readonly ChipStage[] = isSub ? SUB_STAGES : PROC_STAGES
+  if (pop.type === 'sub' && item) {
+    const current: ChipStage = submissionOf(item)
     return <>
-      <div className="mi-pop-t">{isSub ? 'Submission' : 'Procurement'}</div>
-      {ids.map((id) => <Opt key={id} on={id === current} autoFocus={id === current} onClick={() => isSub ? p.onSub(id as SubStage) : p.onProc(id as ProcStage)}>
+      <div className="mi-pop-t">Submission</div>
+      {SUB_STAGES.map((id) => <Opt key={id} on={id === current} autoFocus={id === current} onClick={() => p.onSub(id)}>
         <StageIcon stage={id} size={17}/><span>{stageLabel(id)}<span className="mi-opt-h">{stageHint(id)}</span></span>
       </Opt>)}
-      <p className="mi-pad mi-faint mi-small mi-pop-foot">{!isSub && storedBatches(item)?.length ? `Moves all ${storedBatches(item)!.length} batches. ` : ''}Dates are recorded as today. Change them in the timeline.</p>
+      <p className="mi-pad mi-faint mi-small mi-pop-foot">Dates are recorded as today. Change them in the timeline.</p>
     </>
+  }
+  if (pop.type === 'proc' && item) {
+    return <ProcPop key={`${item.id}:${pop.batchId ?? ''}`} item={item} initialBatch={pop.batchId}
+      onProc={p.onProc} onBatchProc={p.onBatchProc}
+      onSplit={() => p.onTimelineBatches(() => withNewBatch(item).map(cleanBatch), 'Batch added')}/>
   }
   if (pop.type === 'next' && item) {
     const act = makeTimelineActions(item, p.today, {
@@ -1081,6 +1104,51 @@ function PopBody(p: PopBodyProps) {
       canRevert={p.canRevert} onRevert={p.onRevert} onOpenItem={p.onOpenItem}/>
   </>
   return null
+}
+function ProcPop({ item, initialBatch, onProc, onBatchProc, onSplit }: {
+  item: MatItem; initialBatch?: string
+  onProc: (to: ProcStage) => void; onBatchProc: (batchId: string, to: BatchProcStage) => void; onSplit: () => void
+}) {
+  const { batches } = batchesOf(item)
+  const many = batches.length > 1
+  const [scope, setScope] = useState<string>(() => many ? (initialBatch && batches.some((b) => b.id === initialBatch) ? initialBatch : batches[0]!.id) : 'all')
+  const activeScope = many ? (scope === 'all' || batches.some((b) => b.id === scope) ? scope : batches[0]!.id) : 'all'
+  const activeBatch = activeScope !== 'all' ? batches.find((b) => b.id === activeScope) ?? null : null
+  const q = qtyOf(item), qtys = many ? batchQty(batches, orderBase(q)) : []
+  const currentAll: ChipStage = procurementOf(item)
+  const allIds: readonly ChipStage[] = many ? (PROC_STAGES.filter((id) => id !== 'partial') as readonly ChipStage[]) : PROC_STAGES
+  return <>
+    <div className="mi-pop-t mi-proc-head">
+      <span>Procurement</span>
+      {activeBatch && q.total > 0 && <span className="mi-proc-q">{NUM.format(qtys[batches.indexOf(activeBatch)]!)}{q.unit ? ` ${q.unit}` : ''}</span>}
+    </div>
+    {many && <div className="mi-proc-tabs" role="tablist" aria-label="Batch">
+      {batches.map((b, i) => {
+        const st = batchProcStage(item, b)
+        return <button key={b.id} type="button" role="tab" aria-selected={activeScope === b.id} onClick={() => setScope(b.id)}>
+          <span className="mi-dot" data-stage={st} aria-hidden="true"/>B{i + 1}
+        </button>
+      })}
+      <button type="button" role="tab" aria-selected={activeScope === 'all'} onClick={() => setScope('all')}>All</button>
+    </div>}
+    {activeBatch ? <>
+      {(() => {
+        const current = batchProcStage(item, activeBatch)
+        return BATCH_PROC_STAGES.map((id) => <Opt key={id} on={id === current} autoFocus={id === current} onClick={() => onBatchProc(activeBatch.id, id)}>
+          <StageIcon stage={id} size={17}/><span>{stageLabel(id)}<span className="mi-opt-h">{stageHint(id)}</span></span>
+        </Opt>)
+      })()}
+      <p className="mi-pad mi-faint mi-small mi-pop-foot">Updates Batch {batches.indexOf(activeBatch) + 1} only. Dates are recorded as today.</p>
+    </> : <>
+      {allIds.map((id) => <Opt key={id} on={id === currentAll} autoFocus={id === currentAll} onClick={() => onProc(id as ProcStage)}>
+        <StageIcon stage={id} size={17}/><span>{stageLabel(id)}<span className="mi-opt-h">{stageHint(id)}</span></span>
+      </Opt>)}
+      <div className="mi-proc-foot">
+        <p className="mi-faint mi-small">{many ? `Moves all ${batches.length} batches. ` : ''}Dates are recorded as today.</p>
+        {!many && <button type="button" className="mi-tlp-skip-link" onClick={onSplit}>+ Split batches</button>}
+      </div>
+    </>}
+  </>
 }
 function SetOnsite({ label = 'Total on site', value, unit, onSet, guard }: { label?: string; value: number; unit: string; onSet: (v: number) => void; guard?: boolean }) {
   const [v, setV] = useState(String(value))
@@ -1251,6 +1319,10 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
     onSkipSample: (skip) => onSkipSample(item, skip),
   })
   const bnote = batchNote(item)
+  const storedList = storedBatches(item)
+  const multiBatches = storedList && storedList.length > 1
+    ? storedList.map((b, index) => ({ id: b.id, index, stage: batchProcStage(item, b) }))
+    : null
   const pct = (v: number) => q.total > 0 ? Math.round(Math.min(1, v / q.total) * 100) : 0
   // The submitted image and the approved sample are different things: one is what was proposed, the other what the
   // consultant signed off. They are shown as two labelled groups, never mixed in one strip.
@@ -1260,7 +1332,7 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
   ]
   const photos = sets[0]!.refs.length + sets[1]!.refs.length
   const name = text(item, 'description') || codeOf(item)
-  const popBtn = (type: PopType) => (e: ReactMouseEvent<HTMLButtonElement>) => ctx.openPop(type, item.id, e.currentTarget)
+  const popBtn = (type: PopType, opts?: PopOpts) => (e: ReactMouseEvent<HTMLButtonElement>) => ctx.openPop(type, item.id, e.currentTarget, opts)
   return <>
     <div className="mi-ph" onPointerDown={onGrab}>
       <span className="mi-handle" aria-hidden="true"/>
@@ -1270,14 +1342,29 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
         <button type="button" className="mi-ibtn" aria-label="Close" title="Close (Esc)" onClick={onClose}><X size={15} aria-hidden="true"/></button>
       </div>
       <h2 title={text(item, 'description') || undefined}>{text(item, 'description') || codeOf(item)}</h2>
-      {/* Each status in its own labelled card (D-88): the track's name, its capsule, and what the stage means. */}
+      {/* Each status in its own labelled card (D-88, D-91): single capsule normally, or per-batch pills when split. */}
       <div className="mi-ph-stages">
-        {([['sub', 'Submission', sub], ['proc', 'Procurement', proc]] as const).map(([type, label, stage]) =>
-          <button key={type} type="button" className="mi-ph-stage" aria-haspopup="dialog" aria-label={`${label}: ${stageLabel(stage)}. Change`} onClick={popBtn(type)}>
-            <span className="mi-ph-k">{label}<ChevronDown size={12} aria-hidden="true"/></span>
-            <StagePill stage={stage}/>
-            <span className="mi-ph-h">{type === 'proc' && bnote ? bnote : stageHint(stage)}</span>
-          </button>)}
+        <button type="button" className="mi-ph-stage" aria-haspopup="dialog" aria-label={`Submission: ${stageLabel(sub)}. Change`} onClick={popBtn('sub')}>
+          <span className="mi-ph-k">Submission<ChevronDown size={12} aria-hidden="true"/></span>
+          <StagePill stage={sub}/>
+          <span className="mi-ph-h">{stageHint(sub)}</span>
+        </button>
+        {multiBatches
+          ? <div className="mi-ph-stage mi-ph-batches">
+              <span className="mi-ph-k">Procurement<span>{bnote}</span></span>
+              <div className="mi-ph-blist">
+                {multiBatches.map((b) => <button key={b.id} type="button" className="mi-ph-bitem" aria-haspopup="dialog"
+                  aria-label={`Batch ${b.index + 1} procurement: ${stageLabel(b.stage)}. Change`} onClick={popBtn('proc', { batchId: b.id })}>
+                  <span className="mi-btag" aria-hidden="true">B{b.index + 1}</span>
+                  <StagePill stage={b.stage}/>
+                </button>)}
+              </div>
+            </div>
+          : <button type="button" className="mi-ph-stage" aria-haspopup="dialog" aria-label={`Procurement: ${stageLabel(proc)}. Change`} onClick={popBtn('proc')}>
+              <span className="mi-ph-k">Procurement<ChevronDown size={12} aria-hidden="true"/></span>
+              <StagePill stage={proc}/>
+              <span className="mi-ph-h">{stageHint(proc)}</span>
+            </button>}
       </div>
       {ctx.hasOwner && <div className="mi-ph-owner">
         <button type="button" className="mi-cell mi-inline mi-who" aria-haspopup="dialog" aria-label={`Owner: ${owner || 'none'}. Change`} onClick={popBtn('owner')}>
@@ -1705,7 +1792,10 @@ function timelineCountLabel(stones: Stone[]): string {
 }
 function groupBadge(g: { stones: Stone[] }, item: MatItem, batch: Batch | null): { label: string; tone?: string } {
   const first = g.stones[0]!
-  if (batch) { const st = batchStage(batch); return { label: BATCH_STAGE_LABEL[st], tone: st } }
+  if (batch) {
+    const st = batchProcStage(item, batch)
+    return { label: stageLabel(st), tone: st === 'none' || st === 'ordered' ? undefined : st }
+  }
   if (first.group === 'submission') {
     const sub = submissionOf(item)
     return { label: STAGE[sub].label, tone: sub === 'approved' ? 'onsite' : sub === 'revise' ? 'late' : sub === 'review' ? 'production' : undefined }
@@ -1807,7 +1897,7 @@ function TimelinePop({ item, today, act, onEditDates }: {
                         <div className="mi-tlp-field">
                           <span className="mi-tlp-fl">{s.planAt ? 'Planned' : 'Expected'}</span>
                           {s.planAt
-                            ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={isNow} onSave={(v) => act.onPlan(s, v)}/>
+                            ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={!s.done && !s.skipped} onSave={(v) => act.onPlan(s, v)}/>
                             : <span className="mi-tlp-exp">{s.plan ? DAY_MONTH_YEAR.format(asDate(s.plan)) : '14d after submit'}</span>}
                         </div>
                         {s.doneAt && <div className="mi-tlp-field">
@@ -1944,7 +2034,7 @@ function StepRow({ s, today, omitted, sub, isNow, act }: { s: Stone; today: stri
       </div>
       <div className="mi-st-dates">
         {s.planAt
-          ? <span className="mi-st-pair"><span className="mi-st-k">Plan</span><TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={isNow} onSave={(val) => act.onPlan(s, val)}/></span>
+          ? <span className="mi-st-pair"><span className="mi-st-k">Plan</span><TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={!s.done && !s.skipped} onSave={(val) => act.onPlan(s, val)}/></span>
           : s.plan ? <span className="mi-st-pair"><span className="mi-st-k">Expected</span><span className="mi-st-exp">{DAY_MONTH_YEAR.format(asDate(s.plan))}</span></span> : null}
         {!s.done && !s.plan && s.due && <span className="mi-st-borrow">Due by {shortDate(s.due)}</span>}
         {(s.done || isNow) && s.doneAt && <span className="mi-st-pair">

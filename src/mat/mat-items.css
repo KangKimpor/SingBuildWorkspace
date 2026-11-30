@@ -1510,3 +1510,83 @@ div.mi-tlp-row { cursor: default; }
 @media (prefers-reduced-transparency: reduce) {
   .mi-tlp-head, .mi-tlp-foot { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* ---------------- D-91: red Set plan reminder + multi-batch Procurement statuses ---------------- */
+
+/* Clear red reminder pill for every unfinished step missing a plan date. */
+.mi-dp[data-warn] .mi-dp-face {
+  border-style: dashed;
+  border-color: rgb(215 0 21 / 0.38);
+  background: rgb(215 0 21 / 0.06);
+  color: #c4000f;
+  font-weight: 600;
+}
+.mi-dp[data-warn] .mi-dp-face svg { opacity: 0.9; }
+.mi-dp[data-warn]:hover .mi-dp-face {
+  border-style: solid;
+  border-color: rgb(215 0 21 / 0.55);
+  background: rgb(215 0 21 / 0.11);
+  color: #b0000d;
+}
+
+/* Wider Procurement column so per-batch pills ("B1 Waiting for shipment") fit without clipping. */
+@container mi (min-width: 1380px) {
+  .mi-grid { grid-template-columns: var(--mi-lead) minmax(170px, 1.3fr) 112px 170px 256px 240px minmax(146px, 1.1fr) minmax(146px, 1.1fr); min-width: 1396px; }
+  .mi-gh { min-width: 1396px; }
+}
+@container mi (min-width: 761px) and (max-width: 1379px) {
+  .mi-grid { grid-template-columns: var(--mi-lead) minmax(140px, 1.2fr) 110px 160px 232px 208px minmax(108px, 1fr) minmax(108px, 1fr); min-width: 1204px; }
+  .mi-gh { min-width: 1204px; }
+}
+
+/* Multi-batch Procurement stack in the List row and Detail Panel header. */
+.mi-proc-batches { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; }
+.mi .mi-row .mi-cell.mi-stage-cell.mi-batch-btn {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 4px; margin: 0 -4px;
+}
+.mi-btag {
+  display: inline-grid; place-items: center; flex: none; min-width: 20px; height: 17px; padding: 0 4px;
+  border-radius: 5px; background: rgb(118 118 128 / 0.12); color: var(--mi-ink-2);
+  font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
+}
+.mi-panel .mi-ph-stage.mi-ph-batches { cursor: default; }
+.mi-panel .mi-ph-stage.mi-ph-batches:hover { background: #f5f5f7; }
+.mi-ph-batches .mi-ph-k span { margin-inline-start: auto; font-weight: 550; text-transform: none; letter-spacing: 0; color: var(--mi-ink-3); }
+.mi-ph-blist { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+.mi-panel .mi-ph-bitem {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 4px; margin: 0 -4px;
+  border: 0; border-radius: 8px; background: transparent; text-align: start; transition: background-color 120ms, transform 90ms ease-out;
+}
+.mi-panel .mi-ph-bitem:hover { background: rgb(118 118 128 / 0.1); }
+.mi-panel .mi-ph-bitem:active { transform: scale(0.98); }
+.mi-ph-bitem .mi-stage { height: 24px; padding: 0 9px 0 4px; font-size: 12px; border-width: 1.25px; }
+.mi-ph-bitem .mi-stage .mi-sicon { width: 16px; height: 16px; }
+
+/* Procurement Popover: Apple segmented batch tabs + clean footer with Split action. */
+.mi-proc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mi-proc-q { font-size: 11px; font-weight: 600; color: var(--mi-ink-2); font-variant-numeric: tabular-nums; }
+.mi-proc-tabs {
+  display: flex; flex-wrap: nowrap; gap: 2px; margin: 2px 6px 6px; padding: 2px; border-radius: 9px;
+  background: rgb(118 118 128 / 0.12); overflow-x: auto; scrollbar-width: none;
+}
+.mi-proc-tabs::-webkit-scrollbar { display: none; }
+.mi-pop .mi-proc-tabs button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 0 auto;
+  height: 25px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--mi-ink-2); font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.mi-pop .mi-proc-tabs button:hover:not([aria-selected='true']) { color: var(--mi-ink); }
+.mi-pop .mi-proc-tabs button[aria-selected='true'] {
+  background: #fff; color: var(--mi-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.05);
+}
+.mi-proc-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 10px 6px; border-top: 0.5px solid var(--mi-sep); margin-top: 4px;
+}
+.mi-proc-foot p { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .mi-panel .mi-ph-bitem, .mi-pop .mi-proc-tabs button { transition: none; }
+  .mi-panel .mi-ph-bitem:active { transform: none; }
+}

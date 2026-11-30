@@ -13,8 +13,8 @@ export const STAGES = [
   { id: 'approved', label: 'Approved', hint: 'Ready to order' },
   { id: 'notreq', label: 'Not required', hint: 'No submission needed, order directly' },
   { id: 'ordered', label: 'Ordered', hint: 'PO placed, production not started' },
-  { id: 'production', label: 'Production', hint: 'Being made by the supplier' },
-  { id: 'waiting', label: 'Waiting for shipment', hint: 'Made, waiting to be shipped' },
+  { id: 'production', label: 'In production', hint: 'Being made by the supplier' },
+  { id: 'waiting', label: 'Waiting for shipment', hint: 'Production finished, ready to ship' },
   { id: 'shipping', label: 'Shipping', hint: 'Shipped, on the way to site' },
   { id: 'partial', label: 'Partly on site', hint: 'Some quantity delivered' },
   { id: 'onsite', label: 'On site', hint: 'Full quantity delivered' },
@@ -85,7 +85,7 @@ export function procurementOf(item: MatItem): ProcStage {
   const stored = storedBatches(item)
   if (!stored) return workbookProcurement(item)
   const q = qtyOf(item), st = stored.map(batchStage)
-  if (st.every((s) => s === 'onsite') || (q.total > 0 && q.onsite >= q.total)) return 'onsite'
+  if (st.every((s) => s === 'onsite')) return 'onsite'
   if (st.includes('onsite') || q.onsite > 0) return 'partial'
   for (const s of ['shipping', 'waiting', 'production'] as const) if (st.includes(s)) return s
   return !date(item, 'poActual') && q.po <= 0 ? 'none' : 'ordered'
@@ -150,10 +150,12 @@ export type AttentionId = (typeof ATTENTION)[number]['id']
 
 type Patch = Partial<Record<FieldKey, FieldValue>>
 const col = (item: MatItem, key: EditableColKey, value: string, patch: Patch) => { patch[key] = colPatchValue(item, key, value) }
-/** A cell edit relative to its imported value: null when it matches, so the override goes away. */
+/** A cell edit relative to its imported value: null when it matches (including 0 matching blank), so the override goes away. */
 export function cellPatch(item: MatItem, key: CellKey, value: number): FieldValue {
   const src = item.data.cells[key]
-  return src && 'v' in src && src.v === value ? null : value
+  if (!src) return value === 0 ? null : value
+  if ('v' in src && (src.v === value || (value === 0 && (src.v === null || src.v === '')))) return null
+  return value
 }
 
 /** Stages a person moves a material to directly; Partly on site comes from setting the quantity on site (`onsitePatch`). */
@@ -170,7 +172,8 @@ export function submissionPatch(item: MatItem, to: SubStage, on: string): Patch 
   if (to === 'notsub') {
     if (date(item, 'msActual') || isNa(text(item, 'msActual'))) col(item, 'msActual', '', patch)
     clearDate('msApproved')
-    col(item, 'msStatus', 'Not Yet Submit', patch)
+    const srcStatus = formatCol(item.data.cols.msStatus).trim()
+    col(item, 'msStatus', srcStatus ? 'Not Yet Submit' : '', patch)
   }
   // A resubmission is a new submission: it takes the date given, where a first submission keeps a date already recorded.
   if (to === 'review') { col(item, 'msActual', submissionOf(item) === 'revise' ? on : keep('msActual'), patch); clearDate('msApproved'); col(item, 'msStatus', 'Under Review', patch) }
@@ -219,9 +222,10 @@ export function procurementPatch(item: MatItem, to: Exclude<ProcStage, 'partial'
   if (to === 'none') { clearDate('poActual'); if (q.po > 0) setQty('po', 0); setQty('production', 0); setQty('shipping', 0); notOnSite() }
   if (to === 'ordered') { ordered(); setQty('production', 0); setQty('shipping', 0); notOnSite() }
   if (to === 'production' || to === 'waiting') { ordered(); produced(); setQty('shipping', 0); notOnSite() }
-  if (to === 'shipping') { ordered(); if (pctOf(item, 'shipping') <= 0) setQty('shipping', 1); notOnSite() }
+  if (to === 'shipping') { ordered(); produced(); if (pctOf(item, 'shipping') <= 0) setQty('shipping', 1); notOnSite() }
   if (to === 'onsite') {
     ordered()
+    produced()
     setQty('shipping', 0)
     // Raise the quantity to the total only when it is short; an over-delivery stays as counted.
     if (q.total > 0 && q.onsite < q.total) patch.onsite = cellPatch(item, 'onsite', q.total)
@@ -355,7 +359,30 @@ const PROC_STEP: Record<Exclude<ProcStage, 'partial'>, BatchStep | null> = { non
 export const DONE = 'done'
 export const isDone = (v: string | undefined) => v === DONE || isIsoDate(v)
 export type BatchStage = 'planned' | 'production' | 'waiting' | 'shipping' | 'onsite'
-export const BATCH_STAGE_LABEL: Record<BatchStage, string> = { planned: 'Not started', production: 'In production', waiting: 'Waiting for shipment', shipping: 'Shipping', onsite: 'On site' }
+export const BATCH_STAGE_LABEL: Record<BatchStage, string> = { planned: 'Ordered', production: 'In production', waiting: 'Waiting for shipment', shipping: 'Shipping', onsite: 'On site' }
+/** The five stages one batch moves through once ordered, in order (D-91). */
+export const BATCH_PROC_STAGES = ['ordered', 'production', 'waiting', 'shipping', 'onsite'] as const
+export type BatchProcStage = (typeof BATCH_PROC_STAGES)[number]
+
+/** The Procurement stage of one batch, accounting for whether the order itself has been placed. */
+export function batchProcStage(item: MatItem, b: Batch): Exclude<ProcStage, 'partial'> {
+  const st = batchStage(b)
+  if (st !== 'planned') return st
+  return !date(item, 'poActual') && qtyOf(item).po <= 0 ? 'none' : 'ordered'
+}
+/** Moves a single batch to `to` (keeping earlier recorded dates, clearing later ones) and syncs the workbook summary. */
+export function batchStagePatch(item: MatItem, batchId: string, to: BatchProcStage, on: string): Patch {
+  const step = PROC_STEP[to], upTo = step ? BATCH_STEP_KEYS.indexOf(step) : -1
+  const next = batchesOf(item).batches.map((b) => {
+    if (b.id !== batchId) return { ...b }
+    let out = upTo < BATCH_STEP_KEYS.length - 1 ? setBatchStep(b, BATCH_STEP_KEYS[upTo + 1]!, '') : { ...b }
+    if (step) out = setBatchStep(out, step, isDone(out[step]) ? out[step]! : on)
+    return out
+  })
+  const patch = batchesPatch(item, next, on), q = qtyOf(item)
+  if (!date(item, 'poActual') && q.po <= 0) { col(item, 'poActual', on, patch); if (q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
+  return patch
+}
 
 /** The batches a person has set up, or null for a material delivered as one (read from the workbook columns). */
 export function storedBatches(item: MatItem): Batch[] | null {
@@ -431,25 +458,36 @@ export function withNewBatch(item: MatItem): Batch[] {
  * workbook's own formula over them).
  */
 export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
-  const patch: Patch = { batches: next }
-  const latest = (list: (string | undefined)[]) => list.filter((v): v is string => isIsoDate(v)).sort().at(-1)
-  const plan = latest(next.map((b) => b.arrPlan))
-  if (plan && plan !== date(item, 'arrPlan')) col(item, 'arrPlan', plan, patch)
+  const only = next.length === 1 ? next[0]! : null
+  const keepStored = !only || isIsoDate(only.start) || isIsoDate(only.made) || isIsoDate(only.ship)
+  const patch: Patch = { batches: keepStored ? next : null }
+  if (!keepStored && only) {
+    // Collapsing back to one batch with no batch-only actual dates: restore plan dates to the flat columns so no stale `batches` edit stays behind.
+    for (const st of BATCH_STEPS) {
+      const plan = isIsoDate(only[st.plan]) ? only[st.plan]! : ''
+      if (plan !== (date(item, st.col) ?? '')) col(item, st.col, plan, patch)
+    }
+  } else {
+    const latest = (list: (string | undefined)[]) => list.filter((v): v is string => isIsoDate(v)).sort().at(-1)
+    const plan = latest(next.map((b) => b.arrPlan))
+    if (plan && plan !== date(item, 'arrPlan')) col(item, 'arrPlan', plan, patch)
+  }
   const shape = (list: Batch[]) => JSON.stringify(list.map((b) => [b.qty ?? null, batchStage(b)]))
-  if (storedBatches(item) && shape(batchesOf(item).batches) === shape(next)) return patch
+  if (storedBatches(item) && keepStored && shape(batchesOf(item).batches) === shape(next)) return patch
   const q = qtyOf(item), base = orderBase(q), qty = batchQty(next, base), st = next.map(batchStage)
   const share = (test: (s: BatchStage) => boolean) => next.reduce((sum, _, i) => sum + (test(st[i]!) ? qty[i]! : 0), 0)
   const setCell = (key: 'po' | 'onsite' | 'production' | 'shipping', value: number) => { if (n(effective(item)[key]) !== value) patch[key] = cellPatch(item, key, value) }
   const all = st.every((s) => s === 'onsite')
   // A batch under way means the order was placed; one already ordered by quantity keeps its (missing) date rather than a made-up one.
   if (st.some((s) => s !== 'planned') && !date(item, 'poActual') && q.po <= 0) { col(item, 'poActual', on, patch); if (q.total > 0) setCell('po', q.total) }
-  if (all) col(item, 'arrActual', latest(next.map((b) => b.arr)) ?? date(item, 'arrActual') ?? on, patch)
+  const latestArr = next.map((b) => b.arr).filter((v): v is string => isIsoDate(v)).sort().at(-1)
+  if (all) col(item, 'arrActual', latestArr ?? date(item, 'arrActual') ?? on, patch)
   else if (date(item, 'arrActual')) col(item, 'arrActual', '', patch)
   if (base > 0) {
     setCell('onsite', all ? Math.max(q.onsite, q.total > 0 ? q.total : base) : round3(share((s) => s === 'onsite')))
     setCell('production', round3(Math.min(1, share((s) => s !== 'planned') / base)))
     setCell('shipping', round3(Math.min(1, share((s) => s === 'shipping') / base)))
-    setPct(item, 'waiting', null, patch)
+    setPct(item, 'waiting', round3(Math.min(1, share((s) => s === 'waiting') / base)), patch)
   }
   return patch
 }
