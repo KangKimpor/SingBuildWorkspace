@@ -1,17 +1,17 @@
 # Graph Report - kimpor-workspace  (2026-11-30)
 
 ## Corpus Check
-- 510 files · ~721,769 words
+- 511 files · ~722,031 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 40 file(s) not represented in the graph (top: .css 28, (none) 5, .toml 4)
 
 ## Summary
-- 6058 nodes · 13814 edges · 280 communities (252 shown, 28 thin omitted)
+- 6059 nodes · 13814 edges · 281 communities (252 shown, 29 thin omitted)
 - Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 513 edges (avg confidence: 0.9)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d4124d36`
+- Built from commit: `1d79fd2e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -282,7 +282,7 @@
 6. `fixtureActivities()` - 50 edges
 7. `react-router-dom` - 44 edges
 8. `lucide-react` - 42 edges
-9. `connectSSE()` - 37 edges
+9. `calculate()` - 37 edges
 10. `connectSSE()` - 37 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -300,7 +300,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (280 total, 28 thin omitted)
+## Communities (281 total, 29 thin omitted)
 
 ### Community 0 - "index.ts"
 Cohesion: 0.04
@@ -1311,21 +1311,21 @@ Cohesion: 0.50
 Nodes (4): Debugging Animations, Frame-by-frame inspection, Slow motion testing, Test on real devices
 
 ## Knowledge Gaps
-- **28 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Layout()` connect `Layout` to `PhoneProjects.tsx`, `Scan mode (approach C: auto-extract, then confirm descriptive language)`?**
-  _High betweenness centrality (0.068) - this node is a cross-community bridge._
+  _High betweenness centrality (0.066) - this node is a cross-community bridge._
 - **Should `index.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.03720779220779221 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `index.ts` to `package.json`, `MatItems.tsx`, `NbcActivity`, `AuthGate.tsx`, `MatSourcePanel.tsx`, `Design.tsx`, `dependencies`, `index.ts`, `scripts`, `PhoneProjects.tsx`, `PhoneProgress.tsx`, `Overview.tsx`, `NbcActivity`, `NbcActivity`, `NbcProject.tsx`, `MaterialTracker.tsx`, `n`, `main.tsx`, `index.tsx`, `MatCells.tsx`, `AppShell.tsx`?**
-  _High betweenness centrality (0.048) - this node is a cross-community bridge._
+- **Why does `vitest` connect `NbcActivity` to `package.json`, `index.ts`, `workbookExport.ts`, `NbcActivity`, `Impeccable Documenter`, `reportPatch.test.ts`, `Overlays.tsx`, `scripts`, `PhoneProjects.tsx`, `vite.config.ts`, `sync.ts`, `normalize.ts`, `install.ts`, `Overview.tsx`, `NbcActivity`, `NbcActivity`, `NbcProject.tsx`, `submissions.ts`, `main.tsx`, `MatCells.tsx`?**
+  _High betweenness centrality (0.049) - this node is a cross-community bridge._
 - **Should `extract` be split into smaller, more focused modules?**
   _Cohesion score 0.1225296442687747 - nodes in this community are weakly interconnected._
-- **Why does `vitest` connect `NbcActivity` to `package.json`, `index.ts`, `workbookExport.ts`, `NbcActivity`, `Impeccable Documenter`, `reportPatch.test.ts`, `Overlays.tsx`, `scripts`, `PhoneProjects.tsx`, `vite.config.ts`, `sync.ts`, `normalize.ts`, `install.ts`, `Overview.tsx`, `NbcActivity`, `NbcActivity`, `NbcProject.tsx`, `submissions.ts`, `main.tsx`, `MatCells.tsx`?**
-  _High betweenness centrality (0.046) - this node is a cross-community bridge._
+- **Why does `react` connect `index.ts` to `package.json`, `MatItems.tsx`, `NbcActivity`, `AuthGate.tsx`, `MatSourcePanel.tsx`, `Design.tsx`, `dependencies`, `index.ts`, `scripts`, `PhoneProjects.tsx`, `PhoneProgress.tsx`, `Overview.tsx`, `NbcActivity`, `NbcActivity`, `NbcProject.tsx`, `MaterialTracker.tsx`, `n`, `main.tsx`, `index.tsx`, `MatCells.tsx`, `AppShell.tsx`?**
+  _High betweenness centrality (0.045) - this node is a cross-community bridge._
 - **Should `MatItems.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.03711843711843712 - nodes in this community are weakly interconnected._
 - **Should `public.kw_nbc_activities` be split into smaller, more focused modules?**
