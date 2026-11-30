@@ -29,7 +29,6 @@ type PopType = 'sub' | 'proc' | 'next' | 'qty' | 'owner' | 'note' | 'filter-owne
 interface PopOpts { field?: QtyField; team?: Team; batchId?: string }
 interface Pop extends PopOpts { type: PopType; id: string | null; anchor: HTMLElement }
 interface Toast { message: string; undo?: { id: string; patch: Patch }[]; key: number }
-/** A team's note for one week. `week` is '' for the workbook's own Procurement Remarks cell (D-97), the oldest Purchase note. */
 interface Note { team: Team; week: string; body: string; by?: string }
 
 const NUM = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
@@ -54,7 +53,7 @@ function fullDate(iso: string): string {
   if (hit === undefined) { hit = DAY_MONTH_YEAR.format(asDate(iso)); FULL_DATE_CACHE.set(iso, hit) }
   return hit
 }
-const weekName = (week: string, current: string) => week === '' ? 'Workbook remark' : week === current ? 'This week' : week === addDaysIso(current, -7) ? 'Last week' : `Week of ${shortDate(week)}`
+const weekName = (week: string, current: string) => week === current ? 'This week' : week === addDaysIso(current, -7) ? 'Last week' : `Week of ${shortDate(week)}`
 /** "just now", "5m ago", "3h ago", "2d ago", "3w ago". */
 function ago(at: string, now = Date.now()) {
   const m = Math.round((now - Date.parse(at)) / 6e4)
@@ -237,7 +236,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
   const tree = useMemo(() => sectionTree(rows), [rows])
   const changed = useMemo(() => changedCells(rows, state.remarks, state.week), [rows, state.remarks, state.week])
   // Decoupled from `byId` so editing any row field keeps the same Note[] references for all rows with notes (D-94).
-  const appNotes = useMemo(() => {
+  const notes = useMemo(() => {
     const out = new Map<string, Note[]>()
     for (const [key, body] of Object.entries(state.remarks)) {
       if (!body.trim()) continue
@@ -251,21 +250,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onOpenSource,
     for (const list of out.values()) list.sort((a, b) => b.week.localeCompare(a.week) || (a.team === 'pm' ? -1 : 1))
     return out
   }, [state.remarks, state.remarkBy, state.people])
-  // The workbook's Procurement Remarks (D-97) follow the app's Purchase notes. The lists are cached per item data and per app
-  // list, so an edit elsewhere keeps every row's Note[] reference and memo(Row) holds.
-  const notes = useMemo(() => {
-    const out = new Map(appNotes)
-    for (const i of items) {
-      const wb = workbookNotes(i)
-      if (!wb) continue
-      const app = appNotes.get(i.id)
-      if (!app) { out.set(i.id, wb); continue }
-      let merged = MERGED_NOTES.get(app)
-      if (!merged || merged[merged.length - 1] !== wb[0]) { merged = [...app, wb[0]!]; MERGED_NOTES.set(app, merged) }
-      out.set(i.id, merged)
-    }
-    return out
-  }, [appNotes, items])
   const hasOwner = sheet !== 'mep'
   const people = useMemo(() => state.people ?? {}, [state.people])
   /** This sheet's recent activity, newest first. */
@@ -1266,17 +1250,6 @@ const QTY_FIELDS: [QtyField, string][] = [['total', 'BOQ'], ['po', 'Ordered'], [
 const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 })
 const boxNumber = (v: number) => Math.abs(v) >= 1e6 ? COMPACT.format(v) : NUM.format(v)
 const QTY_LABEL: Record<QtyField, string> = { total: 'Total by BOQ', po: 'Ordered', shd: 'Approved SHD', onsite: 'On site' }
-const WORKBOOK_NOTES = new WeakMap<MatItem['data'], Note[]>()
-const MERGED_NOTES = new WeakMap<Note[], Note[]>()
-/** The workbook's Procurement Remarks cell as a Purchase note (D-97), or undefined when the cell is empty. */
-function workbookNotes(item: MatItem): Note[] | undefined {
-  const raw = item.data.cols.procRemarks
-  const body = raw == null ? '' : String(raw).trim()
-  if (!body) return undefined
-  let list = WORKBOOK_NOTES.get(item.data)
-  if (!list || list[0]!.body !== body) { list = [{ team: 'purchase', week: '', body }]; WORKBOOK_NOTES.set(item.data, list) }
-  return list
-}
 /**
  * One team's note for its List column (D-80): the latest note, up to three lines, in full ink when it is this week's and
  * quieter when it is older. It stays until a newer note replaces it; the popover shows the two before it.
