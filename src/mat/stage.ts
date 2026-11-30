@@ -464,7 +464,7 @@ export type DateTarget = { col: EditableColKey } | { batch: string; field: Batch
  */
 export interface Stone {
   key: string
-  group: 'submission' | 'order' | 'batch'
+  group: 'submission' | 'sample' | 'order' | 'batch'
   title: string
   /** What the step asks for while it is the one the material is at ("Place order", not "Order placed"). */
   todo: string
@@ -487,6 +487,7 @@ export function stonesOf(item: MatItem, today: string): Stone[] {
   const iso = (key: EditableColKey) => date(item, key) ?? ''
   const raw = (key: EditableColKey) => { const v = text(item, key); return v && !isIsoDate(effectiveCol(item, key)) ? v : '' }
   const sub = submissionOf(item), proc = procurementOf(item), submitted = iso('msActual'), noSub = sub === 'notreq'
+  const sampleSent = iso('ssActual'), sampleApproved = !!iso('ssApproved') || /^approved/i.test(raw('ssApproved')), noSample = sampleSkipped(item)
   const out: Stone[] = []
   const add = ({ reached, skip, ...s }: StoneInput) => {
     const colAt = s.doneAt && 'col' in s.doneAt ? s.doneAt.col : null
@@ -496,7 +497,8 @@ export function stonesOf(item: MatItem, today: string): Stone[] {
   }
   add({ key: 'submitted', group: 'submission', title: 'Material submitted', todo: 'Submit material', plan: iso('msPlan'), planAt: { col: 'msPlan' }, doneAt: { col: 'msActual' }, reached: sub !== 'notsub' && !noSub, skip: noSub })
   add({ key: 'approved', group: 'submission', title: 'Material approved', todo: sub === 'revise' ? 'Resubmit' : 'Get approval', plan: submitted ? addDaysIso(submitted, sub === 'revise' ? 10 : 14) : '', planAt: null, doneAt: { col: 'msApproved' }, reached: sub === 'approved', skip: noSub, sub: text(item, 'msStatus') })
-  add({ key: 'sample', group: 'submission', title: 'Sample approved', todo: 'Get sample approved', plan: iso('ssPlan'), planAt: { col: 'ssPlan' }, doneAt: { col: 'ssApproved' }, reached: /^approved/i.test(raw('ssApproved')), skip: sampleSkipped(item) })
+  add({ key: 'sampleSub', group: 'sample', title: 'Sample submitted', todo: 'Submit sample', plan: iso('ssPlan'), planAt: { col: 'ssPlan' }, doneAt: { col: 'ssActual' }, reached: !!sampleSent || sampleApproved, skip: noSample })
+  add({ key: 'sample', group: 'sample', title: 'Sample approved', todo: 'Get sample approved', plan: sampleSent ? addDaysIso(sampleSent, 14) : '', planAt: null, doneAt: { col: 'ssApproved' }, reached: sampleApproved, skip: noSample })
   add({ key: 'ordered', group: 'order', title: 'Order placed', todo: 'Place order', plan: iso('poPlan'), planAt: { col: 'poPlan' }, doneAt: { col: 'poActual' }, reached: proc !== 'none', skip: false })
   const { batches, stored } = batchesOf(item), count = batches.length
   batches.forEach((b, index) => BATCH_STEPS.forEach((st, si) => {
@@ -506,7 +508,7 @@ export function stonesOf(item: MatItem, today: string): Stone[] {
       key: `${b.id}:${st.key}`, group: 'batch', title: st.key === 'arr' && count === 1 ? 'Fully on site' : st.title, todo, plan,
       due: BATCH_STEPS.slice(si).map((x) => b[x.plan]).find((p): p is string => isIsoDate(p)) ?? '',
       planAt: stored ? { batch: b.id, field: st.plan } : { col: st.col },
-      doneAt: stored ? { batch: b.id, field: st.key } : st.key === 'arr' ? { col: 'arrActual' } : null,
+      doneAt: stored ? { batch: b.id, field: st.key } : st.key === 'arr' ? { col: 'arrActual' } : { batch: b.id, field: st.key },
       batch: { id: b.id, index, count, step: st.key, stored, stage: st.stage },
       date: isIsoDate(v) ? v : '', note: !stored && st.key === 'arr' ? raw('arrActual') : '',
       reached: BATCH_STEP_KEYS.slice(si).some((k) => isDone(b[k])), skip: false,
@@ -521,8 +523,9 @@ const open = (s: Stone) => !s.done && !s.skipped
  * flow) and, once the order is placed, submission steps nobody recorded (the material has moved on without them).
  */
 export function mainStone(stones: Stone[]): Stone | null {
-  const ordered = stones.some((s) => s.group !== 'submission' && s.done)
-  return stones.find((s) => open(s) && s.key !== 'sample' && !(ordered && s.group === 'submission')) ?? null
+  const ordered = stones.some((s) => (s.group === 'order' || s.group === 'batch') && s.done)
+  return stones.find((s) => open(s) && s.group !== 'sample' && !(ordered && s.group === 'submission')) ?? null
 }
-/** The step a material is at: the main step, else the sample when it is all that is left. */
-export const currentStone = (stones: Stone[]) => mainStone(stones) ?? stones.find((s) => open(s) && s.key === 'sample') ?? null
+/** The step a material is at: the main step, else an open sample step only when a sample plan or submission was tracked. */
+export const currentStone = (stones: Stone[]) =>
+  mainStone(stones) ?? stones.find((s) => open(s) && s.group === 'sample' && (!!s.plan || stones.some((x) => x.group === 'sample' && x.done))) ?? null

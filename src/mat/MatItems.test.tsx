@@ -139,11 +139,12 @@ test('Procurement stages include Production, Waiting for shipment and Shipping',
 test('the row shows the timeline points and all four quantities with Total by BOQ', async () => {
   open()
   const x1 = await row('XX-01')
-  // Approved by status (no dates), so submitted and approved; ordered; the sample, shipping and arrival are not reached.
+  // Approved by status (no dates), so submitted and approved; ordered; sample, production, shipping and arrival are not reached.
   expect(within(x1).getByRole('button', { name: /^Timeline: Material submitted, Material approved, Order placed\. Next: Start production, No plan date/ })).toBeInTheDocument()
-  // One segment per step (D-80, D-89): Submission 3, Order 1, one batch 4; done steps green, the current one in its urgency colour.
-  expect(x1.querySelectorAll('.mi-tm-bar i')).toHaveLength(8)
-  expect(x1.querySelectorAll('.mi-tm-g')).toHaveLength(3)
+  // One segment per step (D-90): Submission 2, Sample 2, Order 1, Delivery 4; phase labels shown above each group.
+  expect(x1.querySelectorAll('.mi-tm-bar i')).toHaveLength(9)
+  expect(x1.querySelectorAll('.mi-tm-g')).toHaveLength(4)
+  for (const phase of ['Sub', 'Sample', 'Order', 'Delivery']) expect(within(x1).getByText(phase)).toBeInTheDocument()
   expect(x1.querySelector('.mi-tm-bar i[title^="Order placed"]')).toHaveAttribute('data-state', 'done')
   expect(x1.querySelector('.mi-tm-n')).toBeNull()
   for (const name of ['Total by BOQ: 10. Change', 'Ordered: 4. Change', 'Approved SHD: 0. Change', 'On site: 0. Change']) expect(within(x1).getByRole('button', { name })).toBeInTheDocument()
@@ -222,7 +223,7 @@ test('the on-site popover sets the total on site', async () => {
   expect(screen.getByText('On site updated')).toBeInTheDocument()
 })
 
-test('the timeline cell says Place order before an order is placed, and its popover edits plan dates and skips stages', async () => {
+test('the timeline cell says Place order before an order is placed, and its popover edits dates, marks steps done and skips stages', async () => {
   vi.mocked(fetchPackage).mockResolvedValue(load([
     section('s1', 1, 'Wall Finishing'),
     material('x1', 2, 'XX-01', 0, { data: { ...material('x1', 2, 'XX-01', 0).data, cols: { ...material('x1', 2, 'XX-01', 0).data.cols, poPlan: '2025-10-07' } } }),
@@ -231,22 +232,25 @@ test('the timeline cell says Place order before an order is placed, and its popo
   const x1 = await row('XX-01')
   expect(within(x1).getByText('Place order')).toBeInTheDocument()
   expect(within(x1).queryByText('Order placed')).toBeNull()
-  // One small chip carries the lateness; the plan date sits beside it (D-74).
+  // One small chip carries the lateness; the plan date sits beside it (D-74, D-90).
   expect(within(x1).getByText(/^\d+d late$/)).toHaveAttribute('data-tone', 'late')
   expect(within(x1).getByTitle('Planned 7 Oct')).toHaveTextContent(/^7 Oct$/)
   expect(x1.querySelector('.mi-tm-bar i[title^="Order placed"]')).toHaveAttribute('data-state', 'late')
   fireEvent.click(within(x1).getByText('Place order'))
   const pop = await screen.findByRole('dialog', { name: 'Timeline' })
-  for (const title of ['Material submitted', 'Material approved', 'Sample approved', 'Order placed', 'Production finished', 'Shipped', 'Fully on site']) expect(within(pop).getByText(title)).toBeInTheDocument()
-  expect(within(pop).queryByRole('button', { name: /Done today|Yesterday|Mark shipped/ })).toBeNull()
-  // Approval has no plan column (it is due 14 days after submission); Production and Shipped have their own plan dates (D-88).
-  expect(within(pop).queryByRole('button', { name: /^Material approved/ })).toBeNull()
-  expect(within(pop).getByRole('button', { name: /^Shipped/ })).toBeInTheDocument()
-  expect(within(pop).getByRole('button', { name: /^Order placed/ })).toHaveAttribute('aria-expanded', 'true')
-  fireEvent.change(within(pop).getByLabelText('Order placed plan date'), { target: { value: '2026-12-15' } })
+  // All 9 stages are present across Submission, Sample, Order and Production & Delivery (D-90).
+  for (const title of ['Material submitted', 'Material approved', 'Sample submitted', 'Sample approved', 'Place order', 'Production started', 'Production finished', 'Shipped', 'Fully on site']) {
+    expect(within(pop).getByText(title)).toBeInTheDocument()
+  }
+  expect(within(pop).getByRole('button', { name: /^Place order/ })).toHaveAttribute('aria-expanded', 'true')
+  // A complete 20xx date saves immediately without closing the popover, while an incomplete year is ignored.
+  fireEvent.change(within(pop).getByLabelText('Order placed plan date'), { target: { value: '0002-12-15' } })
   expect(saveFields).not.toHaveBeenCalled()
-  fireEvent.click(within(pop).getByRole('button', { name: 'Save' }))
+  fireEvent.change(within(pop).getByLabelText('Order placed plan date'), { target: { value: '2026-12-15' } })
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { poPlan: '2026-12-15' }))
+  // Steps can be marked done directly from the popover.
+  fireEvent.click(within(pop).getByRole('button', { name: 'Mark order placed done' }))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ poActual: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })))
 })
 
 test('the timeline follows the status: moving Procurement to Shipping reaches the Shipped step', async () => {
@@ -282,9 +286,10 @@ test('the detail panel opens from the name, shows one timeline following both st
   fireEvent.click(await screen.findByRole('button', { name: /Sample panel XX-01$/ }))
   const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
   expect(within(panel).getByText('Material submitted')).toBeInTheDocument()
-  expect(within(panel).getByText('Every step, by batch')).toBeInTheDocument()
+  expect(within(panel).getByText('Sample submitted')).toBeInTheDocument()
+  expect(within(panel).getByText('3 of 9 stages')).toBeInTheDocument()
   expect(within(panel).getByRole('button', { name: 'Mark production started done' })).toBeInTheDocument()
-  expect(panel.querySelectorAll('.mi-st')).toHaveLength(8)
+  expect(panel.querySelectorAll('.mi-st')).toHaveLength(9)
   expect(within(panel).getByRole('button', { name: /Split into batches/ })).toBeInTheDocument()
   expect(within(panel).getByLabelText('Total by BOQ')).toBeInTheDocument()
   expect(within(panel).getByText('Lead time 3 weeks')).toBeInTheDocument()
@@ -379,9 +384,10 @@ test('List groups materials under the same nested sections as the Sheet, and col
   await row('XX-01')
   const group = (name: string) => screen.getByRole('button', { name: new RegExp(name) })
   const wallRow = group('Wall Finishing').closest('[role="row"]') as HTMLElement
-  expect(within(group('Wall Finishing')).getByText('1')).toBeInTheDocument()
-  // No material count on section headers (D-71).
-  expect(within(wallRow).queryByText('2')).toBeNull()
+  // Project Progress hierarchy (D-90): section number in leading column, plain count beside the title, no late indicator.
+  expect(within(wallRow).getByText('1')).toHaveClass('mi-grp-no')
+  expect(within(wallRow).getByText('2')).toHaveClass('mi-grp-n')
+  expect(within(wallRow).queryByText(/late/i)).toBeNull()
   expect(group('L23 Club Lounge')).toHaveAttribute('title', '1 Wall Finishing › 1.1 L23 Club Lounge')
   expect(group('Stone/Marble').closest('[role="row"]')).toHaveAttribute('data-depth', '2')
   // Clicking the band background outside the chevron/title button does not collapse the section.
@@ -559,11 +565,23 @@ test('a material splits into batches, each with its own steps, and a batch step 
   const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
   fireEvent.click(within(panel).getByRole('button', { name: /Split into batches/ }))
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2 }, { id: 'b2', qty: 2 }] })))
-  await waitFor(() => expect(panel.querySelectorAll('.mi-st')).toHaveLength(12))
+  await waitFor(() => expect(panel.querySelectorAll('.mi-st')).toHaveLength(13))
   expect(within(panel).getByRole('region', { name: 'Batch 2' })).toBeInTheDocument()
   fireEvent.click(within(within(panel).getByRole('region', { name: 'Batch 1' })).getByRole('button', { name: /^Mark batch 1/ }))
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2, start: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) }, { id: 'b2', qty: 2 }], production: 0.5 })))
   const x1 = document.querySelector<HTMLElement>('[data-mi-row="x1"]')!
   expect(within(x1).getByText('2 batches')).toBeInTheDocument()
   expect(within(x1).getByRole('button', { name: /^Procurement: Production, 2 batches/ })).toBeInTheDocument()
+})
+
+test('the panel timeline collapses skipped Sample and lets done steps be undone', async () => {
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: /Sample panel XX-01$/ }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  const sample = within(panel).getByRole('region', { name: 'Sample' })
+  fireEvent.click(within(sample).getByRole('button', { name: 'Skip' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { ssApproved: 'N/A' }))
+  expect(within(sample).getByText('Sample approval not required.')).toBeInTheDocument()
+  fireEvent.click(within(panel).getByRole('button', { name: 'Undo order placed' }))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ po: 0 })))
 })

@@ -206,3 +206,17 @@ test('moving Procurement moves every batch, keeping dates already recorded', () 
   ])
   expect(procurementPatch(it, 'ordered', '2026-11-25').batches).toEqual([{ id: 'b1', qty: 6 }, { id: 'b2', qty: 4 }])
 })
+
+test('timeline includes Sample submitted and Sample approved in their own group, and skipping sample skips both (D-90)', () => {
+  const it = item({ msStatus: 'Approved', ssPlan: '2026-10-01', ssActual: '2026-10-05' }, [10, 0, 0])
+  const stones = stonesOf(it, '2026-11-25')
+  expect(stones.map((s) => s.key)).toEqual(['submitted', 'approved', 'sampleSub', 'sample', 'ordered', 'b1:start', 'b1:made', 'b1:ship', 'b1:arr'])
+  const sampleSub = stones.find((s) => s.key === 'sampleSub')!
+  const sampleApp = stones.find((s) => s.key === 'sample')!
+  expect(sampleSub).toMatchObject({ group: 'sample', plan: '2026-10-01', date: '2026-10-05', done: true })
+  expect(sampleApp).toMatchObject({ group: 'sample', plan: '2026-10-19', done: false, late: true })
+
+  // Skipping sample skips both sample steps.
+  const skipped = item({ msStatus: 'Approved', ssApproved: 'N/A' }, [10, 0, 0])
+  expect(stonesOf(skipped, '2026-11-25').filter((s) => s.group === 'sample').every((s) => s.skipped)).toBe(true)
+})
