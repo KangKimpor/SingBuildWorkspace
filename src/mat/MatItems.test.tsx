@@ -227,6 +227,49 @@ test('Total by BOQ asks before it changes, and Cancel keeps it', async () => {
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { total: 12 }))
 })
 
+test('Total by BOQ in the panel also asks before it changes (D-104)', async () => {
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: /Sample panel XX-01$/ }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  const boq = within(panel).getByLabelText('Total by BOQ')
+  // Locked: it cannot be typed into until the change is confirmed.
+  expect(boq).toHaveAttribute('readonly')
+  fireEvent.click(boq)
+  const ask = await within(panel).findByRole('group', { name: 'Change Total by BOQ?' })
+  fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+  expect(boq).toHaveAttribute('readonly')
+  fireEvent.click(boq)
+  fireEvent.click(within(await within(panel).findByRole('group', { name: 'Change Total by BOQ?' })).getByRole('button', { name: 'Edit BOQ' }))
+  expect(boq).not.toHaveAttribute('readonly')
+  expect(saveFields).not.toHaveBeenCalled()
+  fireEvent.change(boq, { target: { value: '12' } })
+  fireEvent.blur(boq)
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { total: 12 }))
+  // Saved, it locks again.
+  expect(boq).toHaveAttribute('readonly')
+})
+
+test('one person typed two ways is one owner in the filter, groups and panel (D-104)', async () => {
+  const pic = (id: string, pos: number, code: string, name: string) => {
+    const m = material(id, pos, code, 4)
+    return { ...m, data: { ...m.data, cols: { ...m.data.cols, pic: name } } }
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    section('s1', 1, 'Wall Finishing'),
+    pic('x1', 2, 'XX-01', 'Lychhinh'), pic('x2', 3, 'XX-02', 'LyChhinh'), pic('x3', 4, 'XX-03', 'Lychhinh'),
+  ]))
+  open()
+  await row('XX-01')
+  fireEvent.click(screen.getByRole('button', { name: /^Owner/ }))
+  const pop = await screen.findByRole('dialog', { name: 'Filter by owner' })
+  expect(within(pop).getAllByRole('button', { name: /chhinh/i })).toHaveLength(1)
+  fireEvent.click(within(pop).getByRole('button', { name: 'Lychhinh' }))
+  await waitFor(() => expect(document.querySelectorAll('[data-mi-row]')).toHaveLength(3))
+  fireEvent.click(within(document.querySelector<HTMLElement>('[data-mi-row="x2"]')!).getByRole('button', { name: /Sample panel XX-02$/ }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-02 details' })
+  expect(within(panel).getByRole('button', { name: 'Owner: Lychhinh. Change' })).toBeInTheDocument()
+})
+
 test('Purchase and PM notes live in separate columns and each opens its own team tab', async () => {
   open()
   const x1 = await row('XX-01')
@@ -481,6 +524,7 @@ test('the List photo column shows the approved sample, and flags a material with
     section('s1', 1, 'Wall Finishing'),
     material('x1', 2, 'XX-01', 4, { data: { ...material('x1', 2, 'XX-01', 4).data, images: { image: ['sub.webp'], sample: ['abc.webp'] } } }),
     material('x2', 3, 'XX-02', 4, { data: { ...material('x2', 3, 'XX-02', 4).data, images: { image: ['sub.webp'] } } }),
+    material('x3', 4, 'XX-03', 4),
   ]))
   open()
   const x1 = await row('XX-01')
@@ -488,10 +532,12 @@ test('the List photo column shows the approved sample, and flags a material with
   expect(thumb.querySelector('img')).toHaveAttribute('src', '/mat/abc.webp')
   // The code leads the second line in bold; the location follows it instead of the brand.
   expect(within(x1).getByText('XX-01').tagName).toBe('B')
-  // A submission image alone is not an approved sample.
+  // Without an approved sample the submitted photo shows with an Unapproved tag (D-104); with no photo at all, a tag box.
   const x2 = await row('XX-02')
-  expect(within(x2).getByText('Missing sample approval')).toBeInTheDocument()
-  expect(within(x2).queryByRole('button', { name: /View approved sample/ })).toBeNull()
+  const submitted = within(x2).getByRole('button', { name: 'View submitted photo of Sample panel XX-02, sample approval missing' })
+  expect(submitted.querySelector('img')).toHaveAttribute('src', '/mat/sub.webp')
+  expect(within(submitted).getByText('Unapproved')).toBeInTheDocument()
+  expect(within(await row('XX-03')).getByText('Missing sample approval')).toBeInTheDocument()
   fireEvent.click(thumb)
   expect(await screen.findByRole('dialog', { name: 'Sample panel XX-01 · approved sample' })).toBeInTheDocument()
 })
@@ -734,7 +780,7 @@ test('missing plan dates are highlighted in the List and on the step due now in 
   ]))
   open()
   const x1 = await row('XX-01')
-  expect(within(x1).getByText('Set plan')).toHaveAttribute('data-tone', 'missing')
+  expect(within(x1).getByText('Set plan date')).toHaveAttribute('data-tone', 'missing')
   expect(screen.queryByRole('button', { name: /^Missing plan/ })).toBeNull()
 
   fireEvent.click(within(x1).getByRole('button', { name: /Sample panel XX-01$/ }))
@@ -785,12 +831,18 @@ test('Add material creates a new item in the selected section and opens its pane
   expect(await screen.findByRole('complementary', { name: 'Custom brass trim details' })).toBeInTheDocument()
 })
 
-test('an active material can be switched to Omitted and restored from the Detail Panel (D-100)', async () => {
+test('an active material can be switched to Omitted after confirming, and restored from the Detail Panel (D-100, D-105)', async () => {
   open()
   const x1 = await row('XX-01')
   fireEvent.click(within(x1).getByRole('button', { name: /Sample panel XX-01$/ }))
   const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
   fireEvent.click(within(panel).getByRole('button', { name: 'Omit' }))
+  // Omitting asks first; Cancel changes nothing.
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Omit this material?' })).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Omit this material?' })).toBeNull())
+  expect(saveFields).not.toHaveBeenCalled()
+  fireEvent.click(within(panel).getByRole('button', { name: 'Omit' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Omit this material?' })).getByRole('button', { name: 'Omit material' }))
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { mark: 'omit' }))
   expect(within(panel).getByRole('note')).toHaveTextContent(/Omitted/)
   expect(within(x1).getAllByText('Omitted').length).toBe(2)

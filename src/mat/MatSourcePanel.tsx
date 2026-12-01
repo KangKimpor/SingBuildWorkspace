@@ -16,6 +16,7 @@ import {
 } from './formulas'
 import { deleteMatImages, isStorageRef, MAX_IMAGES_PER_SET, uploadMatImage, useMatImageSrc } from './images'
 import type { OnFields } from './MatCells'
+import { PicField } from './PicField'
 import { SOURCE_COLS } from './types'
 import type { FieldKey, FieldValue, ImageSet, MatItem } from './types'
 
@@ -97,7 +98,6 @@ function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFo
   const [saveError, setSaveError] = useState<string | null>(null)
   const uploadedInSession = useRef<string[]>([])
   const savedCleanly = useRef(false)
-  const picListId = useId()
   const formId = useId()
   const omitId = useId()
 
@@ -227,11 +227,7 @@ function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFo
       </label>
       <div className="mat-source-grid">
         {item.sheet !== 'mep' && <>
-          <label className="mat-field">
-            <span>Person In Charge</span>
-            <input list={picListId} value={draft.pic} maxLength={MAX_SHORT_TEXT} onChange={(e) => setCol('pic', e.target.value)}/>
-          </label>
-          <datalist id={picListId}>{picOptions.map((p) => <option key={p} value={p}>{p}</option>)}</datalist>
+          <PicField label="Person In Charge" value={draft.pic} options={picOptions} onChange={(v) => setCol('pic', v)}/>
         </>}
         <label className="mat-field">
           <span>BP02 Mat Approval</span>

@@ -2158,3 +2158,53 @@ div.mi-tlp-row { cursor: default; }
   .mi-tx-chev, .mi .mi-tx-btn, .mi-panel .mi-ph-act, .mi-panel .mi-ph-owner-btn { transition: none; }
   .mi .mi-tx-btn:active:not(:disabled), .mi-panel .mi-ph-act:active { transform: none; }
 }
+
+/* ---------------- D-104: submitted photo with an Unapproved tag, BOQ lock, owner pill, phase icons ---------------- */
+
+/* A material without an approved sample shows its submitted photo with a small amber tag along the bottom. */
+.mi-thumb[data-unapproved] { box-shadow: inset 0 0 0 1px rgb(178 120 0 / 0.55); }
+.mi-thumb-tag {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 0 2px; background: rgb(255 204 0 / 0.94); color: #3d2e00;
+  font-size: 8.5px; font-weight: 700; line-height: 1.15; letter-spacing: 0.01em; text-align: center; white-space: nowrap;
+}
+
+/* Total by BOQ in the panel is locked until "Edit BOQ" is confirmed. */
+.mi .mi-qcell[data-locked], .mi .mi-qcell[data-locked] > label, .mi .mi-qcell[data-locked] input { cursor: pointer; }
+.mi .mi-qcell[data-locked]:hover { background: rgb(118 118 128 / 0.06); }
+.mi .mi-qcell[data-locked]:focus-within { background: transparent; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.16), 0 0 0 3px rgb(0 113 227 / 0.14); }
+
+/* Owner pill hugs the name. */
+.mi-panel .mi-ph-owner-btn { padding-inline-end: 11px; }
+
+/* Phase icons: a rounded tile in the phase's state — green when finished, blue while in progress, grey before it starts. */
+.mi-tx { --tx-mark: 24px; }
+.mi-tx-mark {
+  width: 24px; height: 24px; border: 0; border-radius: 7px; background: rgb(118 118 128 / 0.12); color: var(--mi-ink-3);
+}
+.mi-tx-mark[data-state='done'] { background: #34c759; color: #fff; }
+.mi-tx-mark[data-state='now'] { background: rgb(0 113 227 / 0.12); color: var(--mi-accent); }
+.mi-tx-mark[data-state='skip'] { background: transparent; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.25); color: var(--mi-ink-3); }
+.mi-tx-mark svg { display: block; }
+
+/* The step to do now: a solid dot in its tone with a white centre and a soft halo, instead of a ring drawn by gradient. */
+.mi-tx-s[data-state='now'] .mi-tx-dot { border: 0; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); }
+.mi-tx-s[data-state='now'] .mi-tx-dot::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #fff; }
+
+/* ---------------- D-105: list hairlines that survive standard-density screens ---------------- */
+/* A 0.5 px line rounds to nothing on a 1x screen whenever a row's height lands on a fractional pixel, so some rows lost
+   their divider. Hairlines are 1 px on standard screens and 0.5 px from 2x up. */
+.mi { --mi-hair: 1px; }
+@media (min-resolution: 2dppx) { .mi { --mi-hair: 0.5px; } }
+.mi-row::after { height: var(--mi-hair); }
+.mi-gh[data-depth='0'] { box-shadow: inset 0 var(--mi-hair) 0 var(--mi-sep), inset 0 calc(-1 * var(--mi-hair)) 0 var(--mi-sep); }
+.mi-list-body > .mi-gh[data-depth='0']:first-child { box-shadow: inset 0 calc(-1 * var(--mi-hair)) 0 var(--mi-sep); }
+.mi-lh-wrap { box-shadow: inset 0 calc(-1 * var(--mi-hair)) 0 var(--mi-sep); }
+.mi-thumb { box-shadow: inset 0 0 0 var(--mi-hair) rgb(0 0 0 / 0.08); }
+.mi-tx-g + .mi-tx-g { box-shadow: inset 0 var(--mi-hair) 0 var(--mi-sep); }
+
+/* Omit confirmation (D-105): the confirm button is the same yellow as the panel's Omit. */
+.mi-confirm .mi-btn.mi-omit-go { background: #ffcc00; color: #3d2e00; }
+.mi-confirm .mi-btn.mi-omit-go:hover:not(:disabled) { background: #f2c200; }
+.mi-confirm .mi-confirm-item { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* Row dividers run the full width, under the photo column too (D-105). */
+.mi .mi-row::after { left: 0; }

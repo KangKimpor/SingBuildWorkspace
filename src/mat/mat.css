@@ -392,3 +392,8 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-export-note summary { cursor: pointer; }
 .mat-export-note ul { margin: var(--space-4) 0 0; padding-inline-start: var(--space-16); }
 .mat-export-note .ibtn { flex: none; width: 24px; height: 24px; }
+
+/* Person In Charge "Someone else…" (D-105): a text box with a way back to the list. */
+.mat-pic-other { display: flex; flex-direction: column; gap: 4px; }
+.mat-pic-back { align-self: flex-start; padding: 0; border: 0; background: none; color: #0066cc; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.mat-pic-back:hover { text-decoration: underline; text-underline-offset: 2px; }

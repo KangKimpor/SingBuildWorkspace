@@ -11,6 +11,7 @@ import { addDays, weekLabel } from '@/nbc/submissions'
 import { usePhone } from '@/shell/usePhone'
 import { fetchAccess } from './api'
 import type { MatResetItemWeekResult, NewMatItemInput } from './api'
+import { canonicalOwners, ownerKey, ownerList } from './owners'
 import { AddMaterialDialog } from './AddMaterialDialog'
 import { changedCells } from './changes'
 import { codeOf, effectiveCol, effectiveMark, formatCol } from './formulas'
@@ -223,7 +224,7 @@ function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onR
   const [sourceId, setSourceId] = useState<string | null>(null)
   const [picture, setPicture] = useState<MatPicture | null>(null)
   const item = sourceId ? state.items.find((i) => i.id === sourceId && i.kind === 'item') ?? null : null
-  const pics = useMemo(() => sheet === 'mep' ? [] : distinct(state.items.filter((i) => i.sheet === sheet && i.kind === 'item').map((i) => text(i, 'pic'))), [state.items, sheet])
+  const pics = useMemo(() => sheet === 'mep' ? [] : people(state.items.filter((i) => i.sheet === sheet && i.kind === 'item').map((i) => text(i, 'pic'))), [state.items, sheet])
   return <>
     <MatItems sheet={sheet} state={state} view={view} expanded={expanded} onToggleExpand={onToggleExpand}
       onFields={onFields} onRemark={onRemark} onRevertLog={onRevertLog} onResetItemWeek={onResetItemWeek} onAddItem={onAddItem}
@@ -237,6 +238,8 @@ function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onR
 const COUNT = new Intl.NumberFormat('en-US')
 const text = (item: MatItem, key: 'pic' | 'msStatus') => formatCol(effectiveCol(item, key)).trim()
 const distinct = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b))
+/** One entry per person however their name was typed (D-104). */
+const people = (values: string[]) => ownerList(canonicalOwners(values))
 /** What the search box looks through: code, description, brand, specification and location. */
 const SEARCH_COLS = ['description', 'brand', 'spec', 'location'] as const
 const searchCache = new WeakMap<MatItem, string>()
@@ -291,7 +294,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
     const materials = rows.filter((row) => row.kind === 'item')
     const marks = (Object.keys(MARKS) as Mark[]).filter((m) => materials.some((row) => effectiveMark(row) === m))
     return {
-      pics: sheet === 'mep' ? [] : distinct(materials.map((row) => text(row, 'pic'))),
+      pics: sheet === 'mep' ? [] : people(materials.map((row) => text(row, 'pic'))),
       statuses: distinct(materials.map((row) => text(row, 'msStatus'))),
       marks, unmarked: materials.some((row) => !effectiveMark(row)),
       totalCount: materials.length,
@@ -300,7 +303,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
   const active = !!(q || pic || status || mark || changedOnly)
   const match = useMemo(() => !active ? null : (row: MatItem) =>
     (!q || searchText(row).includes(q))
-    && (!pic || text(row, 'pic') === pic) && (!status || text(row, 'msStatus') === status)
+    && (!pic || ownerKey(text(row, 'pic')) === ownerKey(pic)) && (!status || text(row, 'msStatus') === status)
     && (!mark || (effectiveMark(row) ?? 'none') === mark) && (!changedOnly || changed.has(row.id)),
   [active, q, pic, status, mark, changedOnly, changed])
   const shownCount = useMemo(

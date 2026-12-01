@@ -540,6 +540,19 @@ test('Material Source panel edits all source fields and photos via saveFields, a
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Material Source' })).toBeNull())
   expect(screen.getByText('Brand B')).toBeInTheDocument()
 
+  // Person In Charge is a dropdown of the sheet's people (D-105); "Someone else…" switches to a text box.
+  vi.mocked(saveFields).mockClear()
+  fireEvent.click(screen.getByRole('button', { name: 'XX-01 — Edit material source' }))
+  const picDialog = await screen.findByRole('dialog', { name: 'Material Source' })
+  const pic = within(picDialog).getByRole('combobox', { name: 'Person In Charge' })
+  expect(pic).toHaveValue('Dara')
+  fireEvent.change(pic, { target: { value: '\u0000other' } })
+  fireEvent.change(within(picDialog).getByRole('textbox', { name: 'Person In Charge' }), { target: { value: 'Sokha' } })
+  fireEvent.click(within(picDialog).getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { pic: 'Sokha' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Material Source' })).toBeNull())
+  vi.mocked(saveFields).mockClear()
+
   vi.mocked(uploadMatImage).mockResolvedValueOnce('storage:x1/sample/temp.webp')
   fireEvent.click(screen.getByRole('button', { name: 'XX-01 — Edit material source' }))
   const reopened = await screen.findByRole('dialog', { name: 'Material Source' })
@@ -547,5 +560,5 @@ test('Material Source panel edits all source fields and photos via saveFields, a
   await waitFor(() => expect(uploadMatImage).toHaveBeenCalledWith('x1', 'sample', file))
   fireEvent.click(within(reopened).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(deleteMatImages).toHaveBeenCalledWith(['storage:x1/sample/temp.webp']))
-  expect(saveFields).toHaveBeenCalledTimes(1)
+  expect(saveFields).not.toHaveBeenCalled()
 })

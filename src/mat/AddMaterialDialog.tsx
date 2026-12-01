@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { CalendarDays, X } from 'lucide-react'
 import type { NewMatItemInput } from './api'
+import { PicField } from './PicField'
 import { MAX_LONG_TEXT, MAX_SHORT_TEXT, parseInput, parseTextInput } from './formulas'
 import type { SectionInfo } from './stage'
 import { MS_STATUS_OPTIONS } from './types'
@@ -47,7 +48,6 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd }: Omit<A
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const formId = useId()
-  const picListId = useId()
 
   const canSubmit = description.trim().length > 0 && !saving
 
@@ -135,11 +135,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd }: Omit<A
       </div>
       <div className="mat-source-grid">
         {sheet !== 'mep' && <>
-          <label className="mat-field">
-            <span>Owner (PIC)</span>
-            <input list={picListId} placeholder="Person in charge" value={pic} maxLength={MAX_SHORT_TEXT} onChange={(e) => setPic(e.target.value)}/>
-          </label>
-          <datalist id={picListId}>{picOptions.map((p) => <option key={p} value={p}>{p}</option>)}</datalist>
+          <PicField label="Owner (PIC)" value={pic} options={picOptions} onChange={setPic}/>
         </>}
         <label className="mat-field">
           <span>Submission status</span>

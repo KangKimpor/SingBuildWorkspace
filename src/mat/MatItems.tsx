@@ -4,12 +4,13 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import * as Dialog from '@radix-ui/react-dialog'
 import { animate, motion, useMotionValue } from 'motion/react'
 import type { AnimationPlaybackControls } from 'motion/react'
-import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, ImageIcon, Lock, Maximize2, Minimize2, Plus, RotateCcw, Search, Undo2, X } from 'lucide-react'
+import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, FileText, ImageIcon, Lock, Maximize2, Minimize2, Plus, RotateCcw, Search, ShoppingCart, SwatchBook, Truck, Undo2, X } from 'lucide-react'
 import { useMotionReduced } from '@/motion/hooks'
 import { describeLog, logCategory, logDiffs, revertDiffs } from './activity'
 import { AddMaterialDialog } from './AddMaterialDialog'
 import type { MatResetItemWeekResult, NewMatItemInput } from './api'
 import { useMatImageSrc } from './images'
+import { canonicalOwners, ownerKey, ownerList, ownerName } from './owners'
 import type { MatPicture } from './MatSourcePanel'
 import { changedCells } from './changes'
 import { codeOf, colPatchValue, effectiveCol, effectiveImages, effectiveMark, formatCol, markPatchValue } from './formulas'
@@ -114,7 +115,7 @@ export function initials(name: string) {
   return (words.length > 1 ? first(words[0]) + first(words.at(-1)) : first(words[0])).toUpperCase() || '?'
 }
 const HUES = [211, 280, 340, 145, 30, 25, 245, 190]
-const hue = (name: string) => HUES[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length]
+const hue = (name: string) => HUES[[...ownerKey(name)].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length]
 
 function Avatar({ name, large }: { name: string | null; large?: boolean }) {
   if (!name) return <span className="mi-av" data-large={large || undefined} data-unknown aria-hidden="true">?</span>
@@ -277,7 +278,10 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   const people = useMemo(() => state.people ?? {}, [state.people])
   /** This sheet's recent activity, newest first. */
   const activity = useMemo(() => (state.log ?? []).filter((l) => byId.has(l.itemId)), [state.log, byId])
-  const owners = useMemo(() => hasOwner ? [...new Set(items.map((i) => text(i, 'pic')).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [], [items, hasOwner])
+  // "Lychhinh" and "LyChhinh" are one person (D-104): owners match on case- and space-free keys and show the usual spelling.
+  const canon = useMemo(() => canonicalOwners(hasOwner ? items.map((i) => text(i, 'pic')) : []), [items, hasOwner])
+  const owners = useMemo(() => ownerList(canon), [canon])
+  const ownerOf = useCallback((name: string) => ownerName(canon, name), [canon])
   const today = todayIso()
   // Everything a row shows that is derived from its columns, computed once per data change instead of on every render.
   // A row's Derived object is reused while the row itself is unchanged, so an edit re-renders the edited row only.
@@ -307,7 +311,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   const searchRef = useRef<HTMLInputElement>(null)
   const q = useDeferredValue(query).trim().toLowerCase()
 
-  const scope = useMemo(() => items.filter((i) => !owner || text(i, 'pic') === owner), [items, owner])
+  const scope = useMemo(() => items.filter((i) => !owner || ownerKey(text(i, 'pic')) === ownerKey(owner)), [items, owner])
   const list = useMemo(() => {
     // Omitted materials never count as needing attention, here and on the overview cards.
     return scope.filter((i) => { const d = derived.get(i.id)!; return (!q || d.search.includes(q))
@@ -378,6 +382,9 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     const nextMark = currentlyOmitted ? (item.data.mark && item.data.mark !== 'omit' ? item.data.mark : '') : 'omit'
     void apply([{ item, patch: { mark: markPatchValue(item, nextMark) } }], currentlyOmitted ? 'Material restored' : 'Material omitted')
   }, [apply])
+  // Omitting takes a material out of every late and due count, so it asks first (D-105); restoring does not.
+  const [omitting, setOmitting] = useState<MatItem | null>(null)
+  const askOmit = useCallback((item: MatItem) => { if (effectiveMark(item) === 'omit') toggleOmit(item); else setOmitting(item) }, [toggleOmit])
   const setOnsite = useCallback((item: MatItem, value: number, message: string) => void apply([{ item, patch: onsitePatch(item, value, today) }], message), [apply, today])
   const setDate = useCallback((item: MatItem, key: EditableColKey, value: string) => {
     const patch: Patch = { [key]: colPatchValue(item, key, value) }
@@ -515,7 +522,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   }), [openPop, onPicture, onResetItemWeek, hoverInfo])
   const canRevert = useCallback((l: MatLog) => !!l.before && byId.has(l.itemId)
     && (l.kind === 'fields' || (l.before as { week?: string }).week === state.week), [byId, state.week])
-  const ctx: RowCtx = { today, week: state.week, changed, notes, people, activity, hasOwner, flash, open, pop, derived, actions, openPop, openPanel: setOpen, canRevert, askRevert: setReverting }
+  const ctx: RowCtx = { today, week: state.week, changed, notes, people, activity, hasOwner, flash, open, pop, derived, actions, openPop, openPanel: setOpen, canRevert, askRevert: setReverting, ownerOf }
   const openItem = open ? byId.get(open) ?? null : null
   const popItem = pop?.id ? byId.get(pop.id) ?? null : null
   const resettingItem = resettingItemId ? byId.get(resettingItemId) ?? null : null
@@ -575,7 +582,9 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
 
     <Panel item={openItem} ctx={ctx} section={openItem ? tree.pathOf.get(openItem.id) ?? [] : []} week={state.week} remarks={state.remarks}
       onClose={() => setOpen(null)} onNav={nav} onDate={setDate} onPlan={setPlan} onQty={setQty} onSub={moveSub} onProc={moveProc} onBatches={editBatches} onSkipSample={skipSample}
-      onToggleOmit={toggleOmit} onNote={saveNote} onOpenSource={onOpenSource}/>
+      onToggleOmit={askOmit} onNote={saveNote} onOpenSource={onOpenSource}/>
+
+    <OmitDialog item={omitting} onClose={() => setOmitting(null)} onConfirm={() => { if (omitting) toggleOmit(omitting); setOmitting(null) }}/>
 
     <RevertDialog entry={reverting} item={reverting ? byId.get(reverting.itemId) ?? null : null} people={people} activity={activity} remarks={state.remarks}
       onClose={() => setReverting(null)} onConfirm={(e) => { setReverting(null); void revert(e) }}/>
@@ -620,7 +629,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
         canRevert={canRevert} onRevert={(l) => { closePop(); setReverting(l) }}/>
     </Popover>}
 
-    {infoItem && info && <InfoCard item={infoItem} d={derived.get(infoItem.id)!} anchor={info.anchor} section={tree.pathOf.get(infoItem.id) ?? []}
+    {infoItem && info && <InfoCard item={infoItem} d={derived.get(infoItem.id)!} anchor={info.anchor} section={tree.pathOf.get(infoItem.id) ?? []} ownerOf={ownerOf}
       onEnter={keepInfo} onLeave={() => hoverInfo(null)}/>}
 
     <div className="mi-toast" data-on={toast ? '' : undefined} role="status">
@@ -735,7 +744,7 @@ function derivedOf(i: MatItem, today: string): Derived {
   let timeChip: string | null = null, timeRest = ''
   if (current) {
     if (current.skipped) timeRest = 'Not required'
-    else if (!current.due) { timeChip = 'Set plan'; timeRest = '' }
+    else if (!current.due) { timeChip = 'Set plan date'; timeRest = '' }
     else if (curDiff !== null && curDiff < 0) { timeChip = `${-curDiff}d late`; timeRest = `${dueWord(current)} ${shortDate(current.due)}` }
     else if (curDiff !== null && curDiff <= 14) { timeChip = curDiff ? `In ${curDiff}d` : 'Today'; timeRest = `${dueWord(current)} ${shortDate(current.due)}` }
     else timeRest = `${dueWord(current)} ${shortDate(current.due)}`
@@ -815,6 +824,8 @@ interface RowCtx {
   /** Whether an activity entry can be reverted (it carries what it replaced, and a note is still this week's). */
   canRevert: (entry: MatLog) => boolean
   askRevert: (entry: MatLog) => void
+  /** A typed owner's display name, so every spelling of one person shows and groups as one (D-104). */
+  ownerOf: (name: string) => string
 }
 
 type Entry =
@@ -826,7 +837,7 @@ type Entry =
  * materials in it gets a header at its own depth (1 Wall Finishing > 1.1 L23 Club Lounge > 1.1.1 Stone/Marble), and
  * collapsing a section hides everything inside it. Counts cover a section's sub-sections too.
  */
-function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: Map<string, Derived>, collapsed: ReadonlySet<string>): Entry[] {
+function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: Map<string, Derived>, collapsed: ReadonlySet<string>, ownerOf: (name: string) => string): Entry[] {
   const out: Entry[] = []
   const flat = (key: string, label: string, rows: MatItem[]) => {
     out.push({ kind: 'head', key, no: '', name: label, title: label, depth: 0, count: rows.length })
@@ -834,7 +845,7 @@ function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: 
   }
   if (group === 'none') { for (const item of list) out.push({ kind: 'item', item }); return out }
   if (group !== 'section') {
-    const keyOf = group === 'stage' ? (i: MatItem) => derived.get(i.id)!.stage : (i: MatItem) => derived.get(i.id)!.owner || 'Unassigned'
+    const keyOf = group === 'stage' ? (i: MatItem) => derived.get(i.id)!.stage : (i: MatItem) => ownerOf(derived.get(i.id)!.owner) || 'Unassigned'
     const map = new Map<string, MatItem[]>()
     for (const i of list) { const k = keyOf(i); const g = map.get(k) ?? []; g.push(i); map.set(k, g) }
     const order = group === 'stage' ? STAGES.map((s) => s.id).filter((k) => map.has(k)) : [...map.keys()]
@@ -877,7 +888,8 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
   handle: { current: ListHandle | null }; onToggleGroup: (key: string) => void
 }) {
   const { derived } = ctx
-  const entries = useMemo(() => listEntries(list, group, tree, derived, collapsed), [list, group, tree, derived, collapsed])
+  const { ownerOf } = ctx
+  const entries = useMemo(() => listEntries(list, group, tree, derived, collapsed, ownerOf), [list, group, tree, derived, collapsed, ownerOf])
   const columns = 8
   const tableRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -1010,6 +1022,13 @@ const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popTy
       {d.sample
         ? <button type="button" className="mi-thumb" aria-label={`View approved sample of ${name}`} onClick={(e) => { e.stopPropagation(); actions.openPicture({ ref: d.sample!, alt: `${name} · approved sample`, itemId: item.id }) }}>
             <Photo src={d.sample} size={52}/>{d.samples > 1 && <span className="mi-thumb-n" aria-hidden="true">{d.samples}</span>}
+          </button>
+        : d.photo
+        ? <button type="button" className="mi-thumb" data-unapproved={!(d.omitted || d.sampleSkipped) || undefined}
+            aria-label={`View submitted photo of ${name}${d.omitted || d.sampleSkipped ? '' : ', sample approval missing'}`}
+            title={d.omitted || d.sampleSkipped ? undefined : 'Submitted photo · missing sample approval'}
+            onClick={(e) => { e.stopPropagation(); actions.openPicture({ ref: d.photo!, alt: `${name} · submitted`, itemId: item.id }) }}>
+            <Photo src={d.photo} size={52}/>{!(d.omitted || d.sampleSkipped) && <span className="mi-thumb-tag" aria-hidden="true">Unapproved</span>}
           </button>
         : d.omitted || d.sampleSkipped
         ? <span className="mi-thumb" data-empty aria-hidden="true"><ImageIcon size={16}/></span>
@@ -1170,8 +1189,8 @@ const BoardCard = memo(function BoardCard({ item, d, changed, today }: { item: M
  * A material's full details on hover (D-103): the List row shows the name, code and location; this shows everything else
  * the workbook holds for it without opening the panel. Pointer only, so it never gets in the way of the keyboard path.
  */
-function InfoCard({ item, d, anchor, section, onEnter, onLeave }: {
-  item: MatItem; d: Derived; anchor: HTMLElement; section: SectionInfo[]; onEnter: () => void; onLeave: () => void
+function InfoCard({ item, d, anchor, section, ownerOf, onEnter, onLeave }: {
+  item: MatItem; d: Derived; anchor: HTMLElement; section: SectionInfo[]; ownerOf: (name: string) => string; onEnter: () => void; onLeave: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -1188,7 +1207,7 @@ function InfoCard({ item, d, anchor, section, onEnter, onLeave }: {
   const rows: [string, string][] = [
     ['Location', d.location], ['Brand', text(item, 'brand')], ['Specification', text(item, 'spec')], ['Source', text(item, 'source')],
     ['Quantity', q.totalText ?? (q.total ? `${NUM.format(q.total)}${q.unit ? ` ${q.unit}` : ''}` : '')],
-    ['Owner', d.owner], ['Section', section.map((x) => x.label).join(' › ')],
+    ['Owner', ownerOf(d.owner)], ['Section', section.map((x) => x.label).join(' › ')],
   ]
   return <div ref={ref} className="mi-info" role="tooltip" style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
     onPointerEnter={onEnter} onPointerLeave={onLeave}>
@@ -1335,10 +1354,10 @@ function PopBody(p: PopBodyProps) {
     </div>
   }
   if (pop.type === 'owner' && item) {
-    const current = text(item, 'pic')
+    const current = ownerKey(text(item, 'pic'))
     return <>
       <div className="mi-pop-t">Owner</div>
-      {p.owners.map((o) => <Opt key={o} on={o === current} autoFocus={o === current} onClick={() => p.onOwner(o)}><Avatar name={o}/><span>{o}</span></Opt>)}
+      {p.owners.map((o) => <Opt key={o} on={ownerKey(o) === current} autoFocus={ownerKey(o) === current} onClick={() => p.onOwner(o)}><Avatar name={o}/><span>{o}</span></Opt>)}
       {!p.owners.length && <p className="mi-pad mi-faint">No owners on this sheet yet.</p>}
     </>
   }
@@ -1701,7 +1720,7 @@ function Panel(props: PanelProps) {
 }
 
 function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, onPlan, onQty, onSub, onProc, onBatches, onSkipSample, onToggleOmit, onNote, onOpenSource, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
-  const sub = submissionOf(item), proc = procurementOf(item), q = qtyOf(item), owner = text(item, 'pic')
+  const sub = submissionOf(item), proc = procurementOf(item), q = qtyOf(item), owner = ctx.ownerOf(text(item, 'pic'))
   const [team, setTeam] = useState<Team>('purchase')
   const [draft, setDraft] = useState('')
   const [edge, setEdge] = useState(false)
@@ -1748,7 +1767,7 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
       {/* One quiet row (D-103): the owner as a pill, who last edited it, and the material's two actions at the same height. */}
       <div className="mi-ph-byline">
         {ctx.hasOwner && <button type="button" className="mi-ph-owner-btn" data-empty={!owner || undefined} aria-haspopup="dialog" aria-label={`Owner: ${owner || 'none'}. Change`} onClick={popBtn('owner')}>
-          {owner ? <><Avatar name={owner}/><span>{owner}</span></> : <span>Assign owner</span>}<ChevronDown size={12} className="mi-caret" aria-hidden="true"/></button>}
+          {owner ? <><Avatar name={owner}/><span>{owner}</span></> : <span>Assign owner</span>}</button>}
         <span className="mi-ph-meta">{item.updatedBy
           ? <>Edited by <b>{ctx.people[item.updatedBy] ?? 'someone'}</b> · {ago(item.updatedAt)}</>
           : ctx.changed.has(item.id) ? 'Changed this week' : `Updated ${shortDate(item.updatedAt.slice(0, 10))}`}</span>
@@ -1879,17 +1898,43 @@ function QtyField({ label, value, onSave, guard }: { label: string; value: numbe
   // Saves only what was typed: tabbing through the field never rounds a stored 12.345 to 12.35.
   const [dirty, setDirty] = useState(false)
   const [asking, setAsking] = useState<number | null>(null)
-  useEffect(() => { setV(NUM.format(value)); setDirty(false); setAsking(null) }, [value])
+  // A guarded field (Total by BOQ) is locked until the change is confirmed (D-104): it reads like the others but cannot
+  // be typed into, and clicking it asks first. After "Edit BOQ" the next value typed saves, then it locks again.
+  const [unlocked, setUnlocked] = useState(false)
+  const [unlocking, setUnlocking] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const locked = !!guard && !unlocked
+  useEffect(() => { setV(NUM.format(value)); setDirty(false); setAsking(null); setUnlocked(false) }, [value])
   const commit = () => {
     const x = Number(v.replace(/,/g, ''))
-    if (dirty && Number.isFinite(x) && x >= 0 && x !== value) { if (guard) setAsking(x); else onSave(x) }
+    if (dirty && Number.isFinite(x) && x >= 0 && x !== value) { if (guard && !unlocked) setAsking(x); else onSave(x) }
     else setV(NUM.format(value))
     setDirty(false)
+    setUnlocked(false)
   }
-  return <div className="mi-qcell" data-guard={guard || undefined}>
+  const ask = () => { if (locked) setUnlocking(true) }
+  const editBtn = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (unlocking) editBtn.current?.focus({ preventScroll: true }) }, [unlocking])
+  return <div className="mi-qcell" data-guard={guard || undefined} data-locked={locked || undefined}>
     <label><span className="mi-k">{guard && <Lock size={10} aria-hidden="true"/>}{label}</span>
-      <input inputMode="decimal" value={v} onChange={(e) => { setV(e.target.value); setDirty(true) }} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur() } }}/>
+      <input ref={input} inputMode="decimal" value={v} readOnly={locked}
+        onClick={ask} onChange={(e) => { setV(e.target.value); setDirty(true) }} onBlur={commit}
+        onKeyDown={(e) => {
+          if (locked && (e.key === 'Enter' || e.key.length === 1)) { e.preventDefault(); ask(); return }
+          if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur() }
+        }}/>
     </label>
+    {unlocking && <div className="mi-boq" role="group" aria-label="Change Total by BOQ?">
+      <div className="mi-boq-t">Change Total by BOQ?</div>
+      <p>This is the contract quantity from the BOQ. Change it only after a BOQ revision.</p>
+      <div className="mi-row2">
+        <button type="button" className="mi-btn" onClick={() => setUnlocking(false)}>Cancel</button>
+        <button type="button" className="mi-btn" data-primary ref={editBtn} onClick={() => {
+          setUnlocking(false); setUnlocked(true)
+          requestAnimationFrame(() => { input.current?.focus(); input.current?.select() })
+        }}>Edit BOQ</button>
+      </div>
+    </div>}
     {asking !== null && <BoqConfirm from={value} to={asking} unit="" onCancel={() => { setAsking(null); setV(NUM.format(value)) }} onConfirm={() => { onSave(asking); setAsking(null) }}/>}
   </div>
 }
@@ -1985,6 +2030,28 @@ function ResetItemWeekDialog({ item, week, changedFields, remarks, busy, onClose
           <button type="button" className="mi-btn" data-danger data-autofocus disabled={busy} onClick={onConfirm}>
             {busy ? 'Resetting…' : 'Reset item'}
           </button>
+        </div>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>
+}
+
+/** Confirms omitting a material (D-105): what it means, and that Restore brings it back. */
+function OmitDialog({ item, onClose, onConfirm }: { item: MatItem | null; onClose: () => void; onConfirm: () => void }) {
+  const name = item ? text(item, 'description') || codeOf(item) : ''
+  const code = item ? codeOf(item) : ''
+  return <Dialog.Root open={!!item} onOpenChange={(o) => { if (!o) onClose() }}>
+    <Dialog.Portal>
+      <Dialog.Overlay className="mi-confirm-scrim"/>
+      <Dialog.Content className="mi-confirm" aria-describedby="mi-omit-d">
+        <Dialog.Title className="mi-confirm-t">Omit this material?</Dialog.Title>
+        {item && <div id="mi-omit-d">
+          <p className="mi-confirm-item">{name}{code && code !== name ? ` · ${code}` : ''}</p>
+          <p className="mi-confirm-what">It is marked out of scope: it stops counting as late or due, and its timeline is kept for reference. Restore brings it back at any time.</p>
+        </div>}
+        <div className="mi-confirm-actions">
+          <Dialog.Close className="mi-btn">Cancel</Dialog.Close>
+          <button type="button" className="mi-btn mi-omit-go" data-autofocus onClick={onConfirm}>Omit material</button>
         </div>
       </Dialog.Content>
     </Dialog.Portal>
@@ -2248,6 +2315,11 @@ function DoneDateBar({ title, today, onConfirm, onCancel }: {
     <button type="button" className="mi-tx-btn" data-tone="quiet" data-icon aria-label="Cancel" onClick={onCancel}><X size={13} aria-hidden="true"/></button>
   </div>
 }
+/** Each phase's symbol in the timeline (D-104): the document submitted, the sample swatch, the order, the delivery truck. */
+function PhaseIcon({ first }: { first: Stone }) {
+  const Icon = first.batch ? Truck : first.group === 'submission' ? FileText : first.group === 'sample' ? SwatchBook : ShoppingCart
+  return <Icon size={13} strokeWidth={2.2}/>
+}
 function groupTitle(first: Stone) {
   const b = first.batch
   if (!b) return first.group === 'submission' ? 'Submission' : first.group === 'sample' ? 'Sample' : 'Order'
@@ -2395,7 +2467,7 @@ function TimelineView({ item, today, omitted, act, variant, onRemoveBatch }: {
       const lastDate = [...g.stones].reverse().find((s) => s.date)?.date ?? null
       const state = allSkipped ? 'skip' : allDone ? 'done' : hasNow || groupNow ? 'now' : 'idle'
       const head = <>
-        <span className="mi-tx-mark" data-state={state} aria-hidden="true">{allDone && <Check size={10} strokeWidth={3.2}/>}</span>
+        <span className="mi-tx-mark" data-state={state} aria-hidden="true"><PhaseIcon first={first}/></span>
         <span className="mi-tx-gt">
           <span className="mi-tx-gn">{title}</span>
           {showBadge && <span className="mi-tg-st" data-st={allSkipped ? undefined : badge.tone}>{allSkipped ? 'Not required' : badge.label}</span>}
