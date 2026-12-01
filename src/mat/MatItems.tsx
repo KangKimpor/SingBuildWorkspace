@@ -556,7 +556,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       {onAddItem && <button type="button" className="mi-btn mi-add-btn" data-primary onClick={() => setAdding(true)}>
         <Plus size={14} strokeWidth={2.5} aria-hidden="true"/>Add material
       </button>}
-      <span className="mi-count" role="status" aria-live="polite">{NUM.format(list.length)} of {NUM.format(items.length)}</span>
       {onToggleExpand && <button type="button" className="mi-menu" aria-pressed={!!expanded} title={expanded ? 'Leave full screen (Esc)' : 'Full screen'} onClick={onToggleExpand}>
         {expanded ? <Minimize2 size={14} aria-hidden="true"/> : <Maximize2 size={14} aria-hidden="true"/>}<span className="mi-tb-l">{expanded ? 'Collapse' : 'Expand'}</span>
       </button>}

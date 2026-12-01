@@ -2208,3 +2208,11 @@ div.mi-tlp-row { cursor: default; }
 .mi-confirm .mi-confirm-item { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* Row dividers run the full width, under the photo column too (D-105). */
 .mi .mi-row::after { left: 0; }
+
+/* ---------------- D-106: overview text in black ---------------- */
+/* The attention cards and the pipeline read in full ink: labels, hints, counts (zero counts included) and the legend. */
+.mi .mi-card-k, .mi .mi-card-d, .mi .mi-card-v, .mi .mi-pipe-h, .mi .mi-pipe-h b,
+.mi .mi-pipe-stages button, .mi .mi-pipe-stages button b { color: var(--mi-ink); }
+.mi .mi-card[data-zero]:not([aria-pressed='true']) .mi-card-v { color: var(--mi-ink); }
+.mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']), .mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']) b { color: var(--mi-ink); opacity: 1; }
+.mi .mi-pipe-stages button[aria-pressed='true'], .mi .mi-pipe-stages button[aria-pressed='true'] b { color: var(--mi-accent); }
