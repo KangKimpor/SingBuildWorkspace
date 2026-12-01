@@ -21,7 +21,7 @@ import {
   Drill,
   BrickWall,
   Pickaxe,
-} from 'lucide-react'
+} from '@/components/icons'
 import type { CSSProperties, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'

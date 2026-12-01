@@ -1,7 +1,7 @@
 import './mobile.css'
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@/components/icons'
 
 /** A 52 px row that opens a section in place. Children mount only while open, so closed sections cost nothing. */
 export function Collapsible({ title, summary, defaultOpen = false, children }: { title: string; summary: string; defaultOpen?: boolean; children: ReactNode }) {

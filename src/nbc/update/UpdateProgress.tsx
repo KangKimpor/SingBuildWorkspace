@@ -1,6 +1,6 @@
 import './update.css'
 import { useState } from 'react'
-import { Maximize2, Minimize2 } from 'lucide-react'
+import { Maximize2, Minimize2 } from '@/components/icons'
 import { useSearchParams } from 'react-router-dom'
 import { useWorkspace } from '@/data'
 import { handlerComplete } from '../handlers'

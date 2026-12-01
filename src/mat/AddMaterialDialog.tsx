@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { CalendarDays, X } from 'lucide-react'
+import { CalendarDays, X } from '@/components/icons'
 import type { NewMatItemInput } from './api'
 import { PicField } from './PicField'
 import { MAX_LONG_TEXT, MAX_SHORT_TEXT, parseInput, parseTextInput } from './formulas'

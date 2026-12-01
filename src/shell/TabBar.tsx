@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, Eye, SquarePen } from 'lucide-react'
+import { ChartNoAxesColumn, Eye, SquarePen } from '@/components/icons'
 import { Link, useLocation } from 'react-router-dom'
 import { Glass } from '@/components/glass/Glass'
 import { aliases } from '@/nbc/views'

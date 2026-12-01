@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { FileText, RotateCcw, Trash2 } from 'lucide-react'
+import { FileText, RotateCcw, Trash2 } from '@/components/icons'
 import { useState } from 'react'
 import { useWorkspace } from '@/data'
 import { Tile } from '@/components/WorkspaceUI'

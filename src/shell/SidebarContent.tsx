@@ -4,7 +4,7 @@ import {
   PanelLeft,
   Settings,
   SquarePen,
-} from 'lucide-react'
+} from '@/components/icons'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useProjects } from '@/data'

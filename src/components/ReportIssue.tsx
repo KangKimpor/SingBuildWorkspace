@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { X } from 'lucide-react'
+import { X } from '@/components/icons'
 import { useState } from 'react'
 import { useWorkspace } from '@/data'
 import { useWorkspaceUI } from '@/shell/workspace'

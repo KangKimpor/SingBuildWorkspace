@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Ellipsis } from 'lucide-react'
+import { Ellipsis } from '@/components/icons'
 import { priorities, statuses, useWorkspace } from '@/data'
 import type { Task } from '@/data'
 import { canParentTask } from '@/data/task-tree'

@@ -6,7 +6,7 @@ import {
   FileText,
   Search,
   X,
-} from 'lucide-react'
+} from '@/components/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'

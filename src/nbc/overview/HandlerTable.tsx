@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from '@/components/icons'
 import { Avatar } from '../ui/Avatar'
 import { MoreMenu } from '../ui/MoreMenu'
 import { StatusPill } from '../ui/StatusPill'

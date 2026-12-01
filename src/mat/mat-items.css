@@ -2216,3 +2216,8 @@ div.mi-tlp-row { cursor: default; }
 .mi .mi-card[data-zero]:not([aria-pressed='true']) .mi-card-v { color: var(--mi-ink); }
 .mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']), .mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']) b { color: var(--mi-ink); opacity: 1; }
 .mi .mi-pipe-stages button[aria-pressed='true'], .mi .mi-pipe-stages button[aria-pressed='true'] b { color: var(--mi-accent); }
+
+/* ---------------- D-108: stage symbols are coolicons line glyphs ---------------- */
+/* One stroked path in currentColor: white on a capsule, the stage hue on a light ground. The two-tone .b/.g/.d parts are gone. */
+.mi-sicon { color: var(--st); }
+.mi .mi-stage .mi-sicon { color: #fff; }

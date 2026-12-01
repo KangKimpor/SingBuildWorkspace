@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertCircle, Check, Cloud, Download, LockKeyhole, RefreshCw } from 'lucide-react'
+import { AlertCircle, Check, Cloud, Download, LockKeyhole, RefreshCw } from '@/components/icons'
 import { supabase } from '@/lib/supabase'
 import { syncWorkspace, useAccount } from '@/data/sync'
 import { contentOf, useWorkspace } from '@/data'

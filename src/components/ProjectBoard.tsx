@@ -19,7 +19,7 @@ import {
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CircleCheck, GripVertical, Plus } from 'lucide-react'
+import { CircleCheck, GripVertical, Plus } from '@/components/icons'
 import { statuses, useWorkspace } from '@/data'
 import type { Task, TaskStatus } from '@/data'
 import { useWorkspaceUI } from '@/shell/workspace'

@@ -1,6 +1,6 @@
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import * as Dialog from '@radix-ui/react-dialog'
-import { Check, X } from 'lucide-react'
+import { Check, X } from '@/components/icons'
 import { useState } from 'react'
 import { useWorkspace } from '@/data'
 import type { PaletteColor, ProjectSummary } from '@/data'

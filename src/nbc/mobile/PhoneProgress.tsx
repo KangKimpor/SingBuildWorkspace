@@ -1,6 +1,6 @@
 import './mobile.css'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronRight, SlidersHorizontal, X } from '@/components/icons'
 import { useSearchParams } from 'react-router-dom'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { BottomSheet } from '@/shell/Overlays'

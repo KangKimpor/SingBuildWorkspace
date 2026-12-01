@@ -1,6 +1,6 @@
 import './GlassSelect.css'
 import * as Popover from '@radix-ui/react-popover'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown } from '@/components/icons'
 import { Children, isValidElement, useId, useLayoutEffect, useRef, useState } from 'react'
 import { statusColor, tint } from '@/components/WorkspaceUI'
 import type { Priority, TaskStatus } from '@/data'

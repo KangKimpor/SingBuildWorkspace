@@ -1,4 +1,4 @@
-import { ChevronLeft, Search, Settings, X } from 'lucide-react'
+import { ChevronLeft, Search, Settings, X } from '@/components/icons'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Glass } from '@/components/glass/Glass'

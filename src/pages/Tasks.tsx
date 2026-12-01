@@ -1,6 +1,6 @@
 import './workspace-views.css'
 import { GlassSelect } from '@/components/glass/GlassSelect'
-import { AlertTriangle, CalendarDays, CheckCircle2, Clock3, Folder, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { AlertTriangle, CalendarDays, CheckCircle2, Clock3, Folder, Plus, Search, SlidersHorizontal } from '@/components/icons'
 import { useMemo, useState } from 'react'
 import { GlassPopover } from '@/components/glass/GlassPopover'
 import { TaskList } from '@/components/TaskList'

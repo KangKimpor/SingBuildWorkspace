@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Flag, Trash2 } from 'lucide-react'
+import { Flag, Trash2 } from '@/components/icons'
 import type { IssueSource } from './ReportIssue'
 const ReportIssue = lazy(() => import('./ReportIssue'))
 

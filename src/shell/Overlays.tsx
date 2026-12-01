@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect } from 'react'
-import { X } from 'lucide-react'
+import { X } from '@/components/icons'
 import type { ReactNode } from 'react'
 import { useMotionReduced, useSheetDrag } from '@/motion/hooks'
 import { DURATION, EASE, REDUCED, exitDuration } from '@/motion/tokens'

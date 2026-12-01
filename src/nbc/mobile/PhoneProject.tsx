@@ -1,7 +1,7 @@
 import './mobile.css'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Download, MoreHorizontal } from 'lucide-react'
+import { Download, MoreHorizontal } from '@/components/icons'
 import type { ProjectSummary } from '@/data'
 import { GlassPopover } from '@/components/glass/GlassPopover'
 import { usePhoneHeader } from '@/shell/phoneHeader'

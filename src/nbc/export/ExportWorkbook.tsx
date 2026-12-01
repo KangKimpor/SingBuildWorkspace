@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { ChevronRight, Download, X } from 'lucide-react'
+import { ChevronRight, Download, X } from '@/components/icons'
 import { useEffect, useState } from 'react'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { useWorkspace } from '@/data'

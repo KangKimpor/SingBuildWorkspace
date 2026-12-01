@@ -923,3 +923,18 @@ Follow-up to D-103.
 
 - **Overview in black.** The attention cards' labels, hints and counts, and the pipeline's summary line and legend, now use the ink colour instead of greys. Zero counts are no longer greyed out or faded. Only the dots of empty stages stay faded, and the selected stage keeps its blue.
 - **No "281 of 281".** The toolbar's shown-of-total count is removed. The Overview cards and the pipeline already give the counts, and filters show their own chips.
+
+## D-107 App icons: coolicons replace lucide-react - December 1, 2026
+
+- **Source.** Every icon in the app now comes from coolicons ("Line" style, "Regular" radius), exported as SVG from the coolicons Figma community file through the Figma MCP server. coolicons is by Kryston Schwarze and published under CC BY 4.0; the credit is in `src/components/icons/index.tsx`.
+- **One module, same names (`src/components/icons/index.tsx`).** All 80 icons the app imported from `lucide-react` are components in this one module, under lucide's names (`X`, `ChevronDown`, `Truck`…). They take the same props (`size`, `strokeWidth`, `className`, `fill`, `aria-*`), so the 41 importing files only changed their import path. Each icon is one stroked path on a 24 × 24 grid with a 2 px round stroke, the same structure lucide used, so sizes, stroke overrides and `currentColor` behave as before. An icon is decorative (`aria-hidden`) unless it has a label, as lucide's were. Each SVG carries `ci ci-<coolicon name>` classes; the one end-to-end test that looked for `.lucide-hard-hat` now looks for `.ci-hard-hat`. `lucide-react` is removed from the dependencies.
+- **Mapping choices.** The cases without a same-named coolicon are: RotateCcw → `undo` (a counter-clockwise circular arrow), Undo2 → `arrow-loop-left`, RefreshCw → `reload`, Maximize2 / Minimize2 → `expand` / `shrink`, SlidersHorizontal → `slider-3`, SquarePen → `note-edit`, NotebookPen → `notebook`, Construction → `barrier`, LoaderCircle → `spinner`, Ban → `circle-slash`, BarChart3 and ChartNoAxesColumn → `chart-bar-vertical`, and Columns3 → `columns` (two columns).
+- **Missing icon.** coolicons has no pickaxe, which is one of the project icons people can choose. It is drawn by hand on the same grid and stroke: a crescent head on a diagonal handle, like coolicons' hammer and shovel. No image generation was used: a hand-drawn path stays sharp at every size and follows the text colour, which a generated image would not.
+- **Unchanged.** The material-stage capsule symbols (`GLYPH` in `src/mat/MatItems.tsx`) and other app-specific SVG artwork are not lucide icons and were not part of this swap.
+
+## D-108 Material list: stage symbols are coolicons too - December 1, 2026
+
+The stage capsules kept the hand-drawn two-tone symbols from D-64 after D-107, so they no longer matched the rest of the app. Each stage now uses a coolicons Line glyph, exported from the same Figma file: one 2 px stroked path in `currentColor`, white on the capsule and the stage hue on a light background. The old `.b` / `.g` / `.d` two-tone parts are no longer drawn.
+
+- **Submission, as one document family:** Not submitted `file`, Under review `clock-3`, Revise `file-edit`, Approved `file-check`, and Not required `circle-chevron-double-right` (skip).
+- **Procurement, read left to right as the material moves:** Not ordered `circle-dashed`, Ordered `shopping-cart`, In production `factory`, Waiting for shipment `package` (packed, ready to ship), Shipping `truck-fast`, Partly on site `package-download`, and On site `package-check`.

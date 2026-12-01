@@ -1,5 +1,5 @@
 import { GlassSelect } from '@/components/glass/GlassSelect'
-import { Download, Plus, Star, Trash2 } from 'lucide-react'
+import { Download, Plus, Star, Trash2 } from '@/components/icons'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Tile } from '@/components/WorkspaceUI'

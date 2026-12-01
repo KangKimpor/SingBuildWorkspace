@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { X } from 'lucide-react'
+import { X } from '@/components/icons'
 import type { ReactNode } from 'react'
 
 /** Right-hand read-only panel, in the manner of a Notion side peek. */

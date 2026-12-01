@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { Inbox, Plus } from 'lucide-react'
+import { Inbox, Plus } from '@/components/icons'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Ambient, Glass, GlassButton, GlassPanel, GlassPopover } from '@/components/glass'

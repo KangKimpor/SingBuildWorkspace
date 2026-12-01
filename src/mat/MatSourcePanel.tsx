@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ImagePlus, X } from 'lucide-react'
+import { ImagePlus, X } from '@/components/icons'
 import {
   codeOf,
   colPatchValue,

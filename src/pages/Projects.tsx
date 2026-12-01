@@ -1,5 +1,5 @@
 import './workspace-views.css'
-import { ArrowLeft, ChevronDown, Kanban, Pencil, Plus, Search, SlidersHorizontal, Star, Table2 } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Kanban, Pencil, Plus, Search, SlidersHorizontal, Star, Table2 } from '@/components/icons'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { ProjectCards, projectTile, Tile } from '@/components/WorkspaceUI'

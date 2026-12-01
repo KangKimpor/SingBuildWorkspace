@@ -1,6 +1,6 @@
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { GlassPopover } from '@/components/glass/GlassPopover'
-import { AlignLeft, CalendarDays, CircleDot, Columns3, Flag } from 'lucide-react'
+import { AlignLeft, CalendarDays, CircleDot, Columns3, Flag } from '@/components/icons'
 import { useState, useRef, useEffect } from 'react'
 import { RowActions } from './RowActions'
 import type { RowActionTarget } from './RowActions'

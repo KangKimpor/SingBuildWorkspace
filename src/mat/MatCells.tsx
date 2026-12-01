@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, RefObject } from 'react'
-import { Calendar, RotateCcw } from 'lucide-react'
+import { Calendar, RotateCcw } from '@/components/icons'
 import {
   formatCell,
   formatCol,

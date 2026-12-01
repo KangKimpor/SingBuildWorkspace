@@ -44,7 +44,7 @@ for (const theme of ['light']) {
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await page.reload()
     await expect(page.getByRole('list', { name: 'Team projects', exact: true })).toHaveCount(0)
-    await expect(page.locator('.project-heading .lucide-hard-hat')).toBeVisible()
+    await expect(page.locator('.project-heading .ci-hard-hat')).toBeVisible()
     await page.getByRole('button', { name: 'Edit project', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Use hard hat icon', exact: true })).toHaveAttribute('aria-pressed', 'true')
     // The editor fades and scales in (D-56); measure contrast once it has settled, not on a half-transparent frame.

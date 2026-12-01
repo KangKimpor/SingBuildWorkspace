@@ -1,4 +1,4 @@
-import { PanelLeft, Search } from 'lucide-react'
+import { PanelLeft, Search } from '@/components/icons'
 import { useEffect, useState } from 'react'
 import { Glass } from '@/components/glass/Glass'
 import { useSyncStatus, useWorkspace } from '@/data'
