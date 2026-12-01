@@ -8,7 +8,7 @@ import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown,
 import { useMotionReduced } from '@/motion/hooks'
 import { describeLog, logCategory, logDiffs, revertDiffs } from './activity'
 import { AddMaterialDialog } from './AddMaterialDialog'
-import type { MatResetItemWeekResult, MatResetWeekResult, NewMatItemInput } from './api'
+import type { MatResetItemWeekResult, NewMatItemInput } from './api'
 import { useMatImageSrc } from './images'
 import type { MatPicture } from './MatSourcePanel'
 import { changedCells } from './changes'
@@ -241,7 +241,6 @@ export interface MatItemsProps {
   onFields: OnFields
   onRemark: OnRemark
   onRevertLog?: (entry: MatLog) => Promise<void>
-  onResetWeek?: (sheet: Extract<Sheet, 'id' | 'mep'>) => Promise<MatResetWeekResult>
   onResetItemWeek?: (id: string) => Promise<MatResetItemWeekResult>
   onAddItem?: (input: Omit<NewMatItemInput, 'package'>) => Promise<MatItem>
   onOpenSource: (id: string) => void
@@ -253,7 +252,7 @@ export interface MatItemsProps {
 }
 
 /** The List and Board views of one material sheet (D-57): every value is edited in place, every change can be undone. */
-export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetWeek, onResetItemWeek, onAddItem, onOpenSource, onPicture, expanded, onToggleExpand }: MatItemsProps) {
+export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onOpenSource, onPicture, expanded, onToggleExpand }: MatItemsProps) {
   const rows = useMemo(() => state.items.filter((i) => i.sheet === sheet), [state.items, sheet])
   const items = useMemo(() => rows.filter((r) => r.kind === 'item'), [rows])
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
@@ -297,8 +296,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [resettingWeek, setResettingWeek] = useState(false)
-  const [resetBusy, setResetBusy] = useState(false)
   const [resettingItemId, setResettingItemId] = useState<string | null>(null)
   const [resetItemBusy, setResetItemBusy] = useState(false)
   const [boardBack, setBoardBack] = useState<{ item: MatItem; from: StageId; to: MoveStage } | null>(null)
@@ -311,20 +308,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   const q = useDeferredValue(query).trim().toLowerCase()
 
   const scope = useMemo(() => items.filter((i) => !owner || text(i, 'pic') === owner), [items, owner])
-  const weekNotesCount = useMemo(() => {
-    let n = 0
-    for (const [key, body] of Object.entries(state.remarks)) {
-      if (!body.trim() || !key.endsWith(`:${state.week}`)) continue
-      if (byId.has(key.slice(0, key.indexOf(':')))) n++
-    }
-    return n
-  }, [state.remarks, state.week, byId])
-  const weekLogCount = useMemo(() => {
-    const startMs = Date.parse(`${state.week}T00:00:00+07:00`)
-    return activity.filter((l) => Date.parse(l.at) >= startMs).length
-  }, [activity, state.week])
-  const canResetWeek = !!onResetWeek && (changed.size > 0 || weekLogCount > 0)
-
   const list = useMemo(() => {
     // Omitted materials never count as needing attention, here and on the overview cards.
     return scope.filter((i) => { const d = derived.get(i.id)!; return (!q || d.search.includes(q))
@@ -444,21 +427,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     if (b.team) await saveNote(item.id, b.team, b.body ?? '')
   }, [apply, byId, onRevertLog, saveNote, say])
 
-  const confirmResetWeek = useCallback(async () => {
-    if (!onResetWeek || resetBusy) return
-    setResetBusy(true)
-    try {
-      await onResetWeek(sheet)
-      setResettingWeek(false)
-      setChangedOnly(false)
-      say('This week\'s changes were reset')
-    } catch {
-      say('Could not reset this week\'s changes.')
-    } finally {
-      setResetBusy(false)
-    }
-  }, [onResetWeek, resetBusy, sheet, say])
-
   const confirmResetItemWeek = useCallback(async () => {
     if (!onResetItemWeek || !resettingItemId || resetItemBusy) return
     const id = resettingItemId
@@ -523,16 +491,35 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   }), [])
   const onAttn = useCallback((a: AttentionId) => { setAttn((cur) => cur === a ? '' : a); setStage('') }, [])
   const onStage = useCallback((s: StageId) => { setStage((cur) => cur === s ? '' : s); setAttn('') }, [])
+  // ---- hover card: a material's full details after a short dwell on its name (D-103) ----
+  const [info, setInfo] = useState<{ id: string; anchor: HTMLElement } | null>(null)
+  const infoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const hoverInfo = useCallback((id: string | null, anchor?: HTMLElement) => {
+    clearTimeout(infoTimer.current)
+    if (id && anchor) infoTimer.current = setTimeout(() => setInfo({ id, anchor }), 450)
+    else infoTimer.current = setTimeout(() => setInfo(null), 140)
+  }, [])
+  const keepInfo = useCallback(() => clearTimeout(infoTimer.current), [])
+  useEffect(() => () => clearTimeout(infoTimer.current), [])
+  useEffect(() => {
+    if (!info) return
+    const hide = () => { clearTimeout(infoTimer.current); setInfo(null) }
+    addEventListener('scroll', hide, true)
+    addEventListener('pointerdown', hide, true)
+    return () => { removeEventListener('scroll', hide, true); removeEventListener('pointerdown', hide, true) }
+  }, [info])
   const actions = useMemo<RowActions>(() => ({
     openPop, openPanel: setOpen, openPicture: onPicture,
     askResetItem: onResetItemWeek ? setResettingItemId : undefined,
-  }), [openPop, onPicture, onResetItemWeek])
+    hoverInfo,
+  }), [openPop, onPicture, onResetItemWeek, hoverInfo])
   const canRevert = useCallback((l: MatLog) => !!l.before && byId.has(l.itemId)
     && (l.kind === 'fields' || (l.before as { week?: string }).week === state.week), [byId, state.week])
   const ctx: RowCtx = { today, week: state.week, changed, notes, people, activity, hasOwner, flash, open, pop, derived, actions, openPop, openPanel: setOpen, canRevert, askRevert: setReverting }
   const openItem = open ? byId.get(open) ?? null : null
   const popItem = pop?.id ? byId.get(pop.id) ?? null : null
   const resettingItem = resettingItemId ? byId.get(resettingItemId) ?? null : null
+  const infoItem = info && !pop && !open ? byId.get(info.id) ?? null : null
 
   return <div className="mi" data-view={view}>
     <Overview scope={scope} derived={derived} attn={attn} stage={stage} onAttn={onAttn} onStage={onStage}/>
@@ -548,9 +535,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       <button type="button" className="mi-chip" aria-pressed={changedOnly} onClick={() => setChangedOnly((v) => !v)}>
         <span className="mi-chg" aria-hidden="true"/>Changed this week<span className="mi-chip-n">{changed.size}</span>
       </button>
-      {changedOnly && canResetWeek && <button type="button" className="mi-chip mi-chip-danger" onClick={() => setResettingWeek(true)}>
-        <RotateCcw size={12} aria-hidden="true"/>Reset week
-      </button>}
       {attn && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setAttn('')}>{ATTENTION.find((a) => a.id === attn)!.label}<X size={12} aria-label="Clear"/></button>}
       {stage && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setStage('')}>{STAGE[stage].label}<X size={12} aria-label="Clear"/></button>}
       {filtering && <button type="button" className="mi-link" onClick={clearFilters}>Clear filters</button>}
@@ -596,9 +580,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     <RevertDialog entry={reverting} item={reverting ? byId.get(reverting.itemId) ?? null : null} people={people} activity={activity} remarks={state.remarks}
       onClose={() => setReverting(null)} onConfirm={(e) => { setReverting(null); void revert(e) }}/>
 
-    <ResetWeekDialog open={resettingWeek} sheet={sheet} week={state.week} changedCount={changed.size} notesCount={weekNotesCount} busy={resetBusy}
-      onClose={() => { if (!resetBusy) setResettingWeek(false) }} onConfirm={() => void confirmResetWeek()}/>
-
     <ResetItemWeekDialog item={resettingItem} week={state.week} changedFields={resettingItem ? changed.get(resettingItem.id) : undefined}
       remarks={state.remarks} busy={resetItemBusy}
       onClose={() => { if (!resetItemBusy) setResettingItemId(null) }} onConfirm={() => void confirmResetItemWeek()}/>
@@ -636,9 +617,11 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
         onFilterOwner={(name) => { closePop(); setOwner(name) }}
         onGroup={(g) => { closePop(); setGroup(g) }}
         activity={activity} people={people} byId={byId} onOpenItem={(id) => { closePop(); setOpen(id) }}
-        canRevert={canRevert} onRevert={(l) => { closePop(); setReverting(l) }}
-        canResetWeek={canResetWeek} changedCount={changed.size} onAskResetWeek={() => { closePop(); setResettingWeek(true) }}/>
+        canRevert={canRevert} onRevert={(l) => { closePop(); setReverting(l) }}/>
     </Popover>}
+
+    {infoItem && info && <InfoCard item={infoItem} d={derived.get(infoItem.id)!} anchor={info.anchor} section={tree.pathOf.get(infoItem.id) ?? []}
+      onEnter={keepInfo} onLeave={() => hoverInfo(null)}/>}
 
     <div className="mi-toast" data-on={toast ? '' : undefined} role="status">
       <span>{toast?.message}</span>
@@ -701,6 +684,10 @@ const Overview = memo(function Overview({ scope, derived, attn, stage, onAttn, o
 })
 
 interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones: Stone[]; current: Stone | null; next: NextStep; qty: Qty; name: string; owner: string; sub: string; search: string; photos: number; photo: string | null; late: boolean; omitted: boolean; mark: MatItem['data']['mark']
+  /** The List's photo column shows the approved sample (D-103): its first photo and how many there are. */
+  code: string; location: string; sample: string | null; samples: number
+  /** True when the material needs no sample, so a missing sample photo is not flagged. */
+  sampleSkipped: boolean
   /** Precomputed timeline groups, labels, and tooltips so virtualized row mounts allocate no dates or strings (D-94). */
   stoneGroups: { key: string; stones: Stone[] }[]
   batchCount: number
@@ -774,9 +761,13 @@ function derivedOf(i: MatItem, today: string): Derived {
     : null
   const images = effectiveImages(i, 'image')
   const samples = effectiveImages(i, 'sample')
+  const sampleStones = stones.filter((s) => s.group === 'sample')
+  const code = codeOf(i), location = text(i, 'location')
   const d: Derived = {
     stage, subStage: sub, proc, stones, current, next, qty: qtyOf(i), name, owner: text(i, 'pic'),
-    sub: [codeOf(i), text(i, 'brand'), text(i, 'location')].filter(Boolean).join(' · '),
+    sub: [code, location].filter(Boolean).join(' · '),
+    code, location, sample: samples[0] ?? null, samples: samples.length,
+    sampleSkipped: sampleStones.length > 0 && sampleStones.every((s) => s.skipped),
     search: `${codeOf(i)} ${name} ${text(i, 'brand')} ${text(i, 'location')} ${text(i, 'spec')} ${text(i, 'procRemarks')}`.toLowerCase(),
     photos: images.length + samples.length,
     photo: images[0] ?? samples[0] ?? null,
@@ -802,6 +793,8 @@ interface RowActions {
   openPanel: (id: string) => void
   openPicture: (picture: MatPicture) => void
   askResetItem?: (id: string) => void
+  /** Shows the material's full details in a hover card after a short dwell (D-103); `null` hides it. */
+  hoverInfo: (id: string | null, anchor?: HTMLElement) => void
 }
 interface RowCtx {
   today: string
@@ -1013,14 +1006,18 @@ const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popTy
     data-flash={flash || undefined} data-mark={d.mark}
     onClick={(e) => { if (!(e.target as HTMLElement).closest('button,input')) actions.openPanel(item.id) }}>
     <span className="mi-lead" role="cell">
-      {d.photo
-        ? <button type="button" className="mi-thumb" aria-label={`View photo of ${name}`} onClick={(e) => { e.stopPropagation(); actions.openPicture({ ref: d.photo!, alt: name, itemId: item.id }) }}>
-            <Photo src={d.photo}/>{d.photos > 1 && <span className="mi-thumb-n" aria-hidden="true">{d.photos}</span>}
+      {/* The approved sample (D-103): what the consultant signed off, not the submission image. */}
+      {d.sample
+        ? <button type="button" className="mi-thumb" aria-label={`View approved sample of ${name}`} onClick={(e) => { e.stopPropagation(); actions.openPicture({ ref: d.sample!, alt: `${name} · approved sample`, itemId: item.id }) }}>
+            <Photo src={d.sample} size={52}/>{d.samples > 1 && <span className="mi-thumb-n" aria-hidden="true">{d.samples}</span>}
           </button>
-        : <span className="mi-thumb" data-empty aria-hidden="true"><ImageIcon size={16}/></span>}
+        : d.omitted || d.sampleSkipped
+        ? <span className="mi-thumb" data-empty aria-hidden="true"><ImageIcon size={16}/></span>
+        : <span className="mi-nosample" title="No approved sample photo yet">Missing sample approval</span>}
     </span>
-    <span className="mi-name" role="cell">
-      <button type="button" className="mi-t" title={name} onClick={(e) => { e.stopPropagation(); actions.openPanel(item.id) }}>{name}</button>
+    <span className="mi-name" role="cell" onPointerEnter={(e) => { if (e.pointerType === 'mouse') actions.hoverInfo(item.id, e.currentTarget) }}
+      onPointerLeave={() => actions.hoverInfo(null)}>
+      <button type="button" className="mi-t" onClick={(e) => { e.stopPropagation(); actions.hoverInfo(null); actions.openPanel(item.id) }}>{name}</button>
       <span className="mi-s">
         {d.omitted && <span className="mi-omit-tag" title="Omitted: out of scope, not counted as late">Omitted</span>}
         {changed && <span className="mi-chg-tag" title="Changed in the app this week">Changed</span>}
@@ -1028,7 +1025,7 @@ const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popTy
           title="Reset this week's changes for this material" onClick={(e) => { e.stopPropagation(); actions.askResetItem!(item.id) }}>
           <RotateCcw size={10} aria-hidden="true"/>Reset
         </button>}
-        <span className="mi-sub" title={d.sub}>{d.sub}</span>
+        <span className="mi-sub">{d.code && <b>{d.code}</b>}{d.code && d.location && <span aria-hidden="true"> · </span>}{d.location}</span>
       </span>
     </span>
     <span role="cell" className="mi-c-sub"><button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'sub'} aria-label={`Submission: ${stageLabel(sub)}. Change`} onClick={cell('sub')}><StagePill stage={sub}/></button></span>
@@ -1169,6 +1166,47 @@ const BoardCard = memo(function BoardCard({ item, d, changed, today }: { item: M
   </>
 })
 
+/**
+ * A material's full details on hover (D-103): the List row shows the name, code and location; this shows everything else
+ * the workbook holds for it without opening the panel. Pointer only, so it never gets in the way of the keyboard path.
+ */
+function InfoCard({ item, d, anchor, section, onEnter, onLeave }: {
+  item: MatItem; d: Derived; anchor: HTMLElement; section: SectionInfo[]; onEnter: () => void; onLeave: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !anchor.isConnected) return
+    const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight
+    const right = r.right + 10 + w <= innerWidth - 8
+    const left = right ? r.right + 10 : Math.max(8, Math.min(r.left, innerWidth - w - 8))
+    const top = right ? Math.min(Math.max(8, r.top - 6), innerHeight - h - 8) : r.bottom + 6 + h <= innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - h - 6)
+    setPos({ left, top })
+  }, [anchor, item])
+  const q = d.qty
+  const rows: [string, string][] = [
+    ['Location', d.location], ['Brand', text(item, 'brand')], ['Specification', text(item, 'spec')], ['Source', text(item, 'source')],
+    ['Quantity', q.totalText ?? (q.total ? `${NUM.format(q.total)}${q.unit ? ` ${q.unit}` : ''}` : '')],
+    ['Owner', d.owner], ['Section', section.map((x) => x.label).join(' › ')],
+  ]
+  return <div ref={ref} className="mi-info" role="tooltip" style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
+    onPointerEnter={onEnter} onPointerLeave={onLeave}>
+    <div className="mi-info-h">
+      {d.code && <span className="mi-info-code">{d.code}</span>}
+      <span className="mi-info-t">{d.name}</span>
+    </div>
+    <dl className="mi-info-kv">
+      {rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+    </dl>
+    <div className="mi-info-f">
+      <StagePill stage={d.subStage}/>
+      <StagePill stage={d.proc}/>
+      {d.omitted && <span className="mi-omit-tag">Omitted</span>}
+    </div>
+  </div>
+}
+
 /* ---------------- popover: anchored to its trigger, grows from it ---------------- */
 const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 312, proc: 332, 'stage-date': 308, activity: 520, next: 444 }
 const POP_LABEL: Record<PopType, string> = {
@@ -1259,7 +1297,6 @@ interface PopBodyProps {
   onFilterOwner: (name: string) => void; onGroup: (g: Group) => void
   activity: MatLog[]; people: Record<string, string>; byId: Map<string, MatItem>; onOpenItem: (id: string) => void
   canRevert: (entry: MatLog) => boolean; onRevert: (entry: MatLog) => void
-  canResetWeek: boolean; changedCount: number; onAskResetWeek: () => void
 }
 function PopBody(p: PopBodyProps) {
   const { pop, item } = p
@@ -1339,9 +1376,6 @@ function PopBody(p: PopBodyProps) {
   if (pop.type === 'activity') return <>
     <div className="mi-pop-t mi-af-title">
       <div><b>Activity</b><span>Last two weeks</span></div>
-      {p.canResetWeek && <button type="button" className="mi-af-reset" onClick={p.onAskResetWeek} title="Revert all edits and notes from this week">
-        <RotateCcw size={12} aria-hidden="true"/>Reset week{p.changedCount > 0 ? ` (${p.changedCount})` : ''}
-      </button>}
     </div>
     <ActivityFeed entries={p.activity} people={p.people} byId={p.byId} showItem filterable
       canRevert={p.canRevert} onRevert={p.onRevert} onOpenItem={p.onOpenItem}/>
@@ -1711,24 +1745,23 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
         <button type="button" className="mi-ibtn" aria-label="Close" title="Close (Esc)" onClick={onClose}><X size={15} aria-hidden="true"/></button>
       </div>
       <h2 title={text(item, 'description') || undefined}>{text(item, 'description') || codeOf(item)}</h2>
+      {/* One quiet row (D-103): the owner as a pill, who last edited it, and the material's two actions at the same height. */}
       <div className="mi-ph-byline">
-        {ctx.hasOwner && <button type="button" className="mi-cell mi-inline mi-who" aria-haspopup="dialog" aria-label={`Owner: ${owner || 'none'}. Change`} onClick={popBtn('owner')}>
-          {owner ? <><Avatar name={owner}/><span>{owner}</span></> : <span className="mi-faint">Assign owner</span>}<ChevronDown size={11} className="mi-caret" aria-hidden="true"/></button>}
-        {ctx.hasOwner && <span className="mi-ph-dot" aria-hidden="true">·</span>}
-        <span className="mi-ph-meta mi-faint mi-small">{item.updatedBy
-          ? `Edited by ${ctx.people[item.updatedBy] ?? 'someone'} · ${ago(item.updatedAt)}`
+        {ctx.hasOwner && <button type="button" className="mi-ph-owner-btn" data-empty={!owner || undefined} aria-haspopup="dialog" aria-label={`Owner: ${owner || 'none'}. Change`} onClick={popBtn('owner')}>
+          {owner ? <><Avatar name={owner}/><span>{owner}</span></> : <span>Assign owner</span>}<ChevronDown size={12} className="mi-caret" aria-hidden="true"/></button>}
+        <span className="mi-ph-meta">{item.updatedBy
+          ? <>Edited by <b>{ctx.people[item.updatedBy] ?? 'someone'}</b> · {ago(item.updatedAt)}</>
           : ctx.changed.has(item.id) ? 'Changed this week' : `Updated ${shortDate(item.updatedAt.slice(0, 10))}`}</span>
-        <span className="mi-spacer"/>
-        {ctx.changed.has(item.id) && ctx.actions.askResetItem && <button type="button" className="mi-reset-item-btn"
-          onClick={() => ctx.actions.askResetItem!(item.id)}
-          title="Revert this week's edits and notes for this material">
-          <RotateCcw size={12} aria-hidden="true"/>Reset week
-        </button>}
-        <button type="button" className="mi-omit-btn" data-omitted={omitted || undefined}
-          onClick={() => onToggleOmit(item)}
-          title={omitted ? 'Restore this material to active tracking' : 'Mark this material as omitted (out of scope)'}>
-          {omitted ? <><RotateCcw size={12} aria-hidden="true"/>Restore</> : <><Ban size={12} aria-hidden="true"/>Omit</>}
-        </button>
+        <span className="mi-ph-acts">
+          {ctx.changed.has(item.id) && ctx.actions.askResetItem && <button type="button" className="mi-ph-act" data-tone="reset"
+            onClick={() => ctx.actions.askResetItem!(item.id)} title="Revert this week's edits and notes for this material">
+            <RotateCcw size={13} aria-hidden="true"/>Reset week
+          </button>}
+          <button type="button" className="mi-ph-act" data-tone={omitted ? 'restore' : 'omit'} onClick={() => onToggleOmit(item)}
+            title={omitted ? 'Restore this material to active tracking' : 'Mark this material as omitted (out of scope)'}>
+            {omitted ? <><RotateCcw size={13} aria-hidden="true"/>Restore</> : <><Ban size={13} aria-hidden="true"/>Omit</>}
+          </button>
+        </span>
       </div>
       {/* Each status in its own labelled card (D-88, D-91): single capsule normally, or per-batch pills when split. */}
       <div className="mi-ph-stages">
@@ -1920,35 +1953,6 @@ function RevertDialog({ entry, item, people, activity, remarks, onClose, onConfi
   </Dialog.Root>
 }
 const keysWord = (n: number) => n === 1 ? 'this field' : 'these fields'
-
-/** Confirms resetting all edits, notes, and activity from this week on the current sheet (D-100). */
-function ResetWeekDialog({ open, sheet, week, changedCount, notesCount, busy, onClose, onConfirm }: {
-  open: boolean; sheet: Extract<Sheet, 'id' | 'mep'>; week: string; changedCount: number; notesCount: number; busy: boolean
-  onClose: () => void; onConfirm: () => void
-}) {
-  const sheetName = sheet === 'id' ? 'ID Material' : 'MEP Material'
-  return <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="mi-confirm-scrim"/>
-      <Dialog.Content className="mi-confirm" aria-describedby="mi-reset-week-d">
-        <Dialog.Title className="mi-confirm-t">Reset this week&apos;s changes?</Dialog.Title>
-        <div id="mi-reset-week-d">
-          <p className="mi-confirm-what">
-            Reverts <b>{NUM.format(changedCount)} {changedCount === 1 ? 'material' : 'materials'}</b>
-            {notesCount > 0 ? <> and <b>{NUM.format(notesCount)} {notesCount === 1 ? 'note' : 'notes'}</b></> : null} on <b>{sheetName}</b> back to the start of the week of {shortDate(week)}.
-          </p>
-          <p className="mi-confirm-warn">This undoes every edit and note saved this week on {sheetName} and clears this week&apos;s activity log. It cannot be undone.</p>
-        </div>
-        <div className="mi-confirm-actions">
-          <Dialog.Close className="mi-btn" disabled={busy}>Cancel</Dialog.Close>
-          <button type="button" className="mi-btn" data-danger data-autofocus disabled={busy} onClick={onConfirm}>
-            {busy ? 'Resetting…' : 'Reset this week'}
-          </button>
-        </div>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
-}
 
 /** Confirms resetting this week's edits, notes, and activity for a single material (D-101). */
 function ResetItemWeekDialog({ item, week, changedFields, remarks, busy, onClose, onConfirm }: {
@@ -2161,8 +2165,6 @@ interface TimelineActions {
   onDone: (s: Stone, on: string) => void
   /** Takes a done step back cleanly. */
   onUndo: (s: Stone) => void
-  /** Marks submission as Revise & Resubmit. */
-  onRevise: () => void
   onSkip: (s: Stone) => void
   onAddBatch: () => void
   /** Changes one batch (its quantity), or removes it (null). */
@@ -2223,7 +2225,6 @@ function makeTimelineActions(
       else if (s.key === 'sample') cb.onDate('ssApproved', '')
       else if (s.key === 'sampleSub') cb.onDate('ssActual', '')
     },
-    onRevise: () => cb.onSub('revise'),
     onSkip: (s) => s.group === 'submission' ? cb.onSub(s.skipped ? 'notsub' : 'notreq') : cb.onSkipSample(!s.skipped),
     onAddBatch: () => cb.onBatches(() => withNewBatch(item).map(cleanBatch), 'Batch added'),
     onBatch: (id, change) => cb.onBatches((list) => change ? list.map((b) => b.id === id ? { ...b, ...change } : b) : list.filter((b) => b.id !== id),
@@ -2238,15 +2239,13 @@ function DoneDateBar({ title, today, onConfirm, onCancel }: {
   const yesterday = addDaysIso(today, -1)
   const [picked, setPicked] = useState(today)
   const valid = realYear(picked)
-  return <div className="mi-done-bar" role="group" aria-label={`Completion date for ${title}`}>
-    <span className="mi-done-bar-l">Completed on</span>
-    <div className="mi-done-bar-row">
-      <button type="button" className="mi-done-q" data-autofocus onClick={() => onConfirm(today)}>Today</button>
-      <button type="button" className="mi-done-q" onClick={() => onConfirm(yesterday)}>Yesterday</button>
-      <input type="date" className="mi-done-in" aria-label={`${title} completion date`} value={picked} onChange={(e) => setPicked(e.target.value)}/>
-      <button type="button" className="mi-btn" data-primary disabled={!valid} onClick={() => valid && onConfirm(picked)}>Save</button>
-      <button type="button" className="mi-done-x" aria-label="Cancel" onClick={onCancel}><X size={12} aria-hidden="true"/></button>
-    </div>
+  return <div className="mi-tx-tray" role="group" aria-label={`Completion date for ${title}`}>
+    <span className="mi-tx-k">Done on</span>
+    <button type="button" className="mi-tx-btn" data-autofocus onClick={() => onConfirm(today)}>Today</button>
+    <button type="button" className="mi-tx-btn" onClick={() => onConfirm(yesterday)}>Yesterday</button>
+    <input type="date" className="mi-tx-date-in" aria-label={`${title} completion date`} value={picked} onChange={(e) => setPicked(e.target.value)}/>
+    <button type="button" className="mi-tx-btn" data-tone="primary" disabled={!valid} onClick={() => valid && onConfirm(picked)}>Save</button>
+    <button type="button" className="mi-tx-btn" data-tone="quiet" data-icon aria-label="Cancel" onClick={onCancel}><X size={13} aria-hidden="true"/></button>
   </div>
 }
 function groupTitle(first: Stone) {
@@ -2287,29 +2286,17 @@ function stepVariance(s: Stone): { text: string; tone: 'late' | 'early' } | null
 }
 
 /**
- * Simplified flat Timeline popover (D-90, D-101):
- * - No nested cards: phases sit on a crisp white surface separated by hairlines.
- * - Completed phases auto-collapse to a 1-line green summary (click to inspect/undo).
- * - Active step shows its urgency chip, 1-click Plan date pill, and Done button inline (no redundant empty Actual box).
- * - Upcoming steps expose direct 1-click Plan date pills right on each row without a wall of red warning badges.
+ * The Timeline popover (D-103): a header, the shared TimelineView, and a footer whose two buttons match every other
+ * button in it.
  */
 function TimelinePop({ item, today, act, onEditDates }: {
   item: MatItem; today: string; act: TimelineActions; onEditDates: () => void
 }) {
   const stones = stonesOf(item, today), omitted = effectiveMark(item) === 'omit'
-  const current = omitted ? null : currentStone(stones), sub = submissionOf(item)
   const { batches } = batchesOf(item), many = batches.length > 1
-  const [expandedDone, setExpandedDone] = useState<ReadonlySet<string>>(() => new Set())
-  const [editingDoneKey, setEditingDoneKey] = useState<string | null>(null)
-  const [doneKey, setDoneKey] = useState<string | null>(null)
   const activeCount = stones.filter((s) => !s.skipped).length
   const doneCount = stones.filter((s) => !s.skipped && s.done).length
   const name = text(item, 'description') || codeOf(item)
-  const toggleDoneGroup = (key: string) => setExpandedDone((old) => {
-    const next = new Set(old)
-    if (next.has(key)) next.delete(key); else next.add(key)
-    return next
-  })
   return <div className="mi-tlp-wrap">
     <div className="mi-tlp-head">
       <div className="mi-tlp-htx">
@@ -2321,233 +2308,26 @@ function TimelinePop({ item, today, act, onEditDates }: {
       </span>
     </div>
     <div className="mi-tlp-scroll">
-      {stoneGroups(stones).map((g) => {
-        const first = g.stones[0]!, b = first.batch, batch = b ? batches[b.index]! : null
-        const title = groupTitle(first)
-        const badge = groupBadge(g, item, batch)
-        const allSkipped = g.stones.every((s) => s.skipped)
-        const allDone = !allSkipped && g.stones.every((s) => s.done)
-        const isGroupExpanded = !allDone || expandedDone.has(g.key)
-        const canSkipGroup = !omitted && (first.group === 'submission' || first.group === 'sample') && !g.stones.some((s) => s.done)
-        const showBadge = badge.label !== 'Not ordered' && badge.label !== 'Not started'
-        const lastDate = [...g.stones].reverse().find((s) => s.date)?.date ?? null
-
-        if (allDone && !isGroupExpanded) {
-          return <section key={g.key} className="mi-tlp-g mi-tlp-g-done" aria-label={title}>
-            <button type="button" className="mi-tlp-done-row" aria-expanded={false} onClick={() => toggleDoneGroup(g.key)}>
-              <span className="mi-o" data-done aria-hidden="true"><Check size={9} strokeWidth={3.4}/></span>
-              <span className="mi-tlp-done-t">{title}</span>
-              <span className="mi-tlp-done-meta">{badge.label}{lastDate ? ` · ${shortDate(lastDate)}` : ''}</span>
-              <ChevronRight size={13} className="mi-tlp-done-chev" aria-hidden="true"/>
-            </button>
-          </section>
-        }
-
-        if (allSkipped) {
-          return <section key={g.key} className="mi-tlp-g mi-tlp-g-skip" aria-label={title}>
-            <div className="mi-tlp-gh">
-              <span className="mi-tlp-gt mi-faint">{title}</span>
-              <span className="mi-tlp-skip-tag">Not required</span>
-              <span className="mi-spacer"/>
-              {canSkipGroup && <button type="button" className="mi-tlp-skip-link" onClick={() => act.onSkip(first)}>Require</button>}
-            </div>
-          </section>
-        }
-
-        return <section key={g.key} className="mi-tlp-g" aria-label={title}>
-          <div className="mi-tlp-gh">
-            {allDone
-              ? <button type="button" className="mi-tlp-gh-btn" aria-expanded={true} onClick={() => toggleDoneGroup(g.key)}>
-                  <ChevronDown size={12} aria-hidden="true"/>
-                  <span className="mi-tlp-gt">{title}</span>
-                </button>
-              : <span className="mi-tlp-gt">{title}</span>}
-            {showBadge && <span className="mi-tg-st" data-st={badge.tone}>{badge.label}</span>}
-            <span className="mi-spacer"/>
-            {canSkipGroup && <button type="button" className="mi-tlp-skip-link" onClick={() => act.onSkip(first)}>Skip</button>}
-          </div>
-          <ol className="mi-tlp-list">
-            {g.stones.map((s) => {
-              const isNow = s === current, isPickingDone = doneKey === s.key, isEditingDone = editingDoneKey === s.key
-              const st = stoneStatus(s, today)
-              const tone = isNow ? st.tone === 'late' ? 'late' : st.tone === 'soon' ? 'soon' : 'now' : undefined
-              const state = s.done ? 'done' : isNow ? 'now' : 'next'
-              const isRevise = s.key === 'approved' && sub === 'revise'
-              const late = isNow && s.due && st.tone === 'late' ? -days(s.due, today) : null
-              const soon = isNow && s.due && st.tone === 'soon' ? days(s.due, today) : null
-              const stepName = isNow ? s.batch && s.batch.count > 1 ? BATCH_STEPS.find((x) => x.key === s.batch!.step)!.todo : s.todo : s.title
-
-              if (s.done) {
-                return <li key={s.key} className="mi-tlp-item" data-state="done" data-open={isEditingDone || undefined}>
-                  <button type="button" className="mi-tlp-row" aria-expanded={isEditingDone}
-                    onClick={() => setEditingDoneKey(isEditingDone ? null : s.key)}>
-                    <span className="mi-o" aria-hidden="true"><Check size={9} strokeWidth={3.4}/></span>
-                    <span className="mi-tlp-t"><span>{s.title}</span></span>
-                    <span className="mi-tlp-r">
-                      <span className="mi-tlp-date">{s.date ? shortDate(s.date) : 'Done'}</span>
-                    </span>
-                  </button>
-                  {isEditingDone && <div className="mi-tlp-inline">
-                    {s.planAt && <span className="mi-tlp-pair">
-                      <span className="mi-tlp-fl">Plan</span>
-                      <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" onSave={(v) => act.onPlan(s, v)}/>
-                    </span>}
-                    {s.doneAt && <span className="mi-tlp-pair">
-                      <span className="mi-tlp-fl">Actual</span>
-                      <TimelineDate label={`${stoneTitle(s)} date`} value={s.date} empty="Add date" onSave={(v) => act.onActual(s, v)}/>
-                    </span>}
-                    {!omitted && <button type="button" className="mi-tlp-btn" onClick={() => { setEditingDoneKey(null); act.onUndo(s) }}>
-                      <Undo2 size={11} aria-hidden="true"/>Undo
-                    </button>}
-                  </div>}
-                </li>
-              }
-
-              if (isNow) {
-                return <li key={s.key} className="mi-tlp-item mi-tlp-now-item" data-state="now" data-tone={tone}>
-                  <div className="mi-tlp-now-top">
-                    <span className="mi-o" aria-hidden="true"/>
-                    <span className="mi-tlp-t">
-                      <span>{stepName}</span>
-                      {isRevise && <span className="mi-st-rev">Revise</span>}
-                      {late !== null && <span className="mi-tm-chip" data-tone="late">{late}d late</span>}
-                      {soon !== null && <span className="mi-tm-chip" data-tone="soon">{soon ? `In ${soon}d` : 'Today'}</span>}
-                      {!isRevise && late === null && soon === null && <span className="mi-tlp-now">Next</span>}
-                    </span>
-                    {!omitted && <button type="button" className="mi-st-do mi-tlp-do" data-autofocus aria-expanded={isPickingDone}
-                      aria-label={`Mark ${stoneTitle(s).toLowerCase()} done`}
-                      onClick={() => setDoneKey(isPickingDone ? null : s.key)}>
-                      <Check size={11} strokeWidth={3} aria-hidden="true"/>Done
-                    </button>}
-                  </div>
-                  <div className="mi-tlp-now-sub">
-                    {s.planAt ? <span className="mi-tlp-pair">
-                      <span className="mi-tlp-fl">Plan</span>
-                      <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={!s.plan} prominent={!s.plan} onSave={(v) => act.onPlan(s, v)}/>
-                    </span> : <span className="mi-tlp-exp">{s.plan ? `Expected ${fullDate(s.plan)}` : 'Expected 14d after submit'}</span>}
-                    {!omitted && s.key === 'approved' && sub === 'review' && <button type="button" className="mi-tlp-btn" data-warn onClick={act.onRevise}>Request revision</button>}
-                  </div>
-                  {isPickingDone && <div className="mi-tlp-done-wrap">
-                    <DoneDateBar title={stoneTitle(s)} today={today}
-                      onConfirm={(on) => { setDoneKey(null); act.onDone(s, on) }}
-                      onCancel={() => setDoneKey(null)}/>
-                  </div>}
-                </li>
-              }
-
-              return <li key={s.key} className="mi-tlp-item" data-state={state}>
-                <div className="mi-tlp-next-row">
-                  <button type="button" className="mi-tlp-next-btn" aria-expanded={isPickingDone}
-                    aria-label={omitted ? s.title : `Mark ${stoneTitle(s).toLowerCase()} done`}
-                    disabled={omitted} title={omitted ? undefined : `Mark ${s.title.toLowerCase()} done`}
-                    onClick={() => setDoneKey(isPickingDone ? null : s.key)}>
-                    <span className="mi-o" aria-hidden="true"/>
-                    <span className="mi-tlp-t"><span>{s.title}</span></span>
-                  </button>
-                  <span className="mi-tlp-next-r">
-                    {s.planAt
-                      ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" onSave={(v) => act.onPlan(s, v)}/>
-                      : <span className="mi-tlp-plan">{s.plan ? shortDate(s.plan) : '—'}</span>}
-                  </span>
-                </div>
-                {isPickingDone && !omitted && <div className="mi-tlp-done-wrap">
-                  <DoneDateBar title={stoneTitle(s)} today={today}
-                    onConfirm={(on) => { setDoneKey(null); act.onDone(s, on) }}
-                    onCancel={() => setDoneKey(null)}/>
-                </div>}
-              </li>
-            })}
-          </ol>
-        </section>
-      })}
+      <TimelineView item={item} today={today} omitted={omitted} act={act} variant="pop"/>
     </div>
     <div className="mi-tlp-foot">
-      {!omitted && <button type="button" className="mi-tlp-foot-btn" onClick={act.onAddBatch}>
+      {!omitted && <button type="button" className="mi-tx-btn" onClick={act.onAddBatch}>
         <Plus size={13} strokeWidth={2.4} aria-hidden="true"/>{many ? `Add batch (${batches.length})` : 'Split into batches'}
       </button>}
       <span className="mi-spacer"/>
-      <button type="button" className="mi-link mi-tlp-open" onClick={onEditDates}>Open details<ArrowRight size={12} aria-hidden="true"/></button>
+      <button type="button" className="mi-tx-btn" data-tone="link" onClick={onEditDates}>Open details<ArrowRight size={13} aria-hidden="true"/></button>
     </div>
   </div>
 }
 
-/**
- * The panel's Timeline (D-90, D-100). Opens with a macro phase bar (Submission · Sample · Order · Delivery) for instant wayfinding,
- * highlights missing plan dates with a dedicated callout, and asks for a completion date whenever marking a step done.
- */
+/** The panel's Timeline (D-103): the same TimelineView as the popover on one inset card, and the batch controls beneath. */
 function PanelTimeline({ item, today, omitted, act }: { item: MatItem; today: string; omitted: boolean; act: TimelineActions }) {
-  const stones = stonesOf(item, today), current = omitted ? null : currentStone(stones), sub = submissionOf(item)
-  const ordered = stones.some((s) => s.key === 'ordered' && s.done)
-  const { batches, stored } = batchesOf(item), q = qtyOf(item), qtys = batchQty(batches, orderBase(q))
-  const many = batches.length > 1
-  const groups = stoneGroups(stones)
+  const { batches } = batchesOf(item), many = batches.length > 1, q = qtyOf(item)
   const [removing, setRemoving] = useState<{ id: string; index: number; qty: number; stage: string } | null>(null)
-  const needsPlan = !omitted && !!current && !!current.planAt && !current.plan
-  // Four macro phases for the overview bar: Delivery combines all batches.
-  const macroPhases: { key: string; label: string; stones: Stone[] }[] = [
-    { key: 'submission', label: 'Submission', stones: stones.filter((s) => s.group === 'submission') },
-    { key: 'sample', label: 'Sample', stones: stones.filter((s) => s.group === 'sample') },
-    { key: 'order', label: 'Order', stones: stones.filter((s) => s.group === 'order') },
-    { key: 'batch', label: 'Delivery', stones: stones.filter((s) => s.group === 'batch') },
-  ]
   return <div className="mi-tl">
-    <div className="mi-tl-ov" aria-label="Stage overview">
-      {macroPhases.map((p) => {
-        const allSkip = p.stones.every((s) => s.skipped)
-        const done = p.stones.filter((s) => s.done).length
-        const total = p.stones.length
-        const allDone = !allSkip && done === total
-        const hasNow = !omitted && !!current && p.stones.includes(current)
-        const tone = hasNow && current ? (stoneStatus(current, today).tone === 'late' ? 'late' : stoneStatus(current, today).tone === 'soon' ? 'soon' : 'now') : undefined
-        const pState = allSkip ? 'skip' : allDone ? 'done' : hasNow ? (tone ?? 'now') : done > 0 ? 'part' : 'idle'
-        const pct = allSkip ? 0 : total ? Math.round((done / total) * 100) : 0
-        return <div key={p.key} className="mi-tl-ov-p" data-state={pState}>
-          <div className="mi-tl-ov-h">
-            <span className="mi-tl-ov-l">{p.label}</span>
-            <span className="mi-tl-ov-n">{allSkip ? 'Skip' : allDone ? <Check size={11} strokeWidth={3} aria-label="Done"/> : `${done}/${total}`}</span>
-          </div>
-          <span className="mi-tl-ov-bar" aria-hidden="true"><i style={{ width: `${allDone ? 100 : hasNow ? Math.max(pct, 25) : pct}%` }}/></span>
-        </div>
-      })}
-    </div>
-    {needsPlan && current && <div className="mi-plan-callout mi-plan-callout-card" role="region" aria-label="Plan date needed">
-      <div className="mi-plan-callout-tx">
-        <b>Plan date needed</b>
-        <span>Set a plan date for <strong>{current.todo}</strong> to track schedule &amp; delays.</span>
-      </div>
-      <TimelineDate label={`Quick plan date for ${stoneTitle(current)}`} value={current.plan} empty="Set plan date" warn prominent onSave={(v) => act.onPlan(current, v)}/>
-    </div>}
-    {groups.map((g) => {
-      const first = g.stones[0]!, b = first.batch, batch = b ? batches[b.index]! : null
-      const groupNow = !omitted && b && ordered ? g.stones.find((s) => !s.done && !s.skipped) : undefined
-      const badge = groupBadge(g, item, batch)
-      const allSkipped = g.stones.every((s) => s.skipped)
-      const canSkipGroup = !omitted && (first.group === 'submission' || first.group === 'sample') && !g.stones.some((s) => s.done)
-      return <section key={g.key} className="mi-tg" data-skipped={allSkipped || undefined} aria-label={groupTitle(first)}>
-        <header className="mi-tg-h">
-          <span className="mi-tg-t">{groupTitle(first)}</span>
-          {batch && many && <BatchQty key={`${item.id}:${batch.id}`} value={qtys[b!.index]!} set={typeof batch.qty === 'number'} unit={q.unit}
-            onSave={(v) => act.onBatch(batch.id, { qty: v })}/>}
-          <span className="mi-spacer"/>
-          {canSkipGroup && <button type="button" className="mi-tlp-skip-link" onClick={() => act.onSkip(first)}>
-            {allSkipped ? 'Require' : 'Skip'}
-          </button>}
-          <span className="mi-tg-st" data-st={badge.tone}>{badge.label}</span>
-          {batch && stored && many && <button type="button" className="mi-ibtn mi-tg-x" aria-label={`Remove batch ${b!.index + 1}`} title="Remove this batch"
-            onClick={() => setRemoving({ id: batch.id, index: b!.index, qty: qtys[b!.index]!, stage: badge.label })}><X size={13} aria-hidden="true"/></button>}
-        </header>
-        {allSkipped
-          ? <p className="mi-tg-skip-note">{first.group === 'submission' ? 'No submission required for this material.' : 'Sample approval not required.'}</p>
-          : <ol className="mi-st-list">
-              {g.stones.map((s) => <StepRow key={s.key} s={s} today={today} omitted={omitted} sub={sub}
-                isNow={s === current || s === groupNow} act={act}/>)}
-            </ol>}
-      </section>
-    })}
-    {!omitted && <button type="button" className="mi-tl-add" onClick={act.onAddBatch}>
-      <span className="mi-tl-add-ic" aria-hidden="true"><Plus size={14} strokeWidth={2.5}/></span>
-      <span className="mi-tl-add-t">{many ? 'Add another batch' : 'Split into batches'}<span>{many ? 'Another production run or delivery' : 'Separate production runs or deliveries'}</span></span>
-      <ChevronRight size={15} className="mi-tl-add-chev" aria-hidden="true"/>
+    <TimelineView item={item} today={today} omitted={omitted} act={act} variant="panel" onRemoveBatch={setRemoving}/>
+    {!omitted && <button type="button" className="mi-tx-btn mi-tx-split" onClick={act.onAddBatch}>
+      <Plus size={13} strokeWidth={2.4} aria-hidden="true"/>{many ? 'Add another batch' : 'Split into batches'}
     </button>}
     <Dialog.Root open={!!removing} onOpenChange={(o) => { if (!o) setRemoving(null) }}>
       <Dialog.Portal>
@@ -2578,56 +2358,145 @@ function PanelTimeline({ item, today, omitted, act }: { item: MatItem; today: st
     </Dialog.Root>
   </div>
 }
-/** One step on the panel timeline rail: status dot, clear title, prominent Plan / Actual date pills, and completion-date Done bar. */
-function StepRow({ s, today, omitted, sub, isNow, act }: { s: Stone; today: string; omitted: boolean; sub: SubStage; isNow: boolean; act: TimelineActions }) {
-  const [pickingDone, setPickingDone] = useState(false)
-  const state = s.done ? 'done' : s.skipped ? 'skip' : isNow ? 'now' : 'next'
-  const st = stoneStatus(s, today)
-  const tone = isNow ? st.tone === 'late' ? 'late' : st.tone === 'soon' ? 'soon' : 'now' : undefined
-  const variance = stepVariance(s)
-  const isRevise = s.key === 'approved' && sub === 'revise'
-  const late = isNow && s.due && st.tone === 'late' ? -days(s.due, today) : null
-  const soon = isNow && s.due && st.tone === 'soon' ? days(s.due, today) : null
-  return <li className="mi-st" data-state={state} data-tone={tone}>
-    <span className="mi-o" aria-hidden="true">{s.done && <Check size={9} strokeWidth={3.4}/>}</span>
-    <div className="mi-st-main">
-      <div className="mi-st-head">
-        <span className="mi-st-t">
-          <span>{isNow ? s.batch && s.batch.count > 1 ? BATCH_STEPS.find((x) => x.key === s.batch!.step)!.todo : s.todo : s.title}</span>
-          {isRevise && <span className="mi-st-rev">Revise</span>}
-          {isNow && !isRevise && <span className="mi-st-now">Now</span>}
+
+/**
+ * One timeline for the popover and the panel (D-103). Every row sits on the same three columns (marker, name, controls),
+ * every control is 28 px tall with an 8 px radius, and every date is the same pill. Finished phases fold to one line;
+ * the step to do now is a tinted row with its plan date and one Done button. Upcoming steps show their plan pill and
+ * reveal a quiet Done on hover. Moving submission to Revise is done from its status, not from here.
+ */
+function TimelineView({ item, today, omitted, act, variant, onRemoveBatch }: {
+  item: MatItem; today: string; omitted: boolean; act: TimelineActions; variant: 'pop' | 'panel'
+  onRemoveBatch?: (b: { id: string; index: number; qty: number; stage: string }) => void
+}) {
+  const stones = stonesOf(item, today), current = omitted ? null : currentStone(stones), sub = submissionOf(item)
+  const ordered = stones.some((s) => s.key === 'ordered' && s.done)
+  const { batches, stored } = batchesOf(item), many = batches.length > 1, q = qtyOf(item), qtys = batchQty(batches, orderBase(q))
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
+  const [editing, setEditing] = useState<string | null>(null)
+  const [picking, setPicking] = useState<string | null>(null)
+  const unfold = (key: string) => setUnfolded((old) => { const n = new Set(old); if (!n.delete(key)) n.add(key); return n })
+  const tray = (s: Stone) => picking === s.key && !omitted && !s.done && <DoneDateBar title={stoneTitle(s)} today={today}
+    onConfirm={(on) => { setPicking(null); act.onDone(s, on) }} onCancel={() => setPicking(null)}/>
+  const planPill = (s: Stone, warn: boolean) => s.planAt
+    ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={warn} onSave={(v) => act.onPlan(s, v)}/>
+    : <span className="mi-tx-static">{s.plan ? `Expected ${shortDate(s.plan)}` : s.due ? `Due ${shortDate(s.due)}` : 'No date'}</span>
+  return <div className="mi-tx" data-variant={variant}>
+    {stoneGroups(stones).map((g) => {
+      const first = g.stones[0]!, b = first.batch, batch = b ? batches[b.index]! : null
+      const title = groupTitle(first), badge = groupBadge(g, item, batch)
+      const allSkipped = g.stones.every((s) => s.skipped)
+      const allDone = !allSkipped && g.stones.every((s) => s.done || s.skipped)
+      const open = !allDone || unfolded.has(g.key)
+      const groupNow = !omitted && b && ordered ? g.stones.find((s) => !s.done && !s.skipped) : undefined
+      const hasNow = !!current && g.stones.includes(current)
+      const canSkip = !omitted && (first.group === 'submission' || first.group === 'sample') && !g.stones.some((s) => s.done)
+      const showBadge = allSkipped || (badge.label !== 'Not ordered' && badge.label !== 'Not started')
+      const lastDate = [...g.stones].reverse().find((s) => s.date)?.date ?? null
+      const state = allSkipped ? 'skip' : allDone ? 'done' : hasNow || groupNow ? 'now' : 'idle'
+      const head = <>
+        <span className="mi-tx-mark" data-state={state} aria-hidden="true">{allDone && <Check size={10} strokeWidth={3.2}/>}</span>
+        <span className="mi-tx-gt">
+          <span className="mi-tx-gn">{title}</span>
+          {showBadge && <span className="mi-tg-st" data-st={allSkipped ? undefined : badge.tone}>{allSkipped ? 'Not required' : badge.label}</span>}
         </span>
-        <div className="mi-st-r">
-          {s.done ? <>
-            {variance
-              ? <span className="mi-st-badge" data-tone={variance.tone}>{variance.text}</span>
-              : <span className="mi-st-badge" data-tone="done">Done</span>}
-            {!omitted && <button type="button" className="mi-st-undo" title={`Undo ${stoneTitle(s).toLowerCase()}`} aria-label={`Undo ${stoneTitle(s).toLowerCase()}`}
-              onClick={() => act.onUndo(s)}><Undo2 size={12} aria-hidden="true"/></button>}
-          </> : isNow ? <>
-            {late !== null && <span className="mi-tm-chip" data-tone="late">{late}d late</span>}
-            {soon !== null && <span className="mi-tm-chip" data-tone="soon">{soon ? `In ${soon}d` : 'Today'}</span>}
-            {s.key === 'approved' && sub === 'review' && <button type="button" className="mi-st-rev-btn" onClick={act.onRevise}>Revise</button>}
-            <button type="button" className="mi-st-do" onClick={() => setPickingDone((v) => !v)} aria-expanded={pickingDone} aria-label={`Mark ${stoneTitle(s).toLowerCase()} done`}><Check size={12} strokeWidth={2.8} aria-hidden="true"/>Done</button>
-          </> : !omitted && <button type="button" className="mi-st-ghost" onClick={() => setPickingDone((v) => !v)} aria-expanded={pickingDone} aria-label={`Mark ${stoneTitle(s).toLowerCase()} done`}><Check size={11} strokeWidth={2.6} aria-hidden="true"/>Done</button>}
+      </>
+      return <section key={g.key} className="mi-tx-g" data-state={state} aria-label={title}>
+        <div className="mi-tx-gh">
+          {allDone
+            ? <button type="button" className="mi-tx-fold" aria-expanded={open} onClick={() => unfold(g.key)}>
+                {head}
+                <span className="mi-tx-r">
+                  {lastDate && <span className="mi-tx-date">{shortDate(lastDate)}</span>}
+                  <ChevronRight size={14} className="mi-tx-chev" aria-hidden="true"/>
+                </span>
+              </button>
+            : <>
+                {head}
+                <span className="mi-tx-r">
+                  {batch && many && variant === 'panel' && <BatchQty key={`${item.id}:${batch.id}`} value={qtys[b!.index]!} set={typeof batch.qty === 'number'} unit={q.unit}
+                    onSave={(v) => act.onBatch(batch.id, { qty: v })}/>}
+                  {canSkip && <button type="button" className="mi-tx-btn" data-tone="quiet" onClick={() => act.onSkip(first)}>{allSkipped ? 'Require' : 'Skip'}</button>}
+                  {batch && stored && many && onRemoveBatch && <button type="button" className="mi-tx-btn" data-tone="quiet" data-icon aria-label={`Remove batch ${b!.index + 1}`} title="Remove this batch"
+                    onClick={() => onRemoveBatch({ id: batch.id, index: b!.index, qty: qtys[b!.index]!, stage: badge.label })}><X size={13} aria-hidden="true"/></button>}
+                </span>
+              </>}
         </div>
-      </div>
-      {pickingDone && !s.done && <DoneDateBar title={stoneTitle(s)} today={today}
-        onConfirm={(on) => { setPickingDone(false); act.onDone(s, on) }}
-        onCancel={() => setPickingDone(false)}/>}
-      <div className="mi-st-dates">
-        {s.planAt
-          ? <span className="mi-st-pair"><span className="mi-st-k">Plan</span><TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" warn={!s.done && !s.skipped} prominent={isNow && !s.plan} onSave={(val) => act.onPlan(s, val)}/></span>
-          : s.plan ? <span className="mi-st-pair"><span className="mi-st-k">Expected</span><span className="mi-st-exp">{fullDate(s.plan)}</span></span> : null}
-        {!s.done && !s.plan && s.due && <span className="mi-st-borrow">Due by {shortDate(s.due)}</span>}
-        {(s.done || isNow) && s.doneAt && <span className="mi-st-pair">
-          <span className="mi-st-k">Actual</span>
-          <TimelineDate label={`${stoneTitle(s)} date`} value={s.date} empty="Add date" onSave={(val) => act.onActual(s, val)}/>
-        </span>}
-        {s.note && <span className="mi-st-note">({s.note})</span>}
-      </div>
-    </div>
-  </li>
+        {open && !allSkipped && <ol className="mi-tx-steps">
+          {g.stones.map((s) => {
+            const isNow = s === current || s === groupNow
+            const st = stoneStatus(s, today)
+            const late = isNow && s.due && st.tone === 'late' ? -days(s.due, today) : null
+            const soon = isNow && s.due && st.tone === 'soon' ? days(s.due, today) : null
+            const isRevise = s.key === 'approved' && sub === 'revise'
+            if (s.done) {
+              const v = stepVariance(s), isEditing = editing === s.key
+              return <li key={s.key} className="mi-tx-s" data-state="done" data-open={isEditing || undefined}>
+                <button type="button" className="mi-tx-row" aria-expanded={isEditing} onClick={() => setEditing(isEditing ? null : s.key)}>
+                  <span className="mi-tx-dot" aria-hidden="true"><Check size={9} strokeWidth={3.4}/></span>
+                  <span className="mi-tx-t">{stoneTitle(s)}</span>
+                  <span className="mi-tx-r">
+                    {v && <span className="mi-tx-var" data-tone={v.tone}>{v.text}</span>}
+                    <span className="mi-tx-date">{s.date ? shortDate(s.date) : 'Done'}</span>
+                  </span>
+                </button>
+                {isEditing && <div className="mi-tx-tray">
+                  {s.planAt && <span className="mi-tx-pair"><span className="mi-tx-k">Plan</span>
+                    <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set plan" onSave={(val) => act.onPlan(s, val)}/></span>}
+                  {s.doneAt && <span className="mi-tx-pair"><span className="mi-tx-k">Actual</span>
+                    <TimelineDate label={`${stoneTitle(s)} date`} value={s.date} empty="Add date" onSave={(val) => act.onActual(s, val)}/></span>}
+                  {!omitted && <button type="button" className="mi-tx-btn" onClick={() => { setEditing(null); act.onUndo(s) }}>
+                    <Undo2 size={13} aria-hidden="true"/>Undo
+                  </button>}
+                </div>}
+              </li>
+            }
+            if (s.skipped) return <li key={s.key} className="mi-tx-s" data-state="skip">
+              <span className="mi-tx-row"><span className="mi-tx-dot" aria-hidden="true"/><span className="mi-tx-t">{stoneTitle(s)}</span>
+                <span className="mi-tx-r"><span className="mi-tx-static">Not required</span></span></span>
+            </li>
+            if (isNow) {
+              const tone = late !== null ? 'late' : soon !== null ? 'soon' : 'now'
+              const name = s.batch && s.batch.count > 1 ? BATCH_STEPS.find((x) => x.key === s.batch!.step)!.todo : s.todo
+              return <li key={s.key} className="mi-tx-s" data-state="now" data-tone={tone}>
+                <div className="mi-tx-row">
+                  <span className="mi-tx-dot" aria-hidden="true"/>
+                  <span className="mi-tx-t">
+                    <span>{name}</span>
+                    {isRevise && <span className="mi-tx-chip" data-tone="late">Revise</span>}
+                    {late !== null && <span className="mi-tx-chip" data-tone="late">{late}d late</span>}
+                    {soon !== null && <span className="mi-tx-chip" data-tone="soon">{soon ? `In ${soon}d` : 'Today'}</span>}
+                    {!isRevise && late === null && soon === null && <span className="mi-tx-chip" data-tone="now">Next</span>}
+                  </span>
+                  <span className="mi-tx-r">
+                    {planPill(s, !s.plan)}
+                    {!omitted && <button type="button" className="mi-tx-btn" data-tone="primary" data-autofocus={variant === 'pop' || undefined} aria-expanded={picking === s.key}
+                      aria-label={`Mark ${stoneTitle(s).toLowerCase()} done`} onClick={() => setPicking(picking === s.key ? null : s.key)}>
+                      <Check size={13} strokeWidth={2.8} aria-hidden="true"/>Done
+                    </button>}
+                  </span>
+                </div>
+                {tray(s)}
+              </li>
+            }
+            return <li key={s.key} className="mi-tx-s" data-state="next">
+              <div className="mi-tx-row">
+                <span className="mi-tx-dot" aria-hidden="true"/>
+                <span className="mi-tx-t">{stoneTitle(s)}</span>
+                <span className="mi-tx-r">
+                  {!omitted && <button type="button" className="mi-tx-btn mi-tx-early" data-tone="quiet" aria-expanded={picking === s.key}
+                    aria-label={`Mark ${stoneTitle(s).toLowerCase()} done`} title={`Mark ${s.title.toLowerCase()} done`}
+                    onClick={() => setPicking(picking === s.key ? null : s.key)}><Check size={13} strokeWidth={2.6} aria-hidden="true"/>Done</button>}
+                  {planPill(s, false)}
+                </span>
+              </div>
+              {tray(s)}
+            </li>
+          })}
+        </ol>}
+      </section>
+    })}
+  </div>
 }
 /** A batch's quantity in its header, typed in place; an unset one shows its share of the order in grey. */
 function BatchQty({ value, set, unit, onSave }: { value: number; set: boolean; unit: string; onSave: (v: number) => void }) {

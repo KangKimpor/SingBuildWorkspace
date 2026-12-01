@@ -1974,3 +1974,187 @@ div.mi-tlp-row { cursor: default; }
 @container mi (max-width: 580px) {
   .mi .mi-grid > .mi-c-proc { display: none; }
 }
+
+/* ---------------- D-103: approved-sample column, code-first name cell, hover details, one timeline, panel byline ---------------- */
+
+/* Photo column shows the approved sample; a larger square so the finish reads, and a tag where none is approved yet. */
+.mi-list { --mi-lead: 56px; --mi-min: 1408px; }
+@container mi (min-width: 761px) and (max-width: 1379px) {
+  .mi-list { --mi-lead: 52px; }
+  .mi-list .mi-grid, .mi-list .mi-gh { --mi-min: 1216px; }
+}
+@container mi (max-width: 760px) { .mi-list { --mi-lead: 48px; } }
+.mi-nosample {
+  display: grid; place-items: center; width: 100%; height: 100%; box-sizing: border-box; padding: 3px;
+  border: 1px dashed rgb(178 120 0 / 0.5); border-radius: 8px; background: rgb(255 184 0 / 0.12);
+  color: #7a4f00; font-size: 9.5px; font-weight: 700; line-height: 1.12; letter-spacing: 0; text-align: center; text-wrap: balance;
+  overflow-wrap: anywhere; cursor: default;
+}
+
+/* Name cell: the code is as important as the description, so it leads the second line in the ink colour. */
+.mi-name .mi-sub b { font-weight: 650; color: var(--mi-ink); letter-spacing: 0; }
+
+/* Hover details card. */
+.mi-info {
+  position: fixed; z-index: 60; width: 320px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 12px 14px 12px;
+  border-radius: 12px; background: #fff; box-shadow: var(--mi-shadow-pop); color: var(--mi-ink); font-size: 12.5px; line-height: 1.4;
+  animation: mi-info-in 140ms var(--mi-ease);
+}
+@keyframes mi-info-in { from { opacity: 0; transform: translateY(2px); } }
+.mi-info-h { display: grid; gap: 3px; margin-bottom: 10px; }
+.mi-info-code { width: fit-content; padding: 0 6px; border-radius: 5px; background: rgb(118 118 128 / 0.12); font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: 0.01em; }
+.mi-info-t { font-size: 14px; font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.mi-info-kv { display: grid; gap: 5px; margin: 0; padding: 10px 0 0; box-shadow: inset 0 0.5px 0 var(--mi-sep); }
+.mi-info-kv > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
+.mi-info-kv dt { color: var(--mi-ink-3); }
+.mi-info-kv dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.mi-info-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.mi-info-f .mi-stage { height: 22px; --r: 6px; padding: 0 8px 0 4px; gap: 4px; font-size: 11.5px; }
+.mi-info-f .mi-stage .mi-sicon { width: 15px; height: 15px; }
+.mi-info-f .mi-omit-tag { margin: 0; height: 22px; }
+
+/* Detail Panel byline: owner pill, who edited it (truncates first), then Reset week and Omit at one height. Omit is yellow. */
+.mi-panel .mi-ph-byline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; margin: 0 0 14px; }
+.mi-panel .mi-ph-owner-btn {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 46%; height: 28px; box-sizing: border-box;
+  padding: 0 9px 0 4px; border: 0; border-radius: 999px; background: rgb(118 118 128 / 0.1); color: var(--mi-ink);
+  font-size: 13px; font-weight: 600; transition: background-color 120ms, transform 90ms ease-out;
+}
+.mi-panel .mi-ph-owner-btn[data-empty] { padding-inline-start: 11px; color: var(--mi-ink-2); }
+.mi-panel .mi-ph-owner-btn > span:not(.mi-av) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mi-panel .mi-ph-owner-btn .mi-av { width: 20px; height: 20px; font-size: 9.5px; }
+.mi-panel .mi-ph-owner-btn .mi-caret { flex: none; color: var(--mi-ink-3); }
+.mi-panel .mi-ph-owner-btn:hover { background: rgb(118 118 128 / 0.16); }
+.mi-panel .mi-ph-byline .mi-ph-meta { flex: 1 1 120px; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--mi-ink-3); }
+.mi-panel .mi-ph-meta b { font-weight: 600; color: var(--mi-ink-2); }
+.mi-ph-acts { display: flex; flex: none; align-items: center; gap: 6px; margin-inline-start: auto; }
+.mi-panel .mi-ph-act {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 999px;
+  font-size: 12.5px; font-weight: 650; white-space: nowrap; transition: background-color 120ms, color 120ms, transform 90ms ease-out;
+}
+.mi-panel .mi-ph-act:active { transform: scale(0.97); }
+.mi-panel .mi-ph-act[data-tone='omit'] { background: #ffcc00; color: #3d2e00; }
+.mi-panel .mi-ph-act[data-tone='omit']:hover { background: #f2c200; }
+.mi-panel .mi-ph-act[data-tone='restore'] { background: rgb(118 118 128 / 0.12); color: var(--mi-ink); }
+.mi-panel .mi-ph-act[data-tone='restore']:hover { background: rgb(118 118 128 / 0.18); }
+.mi-panel .mi-ph-act[data-tone='reset'] { background: rgb(215 0 21 / 0.08); color: #b80010; }
+.mi-panel .mi-ph-act[data-tone='reset']:hover { background: rgb(215 0 21 / 0.14); }
+
+/* One timeline (popover and panel). Three columns on every row: marker, name, controls. Every control is 28 px, 8 px radius. */
+.mi-tx { --tx-mark: 18px; --tx-gap: 10px; --tx-pad: 8px; --tx-fill: rgb(118 118 128 / 0.12); --tx-bg: #fff; display: grid; }
+.mi-tx[data-variant='panel'] { --tx-bg: #f5f5f7; padding: 4px 6px; border-radius: 14px; background: var(--tx-bg); }
+.mi-tlp-scroll:has(> .mi-tx) { display: block; padding: 4px 6px; }
+.mi-tx-g { padding: 4px 0; }
+.mi-tx-g + .mi-tx-g { box-shadow: inset 0 0.5px 0 var(--mi-sep); }
+.mi-tx-gh, .mi .mi-tx-fold, .mi-tx-row {
+  display: grid; grid-template-columns: var(--tx-mark) minmax(0, 1fr) auto; align-items: center; column-gap: var(--tx-gap);
+  min-height: 36px; box-sizing: border-box; padding: 4px var(--tx-pad);
+}
+.mi-tx-g[data-state='done'] > .mi-tx-gh { display: block; padding: 0; }
+.mi .mi-tx-fold { width: 100%; margin: 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: start; transition: background-color 120ms; }
+.mi .mi-tx-fold:hover { background: var(--tx-fill); }
+.mi-tx-chev { flex: none; color: var(--mi-ink-3); transition: transform 200ms var(--mi-ease); }
+.mi-tx-fold[aria-expanded='true'] .mi-tx-chev { transform: rotate(90deg); }
+.mi-tx-mark {
+  display: grid; place-items: center; justify-self: center; width: 18px; height: 18px; box-sizing: border-box;
+  border: 2px solid rgb(60 60 67 / 0.22); border-radius: 50%; color: #fff;
+}
+.mi-tx-mark[data-state='done'] { border: 0; background: #34c759; }
+.mi-tx-mark[data-state='now'] { border-color: var(--mi-accent); background: radial-gradient(circle, var(--mi-accent) 0 3px, transparent 3.5px); }
+.mi-tx-mark[data-state='skip'] { border-style: dashed; }
+.mi-tx-gt { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mi-tx-gn { min-width: 0; overflow: hidden; font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; color: var(--mi-ink); white-space: nowrap; text-overflow: ellipsis; }
+.mi-tx-g[data-state='skip'] .mi-tx-gn { color: var(--mi-ink-3); }
+.mi-tx .mi-tg-st { flex: none; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; line-height: 20px; }
+.mi-tx-r { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.mi-tx-date { font-size: 12.5px; font-weight: 500; color: var(--mi-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mi-tx-static { display: inline-flex; align-items: center; height: 28px; padding: 0 2px; font-size: 12.5px; color: var(--mi-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Steps: a 2 px rail joins the dots; green where done. */
+.mi-tx-steps { position: relative; display: grid; gap: 2px; margin: 0; padding: 0 0 2px; list-style: none; }
+.mi-tx-s { position: relative; border-radius: 10px; }
+.mi-tx-s:not(:last-child)::after {
+  content: ''; position: absolute; z-index: 0; left: calc(var(--tx-pad) + var(--tx-mark) / 2 - 1px); top: 26px; bottom: -14px;
+  width: 2px; border-radius: 1px; background: rgb(60 60 67 / 0.12);
+}
+.mi-tx-s[data-state='done']:not(:last-child)::after { background: #34c759; }
+.mi .mi-tx-s > button.mi-tx-row { width: 100%; margin: 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: start; transition: background-color 120ms; }
+.mi .mi-tx-s > button.mi-tx-row:hover, .mi .mi-tx-s[data-open] > button.mi-tx-row { background: var(--tx-fill); }
+.mi-tx-dot {
+  position: relative; z-index: 1; display: grid; place-items: center; justify-self: center; width: 14px; height: 14px; box-sizing: border-box;
+  border: 2px solid rgb(60 60 67 / 0.25); border-radius: 50%; background: var(--tx-bg); color: #fff;
+}
+.mi-tx-s[data-state='done'] .mi-tx-dot { border-color: #34c759; background: #34c759; }
+.mi-tx-s[data-state='skip'] .mi-tx-dot { border-style: dashed; }
+.mi-tx-s[data-state='now'] .mi-tx-dot { --c: var(--mi-accent); border-color: var(--c); background: radial-gradient(circle, var(--c) 0 2.5px, var(--tx-bg) 3px); }
+.mi-tx-s[data-tone='late'] .mi-tx-dot { --c: #d70015; }
+.mi-tx-s[data-tone='soon'] .mi-tx-dot { --c: #e07000; }
+.mi-tx-t { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--mi-ink-2); overflow-wrap: anywhere; }
+.mi-tx-s[data-state='now'] .mi-tx-t { font-weight: 650; color: var(--mi-ink); }
+.mi-tx-s[data-state='skip'] .mi-tx-t { color: var(--mi-ink-3); text-decoration: line-through; }
+.mi-tx-s[data-state='now'] { background: rgb(0 113 227 / 0.06); }
+.mi-tx-s[data-state='now'][data-tone='late'] { background: rgb(215 0 21 / 0.055); }
+.mi-tx-s[data-state='now'][data-tone='soon'] { background: rgb(255 149 0 / 0.08); }
+.mi-tx[data-variant='panel'] .mi-tx-s[data-state='now'] { background: #fff; box-shadow: var(--mi-shadow); }
+.mi-tx-chip { flex: none; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 700; line-height: 18px; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+.mi-tx-chip[data-tone='late'] { background: rgb(215 0 21 / 0.1); color: #c4000f; }
+.mi-tx-chip[data-tone='soon'] { background: rgb(255 149 0 / 0.15); color: #a34400; }
+.mi-tx-chip[data-tone='now'] { background: rgb(0 113 227 / 0.1); color: #0058b0; }
+.mi-tx-var { font-size: 11.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mi-tx-var[data-tone='late'] { color: #c4000f; }
+.mi-tx-var[data-tone='early'] { color: #1d7a35; }
+
+/* The tray under a step: edit a done step's dates, or pick when a step was done. Aligned to the name column. */
+.mi-tx-tray {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 2px var(--tx-pad) 6px calc(var(--tx-pad) + var(--tx-mark) + var(--tx-gap));
+}
+.mi-tx-pair { display: inline-flex; align-items: center; gap: 6px; }
+.mi-tx-k { font-size: 11.5px; font-weight: 600; color: var(--mi-ink-3); }
+.mi .mi-tx-date-in {
+  height: 28px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: 8px; background: rgb(118 118 128 / 0.12);
+  color: var(--mi-ink); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+.mi .mi-tx-date-in:focus { box-shadow: 0 0 0 3px var(--mi-accent-soft); }
+
+/* Buttons: neutral, primary, quiet, link, one size. Used by the popover footer and the panel's batch button too. */
+.mi .mi-tx-btn {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 5px; height: 28px; box-sizing: border-box;
+  padding: 0 11px; margin: 0; border: 0; border-radius: 8px; background: rgb(118 118 128 / 0.12); color: var(--mi-ink);
+  font-size: 12.5px; font-weight: 600; line-height: 1; white-space: nowrap; transition: background-color 120ms, color 120ms, opacity 120ms, transform 90ms ease-out;
+}
+.mi .mi-tx-btn:hover:not(:disabled) { background: rgb(118 118 128 / 0.19); }
+.mi .mi-tx-btn:active:not(:disabled) { transform: scale(0.97); }
+.mi .mi-tx-btn:disabled { opacity: 0.45; cursor: default; }
+.mi .mi-tx-btn[data-tone='primary'] { background: var(--mi-accent); color: #fff; }
+.mi .mi-tx-btn[data-tone='primary']:hover:not(:disabled) { background: var(--mi-accent-press); }
+.mi .mi-tx-btn[data-tone='quiet'] { background: transparent; color: var(--mi-ink-3); }
+.mi .mi-tx-btn[data-tone='quiet']:hover:not(:disabled) { background: rgb(118 118 128 / 0.12); color: var(--mi-ink); }
+.mi .mi-tx-btn[data-tone='link'] { background: transparent; color: var(--mi-blue); }
+.mi .mi-tx-btn[data-tone='link']:hover { background: rgb(0 113 227 / 0.08); }
+.mi .mi-tx-btn[data-icon] { width: 28px; padding: 0; }
+@media (hover: hover) {
+  .mi-tx-s:not(:hover):not(:focus-within) .mi-tx-early:not([aria-expanded='true']) { opacity: 0; }
+}
+.mi-tx-split { margin-top: 10px; }
+.mi-tlp-foot { padding: 8px 10px; }
+
+/* Date pills inside the timeline: the same 28 px fill as the buttons, red only where a plan is missing on the step due now. */
+.mi .mi-tx .mi-dp { height: 28px; border-radius: 8px; }
+.mi .mi-tx .mi-dp .mi-dp-face {
+  gap: 6px; padding: 0 10px; border: 0; border-radius: 8px; background: rgb(118 118 128 / 0.12); box-shadow: none;
+  color: var(--mi-ink-2); font-size: 12.5px; font-weight: 600;
+}
+.mi .mi-tx .mi-dp[data-filled] .mi-dp-face { padding-inline-end: 26px; color: var(--mi-ink); }
+.mi .mi-tx .mi-dp[data-warn] .mi-dp-face { background: rgb(215 0 21 / 0.09); color: #b80010; }
+.mi .mi-tx .mi-dp:hover .mi-dp-face { border: 0; background: rgb(118 118 128 / 0.19); color: var(--mi-ink); }
+.mi .mi-tx .mi-dp[data-warn]:hover .mi-dp-face { background: rgb(215 0 21 / 0.14); color: #9e000b; }
+.mi .mi-tx .mi-dp:focus-within .mi-dp-face { border: 0; box-shadow: 0 0 0 3px var(--mi-accent-soft); }
+.mi .mi-tx .mi-dp-x { right: 5px; }
+.mi .mi-tx .mi-dp .mi-dp-face svg { opacity: 0.8; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mi-info { animation: none; }
+  .mi-tx-chev, .mi .mi-tx-btn, .mi-panel .mi-ph-act, .mi-panel .mi-ph-owner-btn { transition: none; }
+  .mi .mi-tx-btn:active:not(:disabled), .mi-panel .mi-ph-act:active { transform: none; }
+}

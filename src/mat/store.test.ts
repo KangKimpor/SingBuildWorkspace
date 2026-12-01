@@ -307,6 +307,21 @@ test('revertLog restores before state and removes the log row without creating a
   expect(result.current.state?.log).toHaveLength(0)
 })
 
+test('a change that puts values back drops the entries it cancels and trims the rest (D-103)', async () => {
+  const omit = { id: 50, itemId: 'a', at: NOW, by: 'u1', kind: 'fields' as const, detail: { mark: 'omit' }, before: { mark: null } }
+  const stage = { id: 51, itemId: 'a', at: NOW, by: 'u1', kind: 'fields' as const, detail: { msStatus: 'Approved', msApproved: '2026-11-14' }, before: { msStatus: null, msApproved: null } }
+  vi.mocked(fetchPackage).mockResolvedValue(response({ items: [item('a', 1, { mark: 'omit', msStatus: 'Approved', msApproved: '2026-11-14' })], log: [stage, omit] }))
+  // Restoring writes no row of its own: the server deletes the Omit entry it cancels.
+  vi.mocked(saveFields).mockResolvedValueOnce({ net: { deleted: [50], updated: [] } })
+  const { result } = await mount()
+  await act(async () => { await result.current.setFields('a', { mark: null }) })
+  expect(result.current.state?.log.map((l) => l.id)).toEqual([51])
+  // Putting only the status back trims it out of the entry that still records the approval date.
+  vi.mocked(saveFields).mockResolvedValueOnce({ net: { deleted: [], updated: [{ id: 51, detail: { msApproved: '2026-11-14' }, before: { msApproved: null } }] } })
+  await act(async () => { await result.current.setFields('a', { msStatus: null }) })
+  expect(result.current.state?.log).toEqual([{ ...stage, detail: { msApproved: '2026-11-14' }, before: { msApproved: null } }])
+})
+
 test('resetWeek reverts this week edits, remarks, and activity for the chosen sheet (D-100)', async () => {
   const logRow = { id: 50, itemId: 'a', at: NOW, by: 'u1', kind: 'fields' as const, detail: { po: 9 }, before: { po: 2 } }
   vi.mocked(fetchPackage).mockResolvedValue(response({

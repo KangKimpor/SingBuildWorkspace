@@ -5,8 +5,10 @@ import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team 
 export interface MatRemark { itemId: string; team: Team; weekStart: string; body: string; updatedBy?: string | null }
 /** `log` and `people` (user id to display name) come from the activity migration (D-58); an older server sends neither. */
 export interface MatPackage { week: string; now: string; items: MatItem[]; remarks: MatRemark[]; log: MatLog[]; logIds?: number[]; people: Record<string, string> }
-/** What a save returns: the activity row it wrote and the writer's name, when the server keeps a log. */
-export interface MatSaved { log?: MatLog; byName?: string | null }
+/** Earlier activity rows a save cancelled out (D-103): deleted outright, or trimmed of the keys that went back to their old value. */
+export interface MatLogNet { deleted: number[]; updated: { id: number; detail: Record<string, unknown>; before: Record<string, unknown> | null }[] }
+/** What a save returns: the activity row it wrote and the writer's name, when the server keeps a log, and any rows it cancelled. */
+export interface MatSaved { log?: MatLog; byName?: string | null; net?: MatLogNet }
 
 export interface MatRevertResult {
   deletedLogId: number
@@ -51,7 +53,15 @@ const toItem = (pkg: Pkg, { updated_at, changed_week, week_edits, updated_by, ..
   ...row, package: pkg, changedWeek: changed_week, weekEdits: week_edits ?? null, updatedAt: updated_at, updatedBy: updated_by ?? null,
 })
 const toLog = (r: LogRow): MatLog => ({ id: r.id, itemId: r.item_id, at: r.at, by: r.by, kind: r.kind, detail: r.detail ?? {}, before: r.before ?? null })
-const toSaved = (data: { log?: LogRow } | null | undefined): MatSaved => data?.log ? { log: toLog(data.log), byName: data.log.by_name ?? null } : {}
+type SavedLogRow = Partial<LogRow> & { skipped?: boolean; net?: MatLogNet }
+const toSaved = (data: { log?: SavedLogRow | null } | null | undefined): MatSaved => {
+  const row = data?.log
+  if (!row) return {}
+  const net = row.net && (row.net.deleted.length || row.net.updated.length) ? row.net : undefined
+  // A change that only put a value back writes no row of its own (D-103).
+  if (row.skipped || row.id === undefined) return net ? { net } : {}
+  return { log: toLog(row as LogRow), byName: row.by_name ?? null, net }
+}
 
 /** In the dev datasets nothing is saved; this stands in for the server's log row so the activity views show something. */
 let devLogId = 0
@@ -112,13 +122,13 @@ export async function fetchPackage(pkg: Pkg, itemsSince: string | null, remarksS
 // A null value removes the override, so the field falls back to its imported source.
 export async function saveCell(id: string, cell: FieldKey, value: FieldValue): Promise<MatSaved> {
   if (devDataset()) return devSaved(id, 'fields', { [cell]: value }, { [cell]: null })
-  return toSaved(await rpc<{ log?: LogRow }>('kw_mat_set_cell', { p_id: id, p_cell: cell, p_value: value }))
+  return toSaved(await rpc<{ log?: SavedLogRow }>('kw_mat_set_cell', { p_id: id, p_cell: cell, p_value: value }))
 }
 
 // Updates multiple fields in `edits` atomically in one RPC; null removes that key's override.
 export async function saveFields(id: string, patch: Partial<Record<FieldKey, FieldValue>>): Promise<MatSaved> {
   if (devDataset()) return devSaved(id, 'fields', patch, Object.fromEntries(Object.keys(patch).map((k) => [k, null])))
-  return toSaved(await rpc<{ log?: LogRow }>('kw_mat_set_fields', { p_id: id, p_patch: patch }))
+  return toSaved(await rpc<{ log?: SavedLogRow }>('kw_mat_set_fields', { p_id: id, p_patch: patch }))
 }
 
 // The server files the remark under its own current week, which is returned.
@@ -127,7 +137,7 @@ export async function saveRemark(id: string, team: Team, body: string): Promise<
     const week = (await import('./fixtures')).fixturePackage('empty', 'bp03').week
     return { week, ...devSaved(id, 'remark', { team, body: body.slice(0, 160) }, { team, week, body: '' }) }
   }
-  const data = await rpc<{ week: string; updated_at: string; log?: LogRow }>('kw_mat_set_remark', { p_id: id, p_team: team, p_body: body })
+  const data = await rpc<{ week: string; updated_at: string; log?: SavedLogRow }>('kw_mat_set_remark', { p_id: id, p_team: team, p_body: body })
   return { week: data.week, ...toSaved(data) }
 }
 

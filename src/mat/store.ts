@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportingDate, weekStart } from '@/nbc/submissions'
 import { createMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
-import type { MatPackage, MatSaved, NewMatItemInput } from './api'
+import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput } from './api'
 import { devDataset } from './devData'
 import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
 
@@ -154,6 +154,7 @@ function mergeLog(log: MatLog[], more: MatLog[]) {
 }
 /** Folds what a save returned into the state: its activity row, the writer's name, and who now last edited the row or remark. */
 function withSaved(state: MatState, saved: MatSaved | undefined, remark?: string): MatState {
+  if (saved?.net) state = withNet(state, saved.net)
   const log = saved?.log
   if (!log) return state
   const people = log.by && saved.byName ? { ...state.people, [log.by]: saved.byName } : state.people
@@ -163,6 +164,18 @@ function withSaved(state: MatState, saved: MatSaved | undefined, remark?: string
     people,
     remarkBy: remark && log.by ? { ...state.remarkBy, [remark]: log.by } : state.remarkBy,
     items: state.items.map((item) => item.id === log.itemId ? { ...item, updatedBy: log.by, updatedAt: log.at } : item),
+  }
+}
+/** Drops the activity rows a save cancelled out and trims the ones it shortened (D-103). */
+function withNet(state: MatState, net: MatLogNet): MatState {
+  const gone = new Set(net.deleted), trimmed = new Map(net.updated.map((u) => [u.id, u]))
+  if (!gone.size && !trimmed.size) return state
+  return {
+    ...state,
+    log: state.log.filter((l) => !gone.has(l.id)).map((l) => {
+      const u = trimmed.get(l.id)
+      return u ? { ...l, detail: u.detail, before: u.before } : l
+    }),
   }
 }
 function withFields(state: MatState, id: string, patch: Partial<Record<FieldKey, FieldValue | undefined>>): MatState {
@@ -307,7 +320,7 @@ export function useMat(pkg: Pkg) {
 
   const setCell = useCallback(async (id: string, cell: FieldKey, value: FieldValue) => {
     const saved = await edit(id, [fieldPart(id, cell, value, editsOf(id)[cell])], () => saveCell(id, cell, value))
-    if (saved?.log) commit(withSaved(loaded(), saved))
+    if (saved?.log || saved?.net) commit(withSaved(loaded(), saved))
   }, [edit, fieldPart, editsOf, commit, loaded])
 
   const setFields = useCallback(async (id: string, patch: Partial<Record<FieldKey, FieldValue>>) => {
@@ -315,7 +328,7 @@ export function useMat(pkg: Pkg) {
     if (keys.length === 0) return undefined
     const edits = editsOf(id)
     const saved = await edit(id, keys.map((k) => fieldPart(id, k, patch[k], edits[k])), () => saveFields(id, patch))
-    if (saved?.log) commit(withSaved(loaded(), saved))
+    if (saved?.log || saved?.net) commit(withSaved(loaded(), saved))
     return saved?.log
   }, [edit, fieldPart, editsOf, commit, loaded])
 
@@ -324,7 +337,7 @@ export function useMat(pkg: Pkg) {
     const key = remarkKey(id, team, week)
     const before = loaded().remarks[key]
     const saved = await edit(id, [{ key: `remark:${key}`, apply: (s) => withRemark(s, key, body), restore: (s) => withRemark(s, key, before) }], () => saveRemark(id, team, body))
-    if (saved?.log) commit(withSaved(loaded(), saved, key))
+    if (saved?.log || saved?.net) commit(withSaved(loaded(), saved, key))
     if (saved.week !== week) {
       // The server filed it under its new week: take the copy off the old week and reload.
       commit(withRemark(loaded(), key, before))
