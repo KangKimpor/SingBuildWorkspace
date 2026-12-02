@@ -40,7 +40,7 @@ export const BP04_PLAN: NbcPlan = {
  * dates, so no year alignment is applied. The 0% point on the commencement date anchors the curve.
  */
 const BP02_PLAN: NbcPlan = {
-  commencement: '2025-09-01', completion: '2026-06-20', source: 'BP-02 weekly report no. 64',
+  commencement: '2025-09-01', completion: '2026-06-20', source: 'BP-02 weekly report no. 69',
   points: [
     ['2025-09-01', 0], ['2025-09-14', 0.01], ['2025-09-21', 0.02], ['2025-09-28', 0.03], ['2025-10-05', 0.04],
     ['2025-10-12', 0.06], ['2025-10-19', 0.08], ['2025-10-26', 0.1], ['2025-11-02', 0.12], ['2025-11-09', 0.14],
@@ -54,7 +54,7 @@ const BP02_PLAN: NbcPlan = {
     ['2026-08-01', 1], ['2026-08-08', 1], ['2026-08-15', 1], ['2026-08-22', 1], ['2026-08-29', 1],
     ['2026-09-05', 1], ['2026-09-11', 1], ['2026-09-19', 1], ['2026-09-26', 1], ['2026-10-03', 1],
     ['2026-10-10', 1], ['2026-10-17', 1], ['2026-10-24', 1], ['2026-10-31', 1], ['2026-11-14', 1],
-    ['2026-11-21', 1],
+    ['2026-11-21', 1], ['2026-11-28', 1],
   ],
 }
 export const projectPlan = (projectId: string): NbcPlan => projectId === 'nbc-bp04' ? BP04_PLAN : projectId === 'nbc-bp02' ? BP02_PLAN : NBC_PLAN

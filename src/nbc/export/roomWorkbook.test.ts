@@ -175,6 +175,38 @@ describe('a room that weighs nothing', () => {
   })
 })
 
+/** One floor whose Door Installation tasks (E .5 / .3 / .2) are spread so that no room has all three (BP02 since Weekly 69). */
+function doorGroup(): NbcActivity[] {
+  const out: NbcActivity[] = []
+  let order = 0
+  const base = { projectId: 'nbc-bp02', description: '', area: '', location: '', trade: '', handler: '', remark: '', history: [], duration: null, boqValue: null, schedule: null, sourcePrevious: 0, sourceWeekly: 0, baseline: 0, progress: 0 }
+  const node = (wbs: string, parent: string | null, name: string, extra: Partial<NbcActivity>) => out.push({ ...base, id: `nbc-bp02:${wbs}`, wbs, parentId: parent ? `nbc-bp02:${parent}` : null, order: ++order, name, editable: false, relativeWeight: 1, globalWeight: 0, ...extra } as NbcActivity)
+  const leaf = (wbs: string, parent: string, room: string, handler: string, progress: number, share: number) => node(wbs, parent, room, { room, editable: true, handler, progress, baseline: progress, relativeWeight: share, globalWeight: 0.6 * share })
+  const E = { T1: 0.5, T2: 0.3, T3: 0.2 }, rooms = { a: ['T1', 'T2'], b: ['T2', 'T3'], c: ['T1', 'T3'] } as Record<string, ('T1' | 'T2' | 'T3')[]>
+  const share = (room: string, task: 'T1' | 'T2' | 'T3') => E[task] / (3 * rooms[room]!.reduce((s, t) => s + E[t], 0))
+  node('x', null, 'Floor 23', { roomList: ['a', 'b', 'c', 'CRD'] })
+  node('x.1', 'x', 'GUESTROOM', { item: 'A', relativeWeight: 0.6 }); node('x.1.1', 'x.1', 'Door Installation', { item: 'VII' })
+  const progress: Record<string, number> = { aT1: 1, aT2: 0.5, bT2: 0, bT3: 1, cT1: 0.2, cT3: 0.6 }
+  for (const [i, task] of (['T1', 'T2', 'T3'] as const).entries()) {
+    node(`x.1.1.${i + 1}`, 'x.1.1', task, { relativeWeight: Object.keys(rooms).filter((r) => rooms[r]!.includes(task)).reduce((s, r) => s + share(r, task), 0) })
+    Object.keys(rooms).filter((r) => rooms[r]!.includes(task)).forEach((room, k) => leaf(`x.1.1.${i + 1}.${k + 1}`, `x.1.1.${i + 1}`, room, 'Kheng', progress[room + task]!, share(room, task)))
+  }
+  node('x.2', 'x', 'MEP WORKS', { item: 'C', relativeWeight: 0.4 }); node('x.2.1', 'x.2', 'SYSTEM', { item: 'I' }); node('x.2.1.1', 'x.2.1', 'Sub', { item: '1' })
+  node('x.2.1.1.1', 'x.2.1.1', 'Task', { item: '1.1' })
+  leaf('x.2.1.1.1.1', 'x.2.1.1.1', 'a', 'Tola', 0.5, 1); leaf('x.2.1.1.1.2', 'x.2.1.1.1', 'b', 'Tola', 1, 1)
+  return out.map((a) => a.id.startsWith('nbc-bp02:x.2.') && a.editable ? { ...a, globalWeight: 0.2 } : a)
+}
+
+describe('a group where no room has every task (Weekly 69 doors)', () => {
+  test('the export recovers the report weights by chaining the rooms the tasks share', () => {
+    const activities = doorGroup(), expected = calculate(activities).overall
+    // Without the chain the task rows' stored weights (sums of room shares) would be used and the figure would drift.
+    expect(roomWorkbook(activities, [], '2026-12-06').overall).toBeCloseTo(expected, 12)
+    const floor = strFromU8(unzipSync(roomWorkbook(activities, [], '2026-12-06').bytes)['xl/worksheets/sheet2.xml']!)
+    for (const weight of ['0.5', '0.3', '0.2']) expect(floor).toMatch(new RegExp(`<c r="C\\d+"[^>]*><v>${weight.replace('.', '\\.')}(0{0,12}\\d?)</v>`))
+  })
+})
+
 // Full-size check against the client's weekly report (python scripts/nbc-bp02-report-extract.py REPORT.xlsx); runs only where the private extract exists.
 const source = '.private/nbc-bp02-weekly/initial.json'
 describe.skipIf(!existsSync(source))('BP02 dataset', () => {

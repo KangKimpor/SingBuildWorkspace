@@ -163,11 +163,32 @@ export function roomWorkbook(activities: NbcActivity[], submissions: NbcSubmissi
     const settle = (n: Node) => {
       if (n.row.task) return
       if (!n.kids.length || !n.kids.every((k) => k.row.task)) { n.kids.forEach(settle); return }
-      const rooms = new Set(n.kids.flatMap((k) => floor.rooms.filter((room) => k.row.cells.has(room) && !skip.has(room))))
-      let fullest = '', most = 0
-      for (const room of floor.rooms) { if (skip.has(room)) continue; const count = n.kids.filter((k) => k.row.cells.has(room)).length; if (count > most) { most = count; fullest = room } }
-      const derived = n.kids.map((k) => (k.row.cells.get(fullest)?.relativeWeight ?? NaN) * rooms.size)
-      const sound = derived.every(Number.isFinite) && Math.abs(derived.reduce((s, x) => s + x, 0) - 1) < 1e-6
+      // In one room E is proportional to the share (E / (rooms x the room's task weights), the room's shares add to 1), so a task
+      // that shares a room with a known one takes its scale from it. Since Weekly 69 no room holds every door task: the scale
+      // chains through the rooms the tasks have in common. The E of a group add to 1 (the report's SUM of its tasks).
+      const roomsWith = floor.rooms.filter((room) => !skip.has(room))
+      const share = (k: Node, room: string) => k.row.cells.get(room)?.relativeWeight
+      const e = new Map<Node, number>()
+      const start = n.kids.find((k) => roomsWith.some((room) => share(k, room)))
+      if (start) e.set(start, 1)
+      for (let changed = start !== undefined; changed;) {
+        changed = false
+        for (const room of roomsWith) {
+          const here = n.kids.filter((k) => share(k, room) !== undefined)
+          const known = here.find((k) => e.has(k) && share(k, room)! > 0)
+          if (!known) continue
+          const scale = e.get(known)! / share(known, room)!
+          for (const k of here) if (!e.has(k) && Number.isFinite(share(k, room))) { e.set(k, share(k, room)! * scale); changed = true }
+        }
+      }
+      const sum = n.kids.reduce((s, k) => s + (e.get(k) ?? NaN), 0), derived = n.kids.map((k) => (e.get(k) ?? NaN) / sum)
+      // Sound when every task has a weight and each room's shares are those weights over the tasks it has, divided by the room count.
+      const count = roomsWith.filter((room) => n.kids.some((k) => share(k, room) !== undefined)).length
+      const sound = derived.every(Number.isFinite) && roomsWith.every((room) => {
+        const here = n.kids.map((k, i) => ({ share: share(k, room), w: derived[i]! })).filter((x) => x.share !== undefined)
+        const total = here.reduce((s, x) => s + x.w, 0)
+        return !here.length || here.every((x) => Math.abs(x.share! - x.w / total / count) < 1e-6)
+      })
       n.kids.forEach((k, i) => taskWeight.set(k, sound ? derived[i]! : weight(k)))
     }
     const w = (n: Node) => taskWeight.get(n) ?? weight(n)

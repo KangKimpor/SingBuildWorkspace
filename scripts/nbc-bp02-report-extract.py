@@ -17,7 +17,8 @@ The report's formulas (P.sum!E7 and the floor sheets) become leaf weights:
                     "Installation Water Closet, Lavatory and Shower" is two half-weight leaves (Chhorvaon and Tola)
 
 The extract recomputes every floor and the overall figure and must match the report's cached values (P.sum!E7, P.sum!G7:Q7).
-Handlers are taken from the earlier room extract when it is present; otherwise they are placeholders (Sitha / Tola).
+Handlers are taken from the earlier room extract when it is present; otherwise they are placeholders (Sitha / Tola). Guestroom Door Installation
+is always assigned by door type (D2 and D3 Chhorvaon, the rest Kheng), as in production since Weekly 69.
 """
 import json
 from pathlib import Path
@@ -162,6 +163,9 @@ def main(source, output):
                             share = 1
                             gw = 0.05 / len(floors) * g['D'] / d_sum * t['E'] / e_sum
                         handler = by_task.get(t['name'][:14].lower(), default[key])
+                        if key == 'A' and g['name'] == 'Door Installation':
+                            # Since Weekly 69 the door scope is split by door type: D2 and D3 are Chhorvaon's, every other door is Kheng's.
+                            handler = 'Chhorvaon' if re.search(r'\(D[23]\)', t['name']) else 'Kheng'
                         leaf(t_wbs, task, k, room, t['cells'][room], share, gw, SECTIONS[key], handler)
                     task['relativeWeight'] = sum(a['relativeWeight'] for a in activities if a.get('parentId') == task['id']) if key == 'A' else t['E'] / e_sum
 
