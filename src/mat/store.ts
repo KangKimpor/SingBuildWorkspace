@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportingDate, weekStart } from '@/nbc/submissions'
-import { createMatItem, createMatSection, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import { createMatItem, createMatSection, deleteMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput, NewMatSectionInput } from './api'
 import { devDataset } from './devData'
 import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
@@ -137,6 +137,20 @@ function insertIntoSheet(items: MatItem[], sheet: Sheet, parentId: string | null
   })
   return { items: mergeItems(shifted, [newRow]), inserted: newRow }
 }
+/** Drops deleted rows (D-113), with their notes and activity. */
+function withoutRows(state: MatState, ids: readonly string[]): MatState {
+  if (!ids.length) return state
+  const gone = new Set(ids)
+  if (!state.items.some((i) => gone.has(i.id))) return state
+  const keep = (key: string) => !gone.has(key.slice(0, key.indexOf(':')))
+  return {
+    ...state,
+    items: state.items.filter((i) => !gone.has(i.id)),
+    remarks: Object.fromEntries(Object.entries(state.remarks).filter(([k]) => keep(k))),
+    remarkBy: Object.fromEntries(Object.entries(state.remarkBy).filter(([k]) => keep(k))),
+    log: state.log.filter((l) => !gone.has(l.itemId)),
+  }
+}
 function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
   const sameWeek = !!base && base.week === loaded.week
   let remarks = base?.remarks ?? {}
@@ -164,7 +178,7 @@ function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
     ? baseLog
     : mergeLog(baseLog, loaded.log ?? []).filter((l) => l.at > since && (!liveIds || liveIds.has(l.id)))
   const people = base && Object.keys(loaded.people ?? {}).length === 0 ? base.people : { ...base?.people, ...loaded.people }
-  return { week: loaded.week, items, remarks, syncedAt: loaded.now, remarkBy, log, people }
+  return withoutRows({ week: loaded.week, items, remarks, syncedAt: loaded.now, remarkBy, log, people }, loaded.removed ?? [])
 }
 /** Days of activity kept (D-80). */
 export const LOG_DAYS = 14
@@ -497,6 +511,14 @@ export function useMat(pkg: Pkg) {
     return inserted
   }, [pkg, loaded, commit])
 
+  /** Deletes a material (D-113). Shown once the server has done it. */
+  const remove = useCallback(async (id: string) => {
+    await inOrder(id, () => deleteMatItem(id))
+    const next = withoutRows(loaded(), [id])
+    commit(next)
+    void writeCache(pkg, next)
+  }, [pkg, inOrder, loaded, commit])
+
   useEffect(() => {
     live.current = pkg
     pending.current.clear()
@@ -525,5 +547,5 @@ export function useMat(pkg: Pkg) {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [refresh])
 
-  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, resetItemWeek, addItem, addSection }
+  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, resetItemWeek, addItem, addSection, remove }
 }

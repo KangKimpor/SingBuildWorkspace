@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createMatItem, createMatSection, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import { createMatItem, createMatSection, deleteMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import { cache, remarkKey, useMat } from './store'
 import type { MatState } from './store'
 import type { MatItem } from './types'
 
 vi.mock('./api', () => ({
   fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
-  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(), createMatSection: vi.fn(),
+  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(), createMatSection: vi.fn(), deleteMatItem: vi.fn(),
 }))
 
 // Sunday 15 November 2026, 10:00 in Phnom Penh: the reporting week starts 2026-11-15.
@@ -420,4 +420,17 @@ test('addSection adds a location or category under a parent without corrupting s
   })
   await act(async () => { await result.current.addSection({ sheet: 'id', parentId: null, name: 'Ceiling', no: '3' }) })
   expect(result.current.state?.items.find((i) => i.id === 'bp03-id-sec-root')?.pos).toBe(8)
+})
+
+test('a deletion drops the rows the server hid, here and on a list that only loads what changed (D-113)', async () => {
+  vi.mocked(deleteMatItem).mockResolvedValue()
+  const { result } = await mount()
+  await act(() => result.current.remove('a'))
+  expect(result.current.state?.items.map((i) => i.id)).toEqual(['b'])
+  await waitFor(() => expect(stored.get('bp03')?.items.map((i) => i.id)).toEqual(['b']))
+
+  // Someone else deleted b: the next load names it.
+  vi.mocked(fetchPackage).mockResolvedValue(response({ removed: ['b'] }))
+  await act(() => result.current.refresh())
+  expect(result.current.state?.items).toEqual([])
 })

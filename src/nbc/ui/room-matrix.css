@@ -26,8 +26,8 @@
   letter-spacing: 0; line-height: 1.15; padding: 4px 6px; border-right: 0; text-transform: none;
 }
 .nbc-rooms .nbc-room-type, .nbc-rooms .nbc-room-no { display: block; }
-.nbc-rooms .nbc-room-type { font-size: 10.5px; font-weight: 500; color: var(--pp-ink-muted); letter-spacing: .01em; }
-.nbc-rooms .nbc-room-no { font-size: 12px; font-weight: 600; color: var(--pp-ink); }
+.nbc-rooms .nbc-room-type { font-size: 10.5px; font-weight: 700; color: #000; letter-spacing: .01em; }
+.nbc-rooms .nbc-room-no { font-size: 12px; font-weight: 700; color: #000; }
 
 /* Room cells: plain white background, no vertical borders. Only 100% goes green; all other values keep normal ink. */
 .nbc-rooms td.nbc-room-cell {
@@ -75,8 +75,7 @@
 }
 
 /* Area panels (BP03/BP04) head each column with a code and a place name, so their columns are wider than room codes. */
-.nbc-rooms[data-area] thead th.nbc-room-head { min-width: var(--pp-w-room-area); max-width: 136px; height: auto; min-height: 36px; padding: 6px; font-size: 11px; font-weight: 500; color: var(--pp-ink-2); }
-.nbc-rooms[data-area] thead th.nbc-room-head::first-line { font-weight: 600; color: var(--pp-ink); }
+.nbc-rooms[data-area] thead th.nbc-room-head { min-width: var(--pp-w-room-area); max-width: 136px; height: auto; min-height: 36px; padding: 6px; font-size: 11px; font-weight: 700; color: #000; }
 .nbc-rooms[data-area] td.nbc-room-cell { min-width: var(--pp-w-room-area); }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs[data-area] td.nbc-room-cell { width: var(--pp-w-room-area); }
 

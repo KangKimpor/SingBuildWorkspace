@@ -201,14 +201,13 @@
 .mi-sticky-seg[data-leaf]:hover { background: var(--mi-fill-2); }
 .mi-sticky-no { flex: none; color: var(--mi-ink-3); font-weight: 600; font-variant-numeric: tabular-nums; }
 .mi-sticky-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mi-sticky-n { flex: none; font-size: 11.5px; font-weight: 600; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
 .mi-sticky-fold {
   display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0;
   border-radius: 7px; background: transparent; color: var(--mi-ink-3); cursor: pointer;
 }
 .mi-sticky-fold:hover { background: var(--mi-fill); color: var(--mi-ink); }
 .mi-list-body { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-.mi-lh { height: 34px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); will-change: transform; }
+.mi-lh { height: 34px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: #000; will-change: transform; }
 /* Section headers follow the workbook's nesting: each level steps in by 20 px and gets a little quieter, so
    "1 Wall Finishing > 1.1 L23 Club Lounge > 1.1.1 Stone/Marble" reads as a tree. Only the chevron and title button toggle collapse (D-69). */
 .mi-gh { min-width: var(--mi-min); box-sizing: border-box; }
@@ -226,7 +225,6 @@
 .mi-chev { flex: none; width: 16px; color: var(--mi-ink-3); transition: transform 250ms var(--mi-ease); }
 .mi-grp-btn[aria-expanded='false'] .mi-chev { transform: rotate(-90deg); }
 .mi-grp-meta { display: inline-flex; flex: none; align-items: baseline; gap: 10px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; }
-.mi-grp-n { min-width: 2ch; color: var(--mi-ink-3); text-align: end; font-variant-numeric: tabular-nums; }
 .mi-grp-late { font-size: 12px; font-weight: 600; color: var(--mi-red); }
 .mi-row { position: relative; min-height: 60px; padding-block: 8px; box-sizing: border-box; transition: background-color 120ms; }
 /* Spacers for the rows a virtualized List has not mounted (D-68); they replace content-visibility, which re-laid out rows on every scroll frame. */
@@ -361,13 +359,16 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 
 /* Toast: dark floating material at the bottom. */
 .mi-toast {
-  position: fixed; left: 50%; bottom: calc(22px + var(--safe-bottom)); z-index: 35; display: flex; align-items: center; gap: 12px;
+  --mi-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  position: fixed; left: 50%; bottom: calc(22px + var(--safe-bottom)); z-index: 90; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; display: flex; align-items: center; gap: 12px;
   padding: 9px 9px 9px 15px; border-radius: 14px; background: rgb(29 29 31 / 0.88); color: #fff; font-size: 13px; min-height: 40px;
   -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
   transform: translate(-50%, 16px) scale(0.97); opacity: 0; pointer-events: none; transition: transform 320ms var(--mi-ease), opacity 180ms;
 }
 .mi-toast[data-on] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
-.mi-toast button { padding: 4px 11px; border: 0; border-radius: 9px; background: rgb(255 255 255 / 0.14); color: #8cc8ff; font-weight: 650; }
+.mi-toast button { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border: 0; border-radius: 9px; background: rgb(255 255 255 / 0.16); color: #8cc8ff; font: inherit; font-weight: 650; cursor: pointer; transition: background-color 120ms, transform 90ms ease-out; }
+.mi-toast button:active { transform: scale(0.97); }
+.mi-toast button:focus-visible { outline: 2px solid #8cc8ff; outline-offset: 1px; }
 .mi-toast button:hover { background: rgb(255 255 255 / 0.22); }
 
 /* Detail panel: non-modal, floats over the right edge, leaves the way it came. */
@@ -973,7 +974,6 @@ div.mi-tlp-row { cursor: default; }
 .mi-grp-l { align-items: center; }
 .mi-grp-btn:hover { background: rgb(118 118 128 / 0.1); }
 .mi-grp-meta { align-items: center; gap: 8px; font-size: 12px; }
-.mi-grp-n { min-width: 0; font-weight: 500; text-align: start; }
 .mi-grp-late { height: 18px; padding: 0 6px; border-radius: 5px; background: rgb(215 0 21 / 0.08); color: #c4000f; font-size: 11.5px; font-weight: 650; line-height: 18px; font-variant-numeric: tabular-nums; }
 .mi-gh[data-depth='0'] { background: rgb(118 118 128 / 0.05); box-shadow: inset 0 0.5px 0 var(--mi-sep), inset 0 -0.5px 0 var(--mi-sep); }
 .mi-list-body > .mi-gh[data-depth='0']:first-child { box-shadow: inset 0 -0.5px 0 var(--mi-sep); }
@@ -1055,7 +1055,6 @@ div.mi-tlp-row { cursor: default; }
 .mi-grp-l { align-items: baseline; gap: 9px; }
 .mi-grp-no, .mi-gh[data-depth='0'] .mi-grp-no { display: inline; min-width: 0; height: auto; padding: 0; border-radius: 0; background: none; color: var(--mi-ink-3); font-size: inherit; font-weight: 500; letter-spacing: inherit; font-variant-numeric: tabular-nums; }
 .mi-grp-meta, .mi-gh:not([data-depth='0']) .mi-grp-meta { display: inline-flex; align-items: baseline; gap: 14px; font-size: 13px; font-weight: 400; letter-spacing: -0.005em; }
-.mi-grp-n { color: var(--mi-ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .mi-grp-late { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 0; border-radius: 0; background: none; color: var(--mi-red); font-size: inherit; font-weight: 600; line-height: inherit; font-variant-numeric: tabular-nums; }
 .mi-grp-late i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .mi-gh[data-depth='0'] .mi-grp, .mi-list-body > .mi-gh[data-depth='0']:first-child .mi-grp { min-height: 60px; padding-block: 22px 8px; font-size: 19px; font-weight: 700; line-height: 24px; letter-spacing: -0.022em; }
@@ -1238,15 +1237,6 @@ div.mi-tlp-row { cursor: default; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.mi-grp-n {
-  flex: none;
-  min-width: 0;
-  margin-inline-start: 2px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--pp-ink-muted, #6e6e73);
-  font-variant-numeric: tabular-nums;
 }
 @container mi (min-width: 761px) and (max-width: 1379px) {
   .mi-grp,
@@ -1762,7 +1752,6 @@ div.mi-tlp-row { cursor: default; }
 .mi-sd-qbtn b { font-size: 13px; font-weight: 650; line-height: 1.2; }
 .mi-sd-qbtn span { font-size: 11px; font-weight: 500; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
 .mi-sd-custom { display: grid; gap: 5px; padding-top: 8px; border-top: 0.5px solid var(--mi-sep); }
-.mi-sd-label { margin: 0 2px; font-size: 11.5px; font-weight: 600; color: var(--mi-ink-3); }
 .mi-sd-row { display: flex; align-items: center; gap: 6px; }
 .mi-sd-row .mi-field { flex: 1; height: 32px; background: #fff; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.18); }
 .mi-sd-row .mi-btn { height: 32px; padding: 0 14px; }
@@ -1961,12 +1950,12 @@ div.mi-tlp-row { cursor: default; }
    because it is what people read first; the notes columns flex after it; stage, timeline and quantity columns are fixed so
    capsules, bars and numbers line up row to row. Procurement keeps room for a batch capsule ("B1 Waiting for shipment"). */
 .mi-list {
-  --mi-cols: var(--mi-lead) minmax(220px, 1.6fr) 118px 170px 248px 236px minmax(150px, 1fr) minmax(150px, 1fr);
+  --mi-cols: var(--mi-lead) minmax(200px, 1.25fr) 118px 170px 236px 236px minmax(180px, 1.35fr) minmax(180px, 1.35fr);
   --mi-min: 1396px;
 }
 @container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-list .mi-grid { --mi-cols: var(--mi-lead) minmax(160px, 1.6fr) 112px 156px 232px 208px minmax(104px, 0.8fr) minmax(104px, 0.8fr); --mi-min: 1204px; }
-  .mi-list .mi-gh { --mi-min: 1204px; }
+  .mi-list .mi-grid { --mi-cols: var(--mi-lead) minmax(150px, 1.2fr) 112px 156px 224px 208px minmax(136px, 1.2fr) minmax(136px, 1.2fr); --mi-min: 1250px; }
+  .mi-list .mi-gh { --mi-min: 1250px; }
 }
 /* Numbers are never truncated (D-102): in a quantity box the figure keeps its full width and the label gives way first.
    Free text ("As per BOQ") still ellipsizes and shows in full in its popover. */
@@ -1997,10 +1986,10 @@ div.mi-tlp-row { cursor: default; }
 /* ---------------- D-103: approved-sample column, code-first name cell, hover details, one timeline, panel byline ---------------- */
 
 /* Photo column shows the approved sample; a larger square so the finish reads, and a tag where none is approved yet. */
-.mi-list { --mi-lead: 56px; --mi-min: 1408px; }
+.mi-list { --mi-lead: 56px; --mi-min: 1430px; }
 @container mi (min-width: 761px) and (max-width: 1379px) {
   .mi-list { --mi-lead: 52px; }
-  .mi-list .mi-grid, .mi-list .mi-gh { --mi-min: 1216px; }
+  .mi-list .mi-grid, .mi-list .mi-gh { --mi-min: 1262px; }
 }
 @container mi (max-width: 760px) { .mi-list { --mi-lead: 48px; } }
 .mi-nosample {
@@ -2228,37 +2217,37 @@ div.mi-tlp-row { cursor: default; }
 /* One grouped list on one grid. Every row is 52 px with the same three columns: the stage, Plan, Actual. The title, the
    capsules, the hints, the sample titles and the footer start on one line (30 px in, past the check). Capsules share one
    width, and every control is 30 px tall with a 9 px corner. Only the current stage spells out its meaning and is tinted. */
-.mi-pop:is([data-type='proc'], [data-type='sub']) { --pk-lead: 30px; --pk-end: 6px; --pk-col: 112px; --pk-h: 30px; --pk-r: 9px; padding: 8px; border-radius: 18px; max-height: min(680px, calc(100dvh - 16px)); background: rgb(253 253 254 / 0.97); }
-.mi-pop .mi-stagehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; box-sizing: border-box; margin: 0 0 4px; padding: 0 0 4px; border-bottom: 0.5px solid var(--mi-sep); }
-.mi-stagehead-t { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-inline-start: var(--pk-lead); color: var(--mi-ink); font-size: 15px; font-weight: 700; letter-spacing: -0.015em; white-space: nowrap; }
+.mi-pop:is([data-type='proc'], [data-type='sub']) { --pk-lead: 28px; --pk-end: 4px; --pk-col: 104px; --pk-h: 28px; --pk-r: 8px; padding: 6px; border-radius: 16px; max-height: min(680px, calc(100dvh - 16px)); background: rgb(253 253 254 / 0.97); }
+.mi-pop .mi-stagehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; box-sizing: border-box; margin: 0 0 2px; padding: 0 0 2px; border-bottom: 0.5px solid var(--mi-sep); }
+.mi-stagehead-t { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-inline-start: var(--pk-lead); color: var(--mi-ink); font-size: 14px; font-weight: 700; letter-spacing: -0.012em; white-space: nowrap; }
 .mi-proc-q { color: var(--mi-ink-3); font-size: 12px; font-weight: 550; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .mi-stagehead .mi-stepd-c { color: var(--mi-ink-3); font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em; }
 
-.mi-stagerow { position: relative; display: flex; align-items: center; gap: 8px; height: 52px; border-radius: 11px; transition: background-color 120ms ease-out; }
+.mi-stagerow { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; border-radius: 9px; transition: background-color 120ms ease-out; }
 .mi-stagerow:hover, .mi-stagerow:has(> .mi-opt:focus-visible) { background: rgb(118 118 128 / 0.08); }
 .mi-stagerow:has(> .mi-opt[aria-current]) { background: rgb(0 113 227 / 0.08); }
 .mi-stagerow + .mi-stagerow::before { content: ''; position: absolute; inset: 0 var(--pk-end) auto var(--pk-lead); border-top: 0.5px solid var(--mi-sep); }
 .mi-stagerow:is(:hover, :has(> .mi-opt[aria-current]))::before, .mi-stagerow:is(:hover, :has(> .mi-opt[aria-current])) + .mi-stagerow::before { border-color: transparent; }
-.mi-pop .mi-stagerow > .mi-opt { flex: 1; align-self: stretch; min-width: 0; gap: 8px; padding: 0 0 0 8px; border-radius: 11px; background: none; color: inherit; }
+.mi-pop .mi-stagerow > .mi-opt { flex: 1; align-self: stretch; min-width: 0; gap: 8px; padding: 0 0 0 6px; border-radius: 9px; background: none; color: inherit; }
 .mi-pop .mi-stagerow > .mi-opt:focus-visible { outline: 2px solid var(--mi-accent); outline-offset: -2px; }
 /* The check leads the row, as in a menu, so every capsule starts on the same line. */
 .mi-stagerow .mi-opt-chk { order: -1; flex: none; width: 14px; margin: 0; color: var(--mi-accent); }
-.mi-opt-stage { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-.mi-pop:is([data-type='proc'], [data-type='sub']) .mi-stage { --r: 7px; gap: 6px; height: 26px; padding: 0 10px 0 6px; font-size: 12.5px; }
-.mi-pop:is([data-type='proc'], [data-type='sub']) .mi-stage .mi-sicon { width: 16px; height: 16px; }
-.mi-pop .mi-opt-stage .mi-stage { width: 176px; max-width: 100%; transition: scale 100ms ease-out; }
+.mi-opt-stage { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
+.mi-pop:is([data-type='proc'], [data-type='sub']) .mi-stage { --r: 6px; gap: 5px; height: 24px; padding: 0 8px 0 5px; font-size: 12px; }
+.mi-pop:is([data-type='proc'], [data-type='sub']) .mi-stage .mi-sicon { width: 15px; height: 15px; }
+.mi-pop .mi-opt-stage .mi-stage { width: 168px; max-width: 100%; transition: scale 100ms ease-out; }
 .mi-pop .mi-stagerow > .mi-opt:active .mi-stage { scale: 0.97; }
-.mi-pop .mi-stagerow > .mi-opt .mi-opt-h { max-width: 100%; overflow: hidden; color: var(--mi-ink-3); font-size: 11.5px; line-height: 15px; white-space: nowrap; text-overflow: ellipsis; }
+.mi-pop .mi-stagerow > .mi-opt .mi-opt-h { max-width: 100%; overflow: hidden; color: var(--mi-ink-3); font-size: 11px; line-height: 13px; white-space: nowrap; text-overflow: ellipsis; }
 .mi-pop .mi-stagerow > .mi-opt:not([aria-current]) .mi-opt-h { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 
-.mi-stepd { display: grid; flex: none; grid-template-columns: repeat(2, var(--pk-col, 112px)); gap: 8px; padding-inline-end: var(--pk-end, 6px); }
+.mi-stepd { display: grid; flex: none; grid-template-columns: repeat(2, var(--pk-col, 104px)); gap: 8px; padding-inline-end: var(--pk-end, 6px); }
 .mi-stepd-c { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .mi-stepd-none { color: var(--mi-ink-3); font-size: 12.5px; opacity: 0.55; }
 .mi-stepd-k { color: var(--mi-ink-2); font-size: 12.5px; font-weight: 550; }
 /* Date controls are one box in three tones, each edged inside so all measure the same: a recorded date is white; a missing
    one is red and asks to be filled in; the plan missing on the step due now takes a stronger edge. */
 .mi .mi-stepd .mi-dp { width: 100%; height: var(--pk-h); border-radius: var(--pk-r); }
-.mi .mi-stepd .mi-dp .mi-dp-face { justify-content: center; width: 100%; height: 100%; box-sizing: border-box; padding: 0 6px; border: 0; border-radius: var(--pk-r); background: #fcebec; color: #b80010; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px rgb(215 0 21 / 0.1); }
+.mi .mi-stepd .mi-dp .mi-dp-face { justify-content: center; width: 100%; height: 100%; box-sizing: border-box; padding: 0 4px; border: 0; border-radius: var(--pk-r); background: #fcebec; color: #b80010; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px rgb(215 0 21 / 0.1); }
 .mi .mi-stepd .mi-dp .mi-dp-face svg { display: none; }
 .mi .mi-stepd .mi-dp:hover .mi-dp-face { background: #fadcdf; color: #9e000b; }
 .mi .mi-stepd .mi-dp[data-filled] .mi-dp-face { background: #fff; color: var(--mi-ink); box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.16); }
@@ -2271,14 +2260,14 @@ div.mi-tlp-row { cursor: default; }
 @media (hover: none) { .mi .mi-stepd .mi-dp[data-filled] .mi-dp-face { padding: 0 21px 0 4px; } }
 
 /* The sample runs beside the submission, on the same rows and columns. */
-.mi-sample { margin-top: 4px; padding-top: 4px; border-top: 0.5px solid var(--mi-sep); }
-.mi-sample-h { display: flex; align-items: center; gap: 8px; height: 40px; padding-inline: var(--pk-lead) var(--pk-end); color: var(--mi-ink); font-size: 13px; font-weight: 700; }
+.mi-sample { margin-top: 2px; padding-top: 2px; border-top: 0.5px solid var(--mi-sep); }
+.mi-sample-h { display: flex; align-items: center; gap: 8px; height: 32px; padding-inline: var(--pk-lead) var(--pk-end); color: var(--mi-ink); font-size: 13px; font-weight: 700; }
 .mi-sample-h .mi-faint { font-weight: 500; }
 .mi-sample-h .mi-sample-skip { margin-inline-start: auto; }
 .mi-sample-t { flex: 1; min-width: 0; padding-inline-start: var(--pk-lead); font-size: 13px; font-weight: 550; }
 
 /* A split material: one equal segment per batch. */
-.mi-proc-tabs { position: relative; display: flex; gap: 2px; margin: 4px 0; padding: 2px; overflow-x: auto; border-radius: 11px; background: rgb(118 118 128 / 0.12); scrollbar-width: none; }
+.mi-proc-tabs { position: relative; display: flex; gap: 2px; margin: 2px 0; padding: 2px; overflow-x: auto; border-radius: 11px; background: rgb(118 118 128 / 0.12); scrollbar-width: none; }
 .mi-proc-tabs::-webkit-scrollbar { display: none; }
 .mi-proc-tabs:is([data-more-start], [data-more-end]) { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-start, 0px), #000 calc(100% - var(--fade-end, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-start, 0px), #000 calc(100% - var(--fade-end, 0px)), transparent); }
 .mi-proc-tabs[data-more-start] { --fade-start: 32px; }
@@ -2288,7 +2277,7 @@ div.mi-tlp-row { cursor: default; }
 .mi-pop .mi-proc-tabs button[aria-selected='true'] { background: #fff; color: var(--mi-ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.05); }
 .mi-pop .mi-proc-tabs button:focus-visible { outline: 2px solid var(--mi-accent); outline-offset: -2px; }
 
-.mi-proc-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 10px var(--pk-end) 2px var(--pk-lead); border-top: 0.5px solid var(--mi-sep); }
+.mi-proc-foot { display: flex; align-items: center; gap: 6px; margin-top: 2px; padding: 6px var(--pk-end) 0 var(--pk-lead); border-top: 0.5px solid var(--mi-sep); }
 .mi-proc-foot p { flex: 1; margin: 0; color: var(--mi-ink-3); font-size: 12.5px; }
 .mi .mi-proc-foot .mi-tg-q { align-items: center; gap: 5px; height: var(--pk-h); box-sizing: border-box; padding: 0 10px; border-radius: var(--pk-r); background: #fff; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.16); font-size: 12.5px; }
 .mi .mi-proc-foot .mi-tg-q:focus-within { box-shadow: inset 0 0 0 2px var(--mi-accent); }
@@ -2322,3 +2311,47 @@ div.mi-tlp-row { cursor: default; }
 .mi :is(.mi-gh, .mi-sticky-seg)[data-depth='1'] .mi-no-chip { background: #e9defb; color: #57269f; }
 .mi :is(.mi-gh, .mi-sticky-seg)[data-depth='2'] .mi-no-chip { background: #d3f0e2; color: #0a603f; }
 .mi :is(.mi-gh, .mi-sticky-seg)[data-depth='3'] .mi-no-chip { background: #fde8cc; color: #854600; }
+
+/* ---------------- D-113: compact date steps, delete, solid chips, black notes and plan dates ---------------- */
+/* The date step: one line per choice, and no wider than it needs. */
+.mi-sd { gap: 8px; padding: 4px; }
+.mi-pop .mi-sd-qbtn { flex-direction: row; align-items: center; gap: 6px; height: 32px; padding: 0 8px; }
+.mi-sd-custom { padding-top: 8px; }
+.mi-sd-row .mi-field, .mi-sd-row .mi-btn { height: 30px; }
+.mi-pop:is([data-type='proc'], [data-type='sub']):has(> .mi-sd) { width: min(308px, calc(100vw - 16px)) !important; }
+
+/* Section numbers are solid chips in their level's colour. */
+.mi :is(.mi-gh, .mi-sticky-seg)[data-depth='0'] .mi-no-chip { background: #0a4a9e; color: #fff; }
+.mi :is(.mi-gh, .mi-sticky-seg)[data-depth='1'] .mi-no-chip { background: #57269f; color: #fff; }
+.mi :is(.mi-gh, .mi-sticky-seg)[data-depth='2'] .mi-no-chip { background: #0a603f; color: #fff; }
+.mi :is(.mi-gh, .mi-sticky-seg)[data-depth='3'] .mi-no-chip { background: #854600; color: #fff; }
+
+/* Timeline cell: the plan date in black bold, and a missing one as a solid red chip. */
+.mi-tm-d[data-plan] { color: #000; font-weight: 700; }
+.mi .mi-tm-chip[data-tone='missing'] { background: #b80010; color: #fff; box-shadow: none; }
+
+/* Notes: black, and up to five lines in a wider column. */
+.mi-nl-one, .mi-nl-one[data-old] { color: #000; }
+.mi-nl-one { -webkit-line-clamp: 5; line-height: 15.5px; }
+
+/* Delete is always red with white lettering. */
+.mi-panel .mi-ph-act[data-tone='delete'], .mi-confirm .mi-btn.mi-delete-go { background: #d70015; color: #fff; }
+.mi-panel .mi-ph-act[data-tone='delete']:hover, .mi-confirm .mi-btn.mi-delete-go:hover:not(:disabled) { background: #b80010; }
+@media (prefers-reduced-motion: reduce) {
+  .mi-toast button { transition: none; }
+  .mi-toast button:active { transform: none; }
+}
+
+/* "Set plan date" in the Timeline column is a button laid over its place in the cell; it opens the status selector. */
+.mi-time-wrap { position: relative; display: block; flex: 1; min-width: 0; align-self: center; }
+.mi-tm-chip[data-ghost] { visibility: hidden; }
+.mi-tm-chip[data-ghost]::before { content: attr(data-ghost); }
+.mi .mi-tm-set { position: absolute; top: 5px; right: 0; border: 0; font-family: inherit; cursor: pointer; transition: background-color 120ms, transform 90ms ease-out; }
+.mi .mi-tm-set::after { content: ''; position: absolute; inset: -5px -6px; }
+.mi .mi-tm-set[data-tone='missing']:hover { background: #8f000c; }
+.mi .mi-tm-set:active { transform: scale(0.96); }
+.mi .mi-tm-set:focus-visible { outline: 2px solid var(--mi-blue); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .mi .mi-tm-set { transition: none; }
+  .mi .mi-tm-set:active { transform: none; }
+}

@@ -1,13 +1,15 @@
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import * as Dialog from '@radix-ui/react-dialog'
 import { animate, motion, useMotionValue } from 'motion/react'
 import type { AnimationPlaybackControls } from 'motion/react'
-import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, FileText, ImageIcon, ImagePlus, Lock, Maximize2, Minimize2, Plus, RotateCcw, Search, ShoppingCart, SwatchBook, Truck, Undo2, X } from '@/components/icons'
+import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, FileText, ImageIcon, ImagePlus, Lock, Maximize2, Minimize2, Plus, RotateCcw, Search, ShoppingCart, SwatchBook, Trash2, Truck, Undo2, X } from '@/components/icons'
 import { useMotionReduced } from '@/motion/hooks'
 import { describeLog, logCategory, logDiffs, revertDiffs } from './activity'
 import { AddMaterialDialog } from './AddMaterialDialog'
+import { DeleteDialog } from './DeleteDialog'
 import type { MatResetItemWeekResult, NewMatItemInput, NewMatSectionInput } from './api'
 import { deleteMatImages, MAX_IMAGES_PER_SET, uploadMatImage, useMatImageSrc } from './images'
 import { canonicalOwners, ownerKey, ownerList, ownerName } from './owners'
@@ -31,7 +33,11 @@ type Patch = Partial<Record<FieldKey, FieldValue>>
 type Group = 'section' | 'stage' | 'owner' | 'none'
 type PopType = 'sub' | 'proc' | 'stage-date' | 'next' | 'qty' | 'owner' | 'note' | 'filter-owner' | 'group' | 'activity'
 /** `field`: which quantity a `qty` popover edits. `team`: which team's note a `note` popover opens on. `batchId`: which batch a `proc` popover opens on. `targetStage`: target stage for a Board drop completion-date popover. */
-interface PopOpts { field?: QtyField; team?: Team; batchId?: string; targetStage?: MoveStage }
+interface PopOpts { field?: QtyField; team?: Team; batchId?: string; targetStage?: MoveStage; focus?: StepFocus }
+/** The date box a status popover opens on: a step's plan date, or the actual date its plan is worked out from. */
+interface StepFocus { key: string; actual?: boolean }
+/** Where "Set plan date" in the Timeline column leads (D-113). */
+interface PlanTarget { type: 'sub' | 'proc'; batchId?: string; batchIndex?: number; focus: StepFocus }
 interface Pop extends PopOpts { type: PopType; id: string | null; anchor: HTMLElement }
 interface UndoEntry { id: string; patch: Patch; log?: MatLog }
 interface Toast { message: string; undo?: UndoEntry[]; key: number }
@@ -218,8 +224,11 @@ function TimeSummary({ d, omitted }: { d: Derived; omitted?: boolean }) {
     <span className="mi-tm-top">
       <span className="mi-tm-t" data-done={!current || undefined}>{!current && <Check size={12} strokeWidth={2.8} aria-hidden="true"/>}{current ? current.todo : 'All on site'}</span>
       <span className="mi-tm-meta">
-        {timeChip && <span className="mi-tm-chip" data-tone={timeTone}>{timeChip}</span>}
-        {timeRest && <span className="mi-tm-d" title={timeRest}>{timeChip && current?.due ? shortDate(current.due) : timeRest}</span>}
+        {/* "Set plan date" is a button of its own laid over this space, since the cell around it is already a button. */}
+        {timeChip && (d.planTarget
+          ? <span className="mi-tm-chip" data-ghost={timeChip} aria-hidden="true"/>
+          : <span className="mi-tm-chip" data-tone={timeTone}>{timeChip}</span>)}
+        {timeRest && <span className="mi-tm-d" data-plan={current?.due ? '' : undefined} title={timeRest}>{timeChip && current?.due ? shortDate(current.due) : timeRest}</span>}
       </span>
     </span>
     <span className="mi-tm-track">{bar((s) => s === current ? timeTone : s.done ? 'done' : s.skipped ? 'skip' : undefined)}</span>
@@ -245,6 +254,8 @@ export interface MatItemsProps {
   onResetItemWeek?: (id: string) => Promise<MatResetItemWeekResult>
   onAddItem?: (input: Omit<NewMatItemInput, 'package'>) => Promise<MatItem>
   onAddSection?: (input: Omit<NewMatSectionInput, 'package'>) => Promise<MatItem>
+  /** Deletes a material (D-113). Sections, locations and categories cannot be deleted. */
+  onDelete?: (id: string) => Promise<void>
   onOpenSource: (id: string) => void
   /** Opens a photo full size. */
   onPicture: (picture: MatPicture) => void
@@ -254,7 +265,7 @@ export interface MatItemsProps {
 }
 
 /** The List and Board views of one material sheet (D-57): every value is edited in place, every change can be undone. */
-export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onAddSection, onOpenSource, onPicture, expanded, onToggleExpand }: MatItemsProps) {
+export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onAddSection, onDelete, onOpenSource, onPicture, expanded, onToggleExpand }: MatItemsProps) {
   const rows = useMemo(() => state.items.filter((i) => i.sheet === sheet), [state.items, sheet])
   const items = useMemo(() => rows.filter((r) => r.kind === 'item'), [rows])
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
@@ -356,7 +367,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   }, [toast, onFields, onRevertLog, say])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast((cur) => cur?.key === toast.key ? null : cur), toast.undo ? 6000 : 1800)
+    const t = setTimeout(() => setToast((cur) => cur?.key === toast.key ? null : cur), toast.undo ? 8000 : 1800)
     return () => clearTimeout(t)
   }, [toast])
   useEffect(() => {
@@ -369,8 +380,8 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     const targets = ids.map((id) => byId.get(id)).filter((i): i is MatItem => !!i)
     void apply(targets.map((item) => ({ item, patch: stagePatch(item, to, on, explicitDate) })), ids.length > 1 ? `${ids.length} moved to ${STAGE[to].label}` : `Moved to ${STAGE[to].label}`)
   }, [apply, byId, today])
-  const moveSub = useCallback((item: MatItem, to: SubStage, on = today, explicitDate = false) => void apply([{ item, patch: submissionPatch(item, to, on, explicitDate) }], `Submission: ${STAGE[to].label}`), [apply, today])
-  const moveProc = useCallback((item: MatItem, to: Exclude<ProcStage, 'partial'>, on = today, explicitDate = false) => void apply([{ item, patch: procurementPatch(item, to, on, explicitDate) }], `Procurement: ${stageLabel(to)}`), [apply, today])
+  const moveSub = useCallback((item: MatItem, to: SubStage, on = today, explicitDate = false, message = `Submission: ${STAGE[to].label}`) => void apply([{ item, patch: submissionPatch(item, to, on, explicitDate) }], message), [apply, today])
+  const moveProc = useCallback((item: MatItem, to: Exclude<ProcStage, 'partial'>, on = today, explicitDate = false, message = `Procurement: ${stageLabel(to)}`) => void apply([{ item, patch: procurementPatch(item, to, on, explicitDate) }], message), [apply, today])
   const moveBatchProc = useCallback((item: MatItem, batchId: string, to: BatchProcStage, on = today, explicitDate = false) => {
     const idx = batchesOf(item).batches.findIndex((b) => b.id === batchId)
     void apply([{ item, patch: batchStagePatch(item, batchId, to, on, explicitDate) }], `${idx >= 0 ? `Batch ${idx + 1}` : 'Batch'}: ${stageLabel(to)}`)
@@ -392,7 +403,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     const patch: Patch = { [key]: colPatchValue(item, key, value) }
     if (key === 'msApproved' && value && !/^approved/i.test(text(item, 'msStatus'))) patch.msStatus = colPatchValue(item, 'msStatus', 'Approved')
     if (key === 'msActual' && value && /not yet|not required/i.test(text(item, 'msStatus') || 'not yet')) patch.msStatus = colPatchValue(item, 'msStatus', 'Under Review')
-    void apply([{ item, patch }], key.endsWith('Plan') ? 'Plan date saved' : 'Date saved')
+    void apply([{ item, patch }], `${key.endsWith('Plan') ? 'Plan date' : 'Date'} ${value ? 'saved' : 'cleared'}`)
   }, [apply])
   /** Changes a material's batches (D-89); the first change to a material delivered as one makes it batch 1. */
   const editBatches = useCallback((item: MatItem, change: (list: Batch[]) => Batch[], message: string) => {
@@ -401,7 +412,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   }, [apply, today])
   const setPlan = useCallback((item: MatItem, at: DateTarget, value: string) => {
     if ('col' in at) setDate(item, at.col, value)
-    else editBatches(item, (list) => list.map((b) => b.id === at.batch ? { ...b, [at.field]: value } : b), 'Plan date saved')
+    else editBatches(item, (list) => list.map((b) => b.id === at.batch ? { ...b, [at.field]: value } : b), value ? 'Plan date saved' : 'Plan date cleared')
   }, [setDate, editBatches])
   const skipSample = useCallback((item: MatItem, skip: boolean) => {
     void apply([{ item, patch: sampleSkipPatch(item, skip) }], skip ? 'Sample marked not required' : 'Sample required again')
@@ -493,6 +504,15 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       { id: item.id, patch: before, log: log ?? undefined },
     ])
   }, [onFields, say])
+  // ---- delete (D-113) ----
+  const [deleting, setDeleting] = useState<MatItem | null>(null)
+  const deleteItem = useCallback(async (id: string) => {
+    if (!onDelete) throw new Error('Deleting is unavailable.')
+    await onDelete(id)
+    setPop(null)
+    setOpen((cur) => cur === id ? null : cur)
+    say('Material deleted')
+  }, [onDelete, say])
   // ---- popovers ----
   const openPop = useCallback((type: PopType, id: string | null, anchor: HTMLElement, opts?: PopOpts) =>
     setPop((cur) => cur && cur.anchor === anchor && cur.type === type ? null : { type, id, anchor, ...opts }), [])
@@ -615,7 +635,12 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
 
     <Panel item={openItem} ctx={ctx} section={openItem ? tree.pathOf.get(openItem.id) ?? [] : []} week={state.week} remarks={state.remarks}
       onClose={() => setOpen(null)} onNav={nav} onQty={setQty}
-      onToggleOmit={askOmit} onNote={saveNote} onOpenSource={onOpenSource} onAddPhotos={addPhotos}/>
+      onToggleOmit={askOmit} onDelete={onDelete ? setDeleting : undefined} onNote={saveNote} onOpenSource={onOpenSource} onAddPhotos={addPhotos}/>
+
+    <DeleteDialog open={!!deleting} title="Delete this material?" name={deleting ? text(deleting, 'description') || codeOf(deleting) : ''}
+      action="Delete material" onClose={() => setDeleting(null)} onConfirm={() => deleteItem(deleting!.id)}>
+      It disappears for everyone, with its notes and activity, and the app cannot bring it back. To keep it for reference, use Omit instead.
+    </DeleteDialog>
 
     <OmitDialog item={omitting} onClose={() => setOmitting(null)} onConfirm={() => { if (omitting) toggleOmit(omitting); setOmitting(null) }}/>
 
@@ -646,8 +671,8 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
         }}
         onBatchProc={(batchId, to, on, explicit) => { closePop(); if (popItem) moveBatchProc(popItem, batchId, to, on, explicit) }}
         onBoardMove={(to, on) => { closePop(); if (popItem) moveTo([popItem.id], to, on, true) }}
-        onTimelineSub={(to, on, explicit) => { if (popItem) moveSub(popItem, to, on, explicit) }}
-        onTimelineProc={(to, on, explicit) => { if (popItem) moveProc(popItem, to, on, explicit) }}
+        onTimelineSub={(to, on, explicit, message) => { if (popItem) moveSub(popItem, to, on, explicit, message) }}
+        onTimelineProc={(to, on, explicit, message) => { if (popItem) moveProc(popItem, to, on, explicit, message) }}
         onTimelineDate={(key, value) => { if (popItem) setDate(popItem, key, value) }}
         onTimelinePlan={(at, value) => { if (popItem) setPlan(popItem, at, value) }}
         onTimelineBatches={(change, message) => { if (popItem) editBatches(popItem, change, message) }}
@@ -665,10 +690,11 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     {infoItem && info && <InfoCard item={infoItem} d={derived.get(infoItem.id)!} anchor={info.anchor} section={tree.pathOf.get(infoItem.id) ?? []} ownerOf={ownerOf}
       onEnter={keepInfo} onLeave={() => hoverInfo(null)}/>}
 
-    <div className="mi-toast" data-on={toast ? '' : undefined} role="status">
+    {/* On the body, above every popover, panel and dialog, so Undo is always in reach (D-113). */}
+    {createPortal(<div className="mi-toast" data-on={toast ? '' : undefined} role="status">
       <span>{toast?.message}</span>
-      {toast?.undo && <button type="button" onClick={() => void undo()}>Undo</button>}
-    </div>
+      {toast?.undo && <button type="button" onClick={() => void undo()}><Undo2 size={13} aria-hidden="true"/>Undo</button>}
+    </div>, document.body)}
   </div>
 }
 
@@ -735,6 +761,7 @@ interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones:
   batchCount: number
   stoneLines: Map<string, string>
   timeChip: string | null
+  planTarget: PlanTarget | null
   timeRest: string
   timeTone: 'late' | 'soon' | 'now' | 'missing'
   timelineAria: string
@@ -751,6 +778,11 @@ interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones:
  * memoized Row and BoardCard skip re-rendering. Without it one stage change re-rendered every row (seconds on 1,000 rows).
  */
 const DERIVED = new WeakMap<MatItem, { today: string; d: Derived }>()
+/** The selector and date box that give a step its plan date. An approval has no plan of its own: it follows the date sent. */
+function planTargetOf(s: Stone): PlanTarget {
+  const focus: StepFocus = s.planAt ? { key: s.key } : { key: s.group === 'sample' ? 'sampleSub' : 'submitted', actual: true }
+  return s.group === 'submission' || s.group === 'sample' ? { type: 'sub', focus } : { type: 'proc', batchId: s.batch?.id, batchIndex: s.batch?.index, focus }
+}
 function derivedOf(i: MatItem, today: string): Derived {
   const hit = DERIVED.get(i)
   if (hit && hit.today === today) return hit.d
@@ -816,7 +848,7 @@ function derivedOf(i: MatItem, today: string): Derived {
     late: attn.late,
     omitted,
     mark,
-    stoneGroups: groups, batchCount, stoneLines, timeChip, timeRest, timeTone, timelineAria, timelineTitle, attn,
+    stoneGroups: groups, batchCount, stoneLines, timeChip, planTarget: current && !omitted && timeTone === 'missing' ? planTargetOf(current) : null, timeRest, timeTone, timelineAria, timelineTitle, attn,
     batchNote: batchNote(i),
     batchStages,
   }
@@ -862,18 +894,18 @@ interface RowCtx {
 }
 
 type Entry =
-  | { kind: 'head'; key: string; no: string; name: string; title: string; depth: number; count: number }
+  | { kind: 'head'; key: string; no: string; name: string; title: string; depth: number }
   | { kind: 'item'; item: MatItem }
 
 /**
  * The rows the list shows, in order. Grouped by section it follows the Sheet's nesting: every workbook section with
  * materials in it gets a header at its own depth (1 Wall Finishing > 1.1 L23 Club Lounge > 1.1.1 Stone/Marble), and
- * collapsing a section hides everything inside it. Counts cover a section's sub-sections too.
+ * collapsing a section hides everything inside it.
  */
 function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: Map<string, Derived>, collapsed: ReadonlySet<string>, ownerOf: (name: string) => string, filtering: boolean): Entry[] {
   const out: Entry[] = []
   const flat = (key: string, label: string, rows: MatItem[]) => {
-    out.push({ kind: 'head', key, no: '', name: label, title: label, depth: 0, count: rows.length })
+    out.push({ kind: 'head', key, no: '', name: label, title: label, depth: 0 })
     if (!collapsed.has(key)) for (const item of rows) out.push({ kind: 'item', item })
   }
   if (group === 'none') { for (const item of list) out.push({ kind: 'item', item }); return out }
@@ -915,7 +947,7 @@ function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: 
     const n = count.get(s.id) ?? 0
     if (!n && !visibleEmpty.has(s.id)) return
     const key = `section:${s.id}`, title = trail ? `${trail} › ${s.label}` : s.label
-    out.push({ kind: 'head', key, no: s.no, name: s.name || (s.no ? '' : 'Section'), title, depth: s.depth, count: n })
+    out.push({ kind: 'head', key, no: s.no, name: s.name || (s.no ? '' : 'Section'), title, depth: s.depth })
     if (collapsed.has(key)) return
     for (const item of direct.get(s.id) ?? []) out.push({ kind: 'item', item })
     for (const c of children.get(s.id) ?? []) walk(c, title)
@@ -1101,9 +1133,6 @@ function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onTogg
               </span>
             })}
           </div>
-          <span className="mi-sticky-n" title={`${NUM.format(leafHead.entry.count)} ${leafHead.entry.count === 1 ? 'material' : 'materials'}`}>
-            {NUM.format(leafHead.entry.count)}
-          </span>
           <button type="button" className="mi-sticky-fold" aria-label={`Collapse ${leafHead.entry.name}`}
             title={`Collapse ${leafHead.entry.name}`}
             onClick={() => { onToggleGroup(leafHead.entry.key); jumpToHeader(leafHead.index) }}>
@@ -1131,7 +1160,7 @@ const SectionRow = memo(function SectionRow({ entry: e, columns, expanded, index
   entry: HeadEntry; columns: number; expanded: boolean; index?: number; measure?: (el: HTMLElement | null) => void; onToggle: (key: string) => void
 }) {
   // Project Progress section hierarchy (D-90): level 0 is a soft gray band, nested levels are crisp white, the number sits
-  // in the leading column, the chevron + name + muted count step in by depth, and there is no late indicator on the right.
+  // in the leading column, the chevron + name step in by depth, with no counter (D-113) and no late indicator.
   return <div ref={measure} data-index={index} data-mi-sec={e.key} aria-rowindex={index === undefined ? undefined : index + 2}
     role="row" className="mi-gh" data-depth={Math.min(e.depth, 3)}><div role="rowheader" aria-colspan={columns} className="mi-grp" style={{ ['--depth' as string]: e.depth }}>
     <span className="mi-grp-no" aria-hidden={!e.no || undefined}>{e.no && <span className="mi-no-chip">{e.no}</span>}</span>
@@ -1140,7 +1169,6 @@ const SectionRow = memo(function SectionRow({ entry: e, columns, expanded, index
         <ChevronDown className="mi-chev" size={12} aria-hidden="true"/>
         <span className="mi-grp-name">{e.name}</span>
       </button>
-      <span className="mi-grp-n" title={`${NUM.format(e.count)} ${e.count === 1 ? 'material' : 'materials'}`}>{NUM.format(e.count)}</span>
     </div>
   </div></div>
 })
@@ -1164,6 +1192,13 @@ interface RowProps {
 const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popType, popKey, actions, index, measure }: RowProps) {
   const { subStage: sub, proc, qty: q, name } = d
   const cell = (type: PopType, opts?: PopOpts) => (e: ReactMouseEvent<HTMLButtonElement>) => { e.stopPropagation(); actions.openPop(type, item.id, e.currentTarget, opts) }
+  // Opens the status selector at the missing date, from the status cell it belongs to (D-113).
+  const setPlan = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation()
+    const t = d.planTarget!, row = e.currentTarget.closest('[data-mi-row]')
+    const cells = row?.querySelectorAll<HTMLElement>(t.type === 'sub' ? '.mi-c-sub button' : '.mi-c-proc button')
+    actions.openPop(t.type, item.id, cells?.[t.batchIndex ?? 0] ?? cells?.[0] ?? e.currentTarget, { batchId: t.batchId, focus: t.focus })
+  }
   // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- A click anywhere on the row is a pointer shortcut; the name button is the keyboard path to the same panel.
   return <div ref={measure} data-index={index} aria-rowindex={index === undefined ? undefined : index + 2} className="mi-grid mi-row" role="row" data-mi-row={item.id} data-sel={sel || undefined}
     data-flash={flash || undefined} data-mark={d.mark}
@@ -1207,11 +1242,14 @@ const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popTy
           </button>)}
         </span>
       : <button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'proc'} aria-label={`Procurement: ${stageLabel(proc)}. Change`} onClick={cell('proc')}><StagePill stage={proc}/></button>}</span>
-    <span role="cell" className="mi-c-time"><button type="button" className="mi-cell mi-time" aria-haspopup="dialog" aria-expanded={popType === 'next'}
+    <span role="cell" className="mi-c-time"><span className="mi-time-wrap"><button type="button" className="mi-cell mi-time" aria-haspopup="dialog" aria-expanded={popType === 'next'}
       aria-label={d.timelineAria} title={d.timelineTitle} onClick={cell('next')}>
       {/* The step still to do, in its own words ("Place order"), so nothing reads as done before it is (D-69). */}
       <TimeSummary d={d} omitted={d.omitted}/>
-    </button></span>
+    </button>
+      {d.planTarget && <button type="button" className="mi-tm-chip mi-tm-set" data-tone="missing" aria-haspopup="dialog"
+        aria-label={`Set plan date: ${d.current!.todo}`} onClick={setPlan}>Set plan date</button>}
+    </span></span>
     <span role="cell" className="mi-c-qty"><span className="mi-qstats">
       {QTY_FIELDS.map(([k, short]) => {
         const exact = k === 'total' ? q.totalText ?? NUM.format(q.total) : NUM.format(q[k])
@@ -1378,7 +1416,7 @@ function InfoCard({ item, d, anchor, section, ownerOf, onEnter, onLeave }: {
 }
 
 /* ---------------- popover: anchored to its trigger, grows from it ---------------- */
-const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 500, proc: 500, 'stage-date': 308, activity: 520, next: 444 }
+const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 456, proc: 456, 'stage-date': 300, activity: 520, next: 444 }
 const POP_LABEL: Record<PopType, string> = {
   sub: 'Change submission stage', proc: 'Change procurement stage', 'stage-date': 'Stage completion date', next: 'Timeline', qty: 'Change quantity', owner: 'Change owner', note: 'This week\'s note',
   'filter-owner': 'Filter by owner', group: 'Group by', activity: 'Recent activity',
@@ -1404,11 +1442,12 @@ function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; ch
       }
       const rect = r && (r.width > 0 || r.height > 0) ? r : lastRect.current
       if (!rect) return
-      const h = el.offsetHeight
-      const left = Math.min(Math.max(8, rect.left), innerWidth - width - 8)
+      // Its real width: the date and move-back steps are narrower than the list of stages (D-113).
+      const h = el.offsetHeight, w = el.offsetWidth || width
+      const left = Math.min(Math.max(8, rect.left), innerWidth - w - 8)
       const below = rect.bottom + 6 + h <= innerHeight - 8 || rect.top - h - 6 < 8
       const top = below ? Math.min(rect.bottom + 6, Math.max(8, innerHeight - 8 - h)) : rect.top - h - 6
-      const next = { left, top: Math.max(8, top), origin: `${Math.min(width, Math.max(0, rect.left + rect.width / 2 - left))}px ${below ? '0' : '100%'}` }
+      const next = { left, top: Math.max(8, top), origin: `${Math.min(w, Math.max(0, rect.left + rect.width / 2 - left))}px ${below ? '0' : '100%'}` }
       setPos((cur) => cur && cur.left === next.left && cur.top === next.top && cur.origin === next.origin ? cur : next)
     }
     place()
@@ -1421,14 +1460,16 @@ function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; ch
   useEffect(() => {
     if (!pos || focusedFor.current === pop) return
     focusedFor.current = pop
-    const first = ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('button,input,textarea')
+    const first = ref.current?.querySelector<HTMLElement>('[data-planfocus]') ?? ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('button,input,textarea')
     first?.focus({ preventScroll: true })
   }, [pos, pop])
   useEffect(() => {
-    const down = (e: PointerEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && (!pop.anchor.isConnected || !pop.anchor.contains(t))) onClose() }
+    // The Undo toast belongs to whatever is open: using it leaves the popover in place (D-113).
+    const outside = (t: Node) => !ref.current?.contains(t) && (!pop.anchor.isConnected || !pop.anchor.contains(t)) && !(t instanceof Element && t.closest('.mi-toast'))
+    const down = (e: PointerEvent) => { if (outside(e.target as Node)) onClose() }
     const scroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
     // Tabbing out of the popover (to another row's cell, say) closes it, as a click outside does.
-    const blur = (e: FocusEvent) => { const t = e.relatedTarget as Node | null; if (t && !ref.current?.contains(t) && (!pop.anchor.isConnected || !pop.anchor.contains(t))) onClose() }
+    const blur = (e: FocusEvent) => { const t = e.relatedTarget as Node | null; if (t && outside(t)) onClose() }
     const el = ref.current
     addEventListener('pointerdown', down, true); addEventListener('scroll', scroll, true); addEventListener('resize', onClose); el?.addEventListener('focusout', blur)
     return () => { removeEventListener('pointerdown', down, true); removeEventListener('scroll', scroll, true); removeEventListener('resize', onClose); el?.removeEventListener('focusout', blur) }
@@ -1459,8 +1500,8 @@ interface PopBodyProps {
   onBatchProc: (batchId: string, to: BatchProcStage, on?: string, explicit?: boolean) => void
   onBoardMove: (to: MoveStage, on: string) => void
   onEditDates: () => void
-  onTimelineSub: (to: SubStage, on?: string, explicit?: boolean) => void
-  onTimelineProc: (to: Exclude<ProcStage, 'partial'>, on?: string, explicit?: boolean) => void
+  onTimelineSub: (to: SubStage, on?: string, explicit?: boolean, message?: string) => void
+  onTimelineProc: (to: Exclude<ProcStage, 'partial'>, on?: string, explicit?: boolean, message?: string) => void
   onTimelineDate: (key: EditableColKey, value: string) => void; onTimelinePlan: (at: DateTarget, value: string) => void
   onTimelineBatches: (change: (list: Batch[]) => Batch[], message: string) => void; onSkipSample: (skip: boolean) => void
   onSetQty: (field: QtyField, v: number) => void; onOwner: (name: string) => void; onNote: (team: Team, body: string) => void
@@ -1478,11 +1519,11 @@ function PopBody(p: PopBodyProps) {
     onProc: p.onTimelineProc, onBatches: p.onTimelineBatches, onSkipSample: p.onSkipSample,
   })
   if (pop.type === 'sub' && item) {
-    return <SubPop key={item.id} item={item} today={p.today} onSub={p.onSub} act={stepActions(item)}/>
+    return <SubPop key={item.id} item={item} today={p.today} onSub={p.onSub} act={stepActions(item)} focus={pop.focus}/>
   }
   if (pop.type === 'proc' && item) {
     return <ProcPop key={`${item.id}:${pop.batchId ?? ''}`} item={item} today={p.today} initialBatch={pop.batchId}
-      onProc={p.onProc} onBatchProc={p.onBatchProc} act={stepActions(item)}/>
+      onProc={p.onProc} onBatchProc={p.onBatchProc} act={stepActions(item)} focus={pop.focus}/>
   }
   if (pop.type === 'stage-date' && item && pop.targetStage) {
     const target = pop.targetStage
@@ -1578,9 +1619,8 @@ function StageDateStep({ stage, badge, today, initial, prompt, onBack, onConfirm
       </button>
     </div>
     <form className="mi-sd-custom" onSubmit={(e) => { e.preventDefault(); if (valid) onConfirm(picked) }}>
-      <label className="mi-sd-label" htmlFor="mi-sd-date">Or choose date</label>
       <div className="mi-sd-row">
-        <input id="mi-sd-date" type="date" className="mi-field" aria-label="Completion date" value={picked}
+        <input type="date" className="mi-field" aria-label="Completion date" value={picked}
           onChange={(e) => setPicked(e.target.value)}/>
         <button type="submit" className="mi-btn" data-primary disabled={!valid}>Save</button>
       </div>
@@ -1629,14 +1669,15 @@ function stepsDue(item: MatItem, today: string): ReadonlySet<Stone> {
 
 /** One step's dates beside its stage (D-111), in the popover's two columns: the plan date, and the actual date once it has
  * happened. A dash holds the place wherever there is no date to enter, so every row fills both columns. */
-function StepDates({ step: s, act, warn, always }: { step: Stone | undefined; act: TimelineActions; warn?: boolean; always?: boolean }) {
+function StepDates({ step: s, act, warn, always, focus }: { step: Stone | undefined; act: TimelineActions; warn?: boolean; always?: boolean; focus?: StepFocus }) {
+  const target = s && focus?.key === s.key ? (focus.actual ? 'actual' : 'plan') : null
   const none = <span className="mi-stepd-none" aria-hidden="true">–</span>
   return <span className="mi-stepd">
     <span className="mi-stepd-c">{s?.planAt
-      ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set date" warn={warn && !s.done} onSave={(v) => act.onPlan(s, v)}/>
+      ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set date" warn={warn && !s.done} target={target === 'plan'} onSave={(v) => act.onPlan(s, v)}/>
       : none}</span>
     <span className="mi-stepd-c">{s?.doneAt && (s.done || always)
-      ? <TimelineDate label={`${stoneTitle(s)} actual date`} value={s.date} empty="Add date" onSave={(v) => act.onActual(s, v)}/>
+      ? <TimelineDate label={`${stoneTitle(s)} actual date`} value={s.date} empty="Add date" target={target === 'actual'} onSave={(v) => act.onActual(s, v)}/>
       : none}</span>
   </span>
 }
@@ -1649,7 +1690,7 @@ function StageHead({ title, children }: { title: string; children?: ReactNode })
   </div>
 }
 
-function SubPop({ item, today, onSub, act }: { item: MatItem; today: string; onSub: (to: SubStage, on?: string, explicit?: boolean) => void; act: TimelineActions }) {
+function SubPop({ item, today, onSub, act, focus }: { item: MatItem; today: string; onSub: (to: SubStage, on?: string, explicit?: boolean) => void; act: TimelineActions; focus?: StepFocus }) {
   const current: SubStage = submissionOf(item)
   const [picking, setPicking] = useState<SubStage | null>(null)
   const [backing, setBacking] = useState<SubStage | null>(null)
@@ -1679,7 +1720,7 @@ function SubPop({ item, today, onSub, act }: { item: MatItem; today: string; onS
         }}>
           <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
         </Opt>
-        <StepDates step={s?.skipped ? undefined : s} act={act} warn={!!s && due.has(s)}/>
+        <StepDates step={s?.skipped ? undefined : s} act={act} warn={!!s && due.has(s)} focus={focus}/>
       </div>
     })}
     <div className="mi-sample" role="group" aria-label="Sample">
@@ -1690,7 +1731,7 @@ function SubPop({ item, today, onSub, act }: { item: MatItem; today: string; onS
       </div>
       {!noSample && sample.map((s) => <div key={s.key} className="mi-stagerow mi-sample-r">
         <span className="mi-sample-t">{s.title}</span>
-        <StepDates step={s} act={act} warn={due.has(s)} always/>
+        <StepDates step={s} act={act} warn={due.has(s)} focus={focus} always/>
       </div>)}
     </div>
   </>
@@ -1699,8 +1740,8 @@ function SubPop({ item, today, onSub, act }: { item: MatItem; today: string; onS
 /** The batch a split material opens on: the first one still to arrive. */
 const openBatchId = (batches: Batch[]) => (batches.find((b) => batchStage(b) !== 'onsite') ?? batches[0]!).id
 
-function ProcPop({ item, today, initialBatch, onProc, onBatchProc, act }: {
-  item: MatItem; today: string; initialBatch?: string
+function ProcPop({ item, today, initialBatch, onProc, onBatchProc, act, focus }: {
+  item: MatItem; today: string; initialBatch?: string; focus?: StepFocus
   onProc: (to: ProcStage, on?: string, explicit?: boolean) => void
   onBatchProc: (batchId: string, to: BatchProcStage, on?: string, explicit?: boolean) => void
   act: TimelineActions
@@ -1802,7 +1843,7 @@ function ProcPop({ item, today, initialBatch, onProc, onBatchProc, act }: {
         <Opt on={id === current} autoFocus={id === current} onClick={() => pick(id)}>
           <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
         </Opt>
-        <StepDates step={s} act={act} warn={!!s && due.has(s)}/>
+        <StepDates step={s} act={act} warn={!!s && due.has(s)} focus={focus}/>
       </div>
     })}
     {!activeBatch ? <div className="mi-proc-foot">
@@ -1892,8 +1933,8 @@ function LatestNote({ note, week }: { note: Note; week: string }) {
  * opens the native calendar on click, and saves as soon as a complete 20xx date is chosen (never mid-keystroke). Filled pills
  * expose an inline clear button on hover/focus.
  */
-function TimelineDate({ label, value, empty, warn, prominent, onSave }: {
-  label: string; value: string; empty: string; warn?: boolean; prominent?: boolean; onSave: (v: string) => void
+function TimelineDate({ label, value, empty, warn, prominent, target, onSave }: {
+  label: string; value: string; empty: string; warn?: boolean; prominent?: boolean; target?: boolean; onSave: (v: string) => void
 }) {
   const ref = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(value)
@@ -1904,7 +1945,7 @@ function TimelineDate({ label, value, empty, warn, prominent, onSave }: {
       <CalendarDays size={prominent ? 13 : 12} strokeWidth={2.2}/>
       <span>{filled ? fullDate(value) : empty}</span>
     </span>
-    <input ref={ref} type="date" className="mi-dp-in" aria-label={label} value={draft}
+    <input ref={ref} type="date" className="mi-dp-in" aria-label={label} value={draft} data-planfocus={target || undefined}
       onClick={() => { try { ref.current?.showPicker() } catch { /* older browsers open it themselves */ } }}
       onChange={(e) => {
         const next = e.target.value
@@ -1921,6 +1962,7 @@ interface PanelProps {
   onClose: () => void; onNav: (dir: number) => void
   onQty: (item: MatItem, key: CellKey, value: number) => void
   onToggleOmit: (item: MatItem) => void
+  onDelete?: (item: MatItem) => void
   onNote: (id: string, team: Team, body: string) => Promise<void>
   onOpenSource: (id: string) => void
   onAddPhotos: (item: MatItem, set: ImageSet, nextRefs: string[], uploadedRefs: string[]) => Promise<void>
@@ -2000,7 +2042,7 @@ function Panel(props: PanelProps) {
   </motion.aside>
 }
 
-function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, onToggleOmit, onNote, onOpenSource, onAddPhotos, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
+function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, onToggleOmit, onDelete, onNote, onOpenSource, onAddPhotos, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
   const sub = submissionOf(item), proc = procurementOf(item), q = qtyOf(item), owner = ctx.ownerOf(text(item, 'pic'))
   const [team, setTeam] = useState<Team>('purchase')
   const [draft, setDraft] = useState('')
@@ -2099,6 +2141,9 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
             title={omitted ? 'Restore this material to active tracking' : 'Mark this material as omitted (out of scope)'}>
             {omitted ? <><RotateCcw size={13} aria-hidden="true"/>Restore</> : <><Ban size={13} aria-hidden="true"/>Omit</>}
           </button>
+          {onDelete && <button type="button" className="mi-ph-act" data-tone="delete" onClick={() => onDelete(item)} title="Delete this material">
+            <Trash2 size={13} aria-hidden="true"/>Delete
+          </button>}
         </span>
       </div>
       {/* Each status in its own labelled card (D-88, D-91): single capsule normally, or per-batch pills when split. */}
@@ -2581,8 +2626,8 @@ function makeTimelineActions(
   cb: {
     onDate: (key: EditableColKey, value: string) => void
     onPlan: (at: DateTarget, value: string) => void
-    onSub: (to: SubStage, on?: string, explicit?: boolean) => void
-    onProc: (to: Exclude<ProcStage, 'partial'>, on?: string, explicit?: boolean) => void
+    onSub: (to: SubStage, on?: string, explicit?: boolean, message?: string) => void
+    onProc: (to: Exclude<ProcStage, 'partial'>, on?: string, explicit?: boolean, message?: string) => void
     onBatches: (change: (list: Batch[]) => Batch[], message: string) => void
     onSkipSample: (skip: boolean) => void
   },
@@ -2597,9 +2642,11 @@ function makeTimelineActions(
       if (!s.doneAt) return
       if ('col' in s.doneAt) {
         if (!value && s.done) {
-          if (s.key === 'submitted') { cb.onSub('notsub'); return }
-          if (s.key === 'approved') { cb.onSub('review'); return }
-          if (s.key === 'ordered') { cb.onProc('none'); return }
+          // Clearing the date takes the step back; the toast says both, and offers Undo (D-113).
+          const cleared = (area: string, to: StageId | 'none') => `Date cleared · ${area}: ${stageLabel(to)}`
+          if (s.key === 'submitted') { cb.onSub('notsub', undefined, false, cleared('Submission', 'notsub')); return }
+          if (s.key === 'approved') { cb.onSub('review', undefined, false, cleared('Submission', 'review')); return }
+          if (s.key === 'ordered') { cb.onProc('none', undefined, false, cleared('Procurement', 'none')); return }
         }
         if (s.batch && !s.batch.stored && s.batch.step === 'arr' && value && !s.done) {
           batchStep(s, value, 'Date saved')

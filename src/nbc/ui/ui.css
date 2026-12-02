@@ -32,8 +32,8 @@
 
 .nbc-wbs thead th {
   position: sticky; top: 0; z-index: 3; height: 36px; padding: 0 10px;
-  background: var(--pp-band); color: var(--pp-ink-2);
-  font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; text-align: start; white-space: nowrap;
+  background: var(--pp-band); color: #000;
+  font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; text-align: start; white-space: nowrap;
   border-bottom: 1px solid var(--pp-line-strong); border-right: 0; border-left: 0; border-top: 0;
 }
 .nbc-wbs td {

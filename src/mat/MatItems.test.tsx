@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createMatItem, createMatSection, fetchAccess, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import { createMatItem, createMatSection, deleteMatItem, fetchAccess, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatPackage } from './api'
 import { deleteMatImages, uploadMatImage } from './images'
 import { cache } from './store'
@@ -10,7 +10,7 @@ import MaterialTracker from './MaterialTracker'
 
 vi.mock('./api', () => ({
   fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
-  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(), createMatSection: vi.fn(),
+  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(), createMatSection: vi.fn(), deleteMatItem: vi.fn(),
 }))
 vi.mock('./images', () => ({
   MAX_IMAGES_PER_SET: 10,
@@ -92,10 +92,11 @@ beforeEach(() => {
   }))
   vi.mocked(uploadMatImage).mockResolvedValue('storage:x1/image/new.webp')
   vi.mocked(deleteMatImages).mockResolvedValue()
+  vi.mocked(deleteMatItem).mockResolvedValue()
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, createMatSection, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
+  for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, createMatSection, deleteMatItem, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
 })
 
 /** The workbook table is the Sheet view; List and Board have their own tests (MatItems.test.tsx). */
@@ -518,9 +519,9 @@ test('List groups materials under the same nested sections as the Sheet, and col
   await row('XX-01')
   const group = (name: string) => screen.getByRole('button', { name: new RegExp(name) })
   const wallRow = group('Wall Finishing').closest('[role="row"]') as HTMLElement
-  // Project Progress hierarchy (D-90): section number in leading column, plain count beside the title, no late indicator.
+  // Project Progress hierarchy (D-90): section number in leading column, no counter (D-113) and no late indicator.
   expect(within(wallRow).getByText('1')).toHaveClass('mi-no-chip')
-  expect(within(wallRow).getByText('2')).toHaveClass('mi-grp-n')
+  expect(within(wallRow).queryByText('2')).toBeNull()
   expect(within(wallRow).queryByText(/late/i)).toBeNull()
   expect(group('L23 Club Lounge')).toHaveAttribute('title', '1 Wall Finishing › 1.1 L23 Club Lounge')
   expect(group('Stone/Marble').closest('[role="row"]')).toHaveAttribute('data-depth', '2')
@@ -812,7 +813,7 @@ test('missing plan dates are highlighted in the List and on the step due now, wi
   ]))
   open()
   const x1 = await row('XX-01')
-  expect(within(x1).getByText('Set plan date')).toHaveAttribute('data-tone', 'missing')
+  expect(within(x1).getByRole('button', { name: /^Set plan date/ })).toHaveAttribute('data-tone', 'missing')
   expect(screen.queryByRole('button', { name: /^Missing plan/ })).toBeNull()
 
   fireEvent.click(within(x1).getByRole('button', { name: /Sample panel XX-01$/ }))
@@ -1060,4 +1061,77 @@ test('scrolling to leaf materials freezes the related Section, Location, and Mat
   vi.spyOn(body, 'getBoundingClientRect').mockReturnValue({ top: 100, bottom: 320, left: 0, right: 1200, width: 1200, height: 220, x: 0, y: 100, toJSON: () => ({}) })
   fireEvent.scroll(scroller)
   expect(screen.queryByRole('region', { name: 'Current section' })).toBeNull()
+})
+
+test('a material is deleted only after confirming, and a failure keeps the question open (D-113)', async () => {
+  vi.mocked(deleteMatItem).mockRejectedValueOnce(new Error('No connection')).mockResolvedValue()
+  open()
+  fireEvent.click(within(await row('XX-01')).getByRole('button', { name: 'Sample panel XX-01' }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  const ask = () => fireEvent.click(within(panel).getByRole('button', { name: 'Delete' }))
+  ask()
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Delete this material?' })).getByRole('button', { name: 'Cancel' }))
+  expect(deleteMatItem).not.toHaveBeenCalled()
+  ask()
+  const confirm = await screen.findByRole('dialog', { name: 'Delete this material?' })
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Delete material' }))
+  expect(await within(confirm).findByRole('alert')).toHaveTextContent('No connection')
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Delete material' }))
+  await waitFor(() => expect(screen.queryByText('Sample panel XX-01')).toBeNull())
+  expect(deleteMatItem).toHaveBeenLastCalledWith('x1')
+  expect(screen.getByText('Material deleted')).toBeInTheDocument()
+  expect(screen.getByText('Sample panel XX-02')).toBeInTheDocument()
+})
+
+test('sections, locations and categories offer no delete (D-113)', async () => {
+  open()
+  await row('XX-01')
+  fireEvent.click(screen.getByRole('button', { name: 'Add material' }))
+  const form = await screen.findByRole('dialog', { name: 'Add material' })
+  expect(within(form).queryByRole('button', { name: /delete/i })).toBeNull()
+})
+
+test('clearing a date offers Undo above the popover, which stays open (D-113)', async () => {
+  open()
+  fireEvent.click(within(await row('XX-01')).getByRole('button', { name: /^Submission: / }))
+  const pop = await screen.findByRole('dialog', { name: 'Change submission stage' })
+  fireEvent.click(within(pop).getByRole('button', { name: 'Clear Material submitted plan date' }))
+  const toast = (await screen.findByText('Plan date cleared')).closest('.mi-toast') as HTMLElement
+  expect(toast.parentElement).toBe(document.body)
+  const undo = within(toast).getByRole('button', { name: 'Undo' })
+  fireEvent.pointerDown(undo)
+  fireEvent.click(undo)
+  expect(screen.getByRole('dialog', { name: 'Change submission stage' })).toBeInTheDocument()
+  expect(await screen.findByText('Undone')).toBeInTheDocument()
+  await waitFor(() => expect(saveFields).toHaveBeenCalledTimes(2))
+})
+
+test('"Set plan date" on the timeline opens the status selector on the missing date (D-113)', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    section('s1', 1, 'Wall Finishing'),
+    material('x1', 2, 'XX-01', 4),
+  ]))
+  open()
+  const first = await row('XX-01')
+  const label = within(first).getByRole('button', { name: /^Set plan date/ }).getAttribute('aria-label')!
+  fireEvent.click(within(first).getByRole('button', { name: label }))
+  // Its quantity is ordered, so the step waiting for a date is the start of production, in Procurement.
+  expect(label).toBe('Set plan date: Start production')
+  const proc = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  await waitFor(() => expect(within(proc).getByLabelText('Production started plan date')).toHaveFocus())
+  fireEvent.change(within(proc).getByLabelText('Production started plan date'), { target: { value: '2026-12-15' } })
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ startPlan: '2026-12-15' })))
+  expect(within(first).queryByRole('button', { name: /^Set plan date/ })).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Change procurement stage' })).toBeInTheDocument()
+})
+
+test('"Set plan date" for a material not yet submitted opens Submission on its plan date (D-113)', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    section('s1', 1, 'Wall Finishing'),
+    material('x1', 2, 'XX-01', 0, { data: { ...material('x1', 2, 'XX-01', 0).data, cols: { code: 'XX-01', description: 'Sample panel XX-01', msStatus: 'Not Yet Submit' } } }),
+  ]))
+  open()
+  fireEvent.click(within(await row('XX-01')).getByRole('button', { name: 'Set plan date: Submit material' }))
+  const sub = await screen.findByRole('dialog', { name: 'Change submission stage' })
+  await waitFor(() => expect(within(sub).getByLabelText('Material submitted plan date')).toHaveFocus())
 })

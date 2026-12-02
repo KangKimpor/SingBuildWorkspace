@@ -4,7 +4,7 @@ import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team 
 
 export interface MatRemark { itemId: string; team: Team; weekStart: string; body: string; updatedBy?: string | null }
 /** `log` and `people` (user id to display name) come from the activity migration (D-58); an older server sends neither. */
-export interface MatPackage { week: string; now: string; items: MatItem[]; remarks: MatRemark[]; log: MatLog[]; logIds?: number[]; people: Record<string, string> }
+export interface MatPackage { week: string; now: string; items: MatItem[]; remarks: MatRemark[]; log: MatLog[]; logIds?: number[]; people: Record<string, string>; removed?: string[] }
 /** Earlier activity rows a save cancelled out (D-103): deleted outright, or trimmed of the keys that went back to their old value. */
 export interface MatLogNet { deleted: number[]; updated: { id: number; detail: Record<string, unknown>; before: Record<string, unknown> | null }[] }
 /** What a save returns: the activity row it wrote and the writer's name, when the server keeps a log, and any rows it cancelled. */
@@ -113,7 +113,7 @@ export async function fetchPackage(pkg: Pkg, itemsSince: string | null, remarksS
   // The literal DEV check lets the production build drop the fixtures chunk entirely.
   const dataset = import.meta.env.DEV ? devDataset() : null
   if (import.meta.env.DEV && dataset) return (await import('./fixtures')).fixturePackage(dataset, pkg)
-  const data = await rpc<{ week: string; now: string; items: ItemRow[]; remarks: RemarkRow[]; log?: LogRow[]; log_ids?: number[]; people?: Record<string, string> }>('kw_mat_load', {
+  const data = await rpc<{ week: string; now: string; items: ItemRow[]; remarks: RemarkRow[]; log?: LogRow[]; log_ids?: number[]; people?: Record<string, string>; removed?: string[] }>('kw_mat_load', {
     p_package: pkg, p_items_since: itemsSince, p_remarks_since: remarksSince,
   })
   return {
@@ -123,6 +123,7 @@ export async function fetchPackage(pkg: Pkg, itemsSince: string | null, remarksS
     remarks: data.remarks.map((r) => ({ itemId: r.item_id, team: r.team, weekStart: r.week_start, body: r.body, updatedBy: r.updated_by ?? null })),
     log: (data.log ?? []).map(toLog),
     logIds: data.log_ids,
+    removed: data.removed,
     people: data.people ?? {},
   }
 }
@@ -228,6 +229,12 @@ export async function createMatItem(input: NewMatItemInput): Promise<{ item: Mat
     p_total: input.total ?? null,
   })
   return { item: toItem(input.package, data.item), ...toSaved(data) }
+}
+
+// Deletes a material (D-113). The server hides the row; the dev datasets have no server.
+export async function deleteMatItem(id: string): Promise<void> {
+  if (devDataset()) return
+  await rpc('kw_mat_delete_item', { p_id: id })
 }
 
 // Creates a new section, location, or material category inside a parent section (or at the end of the sheet) (D-110).
