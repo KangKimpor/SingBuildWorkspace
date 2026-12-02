@@ -2326,9 +2326,10 @@ div.mi-tlp-row { cursor: default; }
 .mi :is(.mi-gh, .mi-sticky-seg)[data-depth='2'] .mi-no-chip { background: #0a603f; color: #fff; }
 .mi :is(.mi-gh, .mi-sticky-seg)[data-depth='3'] .mi-no-chip { background: #854600; color: #fff; }
 
-/* Timeline cell: the plan date in black bold, and a missing one as a solid red chip. */
+/* Timeline cell: the plan date in black bold, and a missing one as a red underlined link with no fill. The ghost holds its
+   place in the cell, so both take the same metrics. */
 .mi-tm-d[data-plan] { color: #000; font-weight: 700; }
-.mi .mi-tm-chip[data-tone='missing'] { background: #b80010; color: #fff; box-shadow: none; }
+.mi .mi-tm-chip:is([data-tone='missing'], [data-ghost]) { padding: 0; border-radius: 3px; background: none; box-shadow: none; color: #c4000f; font-size: 11.5px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2.5px; }
 
 /* Notes: black, and up to five lines in a wider column. */
 .mi-nl-one, .mi-nl-one[data-old] { color: #000; }
@@ -2346,9 +2347,9 @@ div.mi-tlp-row { cursor: default; }
 .mi-time-wrap { position: relative; display: block; flex: 1; min-width: 0; align-self: center; }
 .mi-tm-chip[data-ghost] { visibility: hidden; }
 .mi-tm-chip[data-ghost]::before { content: attr(data-ghost); }
-.mi .mi-tm-set { position: absolute; top: 5px; right: 0; border: 0; font-family: inherit; cursor: pointer; transition: background-color 120ms, transform 90ms ease-out; }
+.mi .mi-tm-set { position: absolute; top: 5px; right: 0; border: 0; font-family: inherit; cursor: pointer; transition: color 120ms, transform 90ms ease-out; }
 .mi .mi-tm-set::after { content: ''; position: absolute; inset: -5px -6px; }
-.mi .mi-tm-set[data-tone='missing']:hover { background: #8f000c; }
+.mi .mi-tm-set[data-tone='missing']:hover { color: #8f000c; text-decoration-thickness: 2px; }
 .mi .mi-tm-set:active { transform: scale(0.96); }
 .mi .mi-tm-set:focus-visible { outline: 2px solid var(--mi-blue); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
