@@ -143,8 +143,8 @@ export function nextOf(item: MatItem, today: string): NextStep {
 export const ATTENTION = [
   { id: 'late', label: 'Late', hint: 'Next step is past its plan date', test: (i: MatItem, t: string) => { const x = nextOf(i, t); return x.diff !== null && x.diff < 0 } },
   { id: 'soon', label: 'Due in 14 days', hint: 'Submit, approve, order or deliver', test: (i: MatItem, t: string) => { const x = nextOf(i, t); return x.diff !== null && x.diff >= 0 && x.diff <= 14 } },
-  { id: 'consultant', label: 'With consultant', hint: 'Under review or revise', test: (i: MatItem) => ['review', 'revise'].includes(stageOf(i)) },
-  { id: 'quiet', label: 'Quiet 2+ weeks', hint: 'Open, nobody has touched it', test: (i: MatItem, t: string) => stageOf(i) !== 'onsite' && days(t, i.updatedAt.slice(0, 10)) > 14 },
+  { id: 'consultant', label: 'Under Review', hint: 'Under review or revise', test: (i: MatItem) => ['review', 'revise'].includes(stageOf(i)) },
+  { id: 'quiet', label: 'Quiet for 2+ wks', hint: 'Open, nobody has touched it', test: (i: MatItem, t: string) => stageOf(i) !== 'onsite' && days(t, i.updatedAt.slice(0, 10)) > 14 },
 ] as const
 export type AttentionId = (typeof ATTENTION)[number]['id']
 

@@ -710,6 +710,7 @@ function MenuButton({ label, value, active, onOpen }: { label: string; value: st
 }
 
 const Overview = memo(function Overview({ scope, derived, attn, stage, onAttn, onStage }: { scope: MatItem[]; derived: Map<string, Derived>; attn: string; stage: string; onAttn: (a: AttentionId) => void; onStage: (s: StageId) => void }) {
+  const [stagesOpen, setStagesOpen] = useState(false)
   const { stages, pct, attnCounts } = useMemo(() => {
     const stages = Object.fromEntries(STAGES.map((s) => [s.id, 0])) as Record<StageId, number>
     const attnCounts: Record<AttentionId, number> = { late: 0, soon: 0, consultant: 0, quiet: 0 }
@@ -725,29 +726,34 @@ const Overview = memo(function Overview({ scope, derived, attn, stage, onAttn, o
     }
     return { stages, pct: Math.round(delivered / Math.max(1, scope.length) * 100), attnCounts }
   }, [scope, derived])
-  return <section className="mi-overview" aria-label="Overview">
-    {/* Compact cards (D-73): the label and its hint on the left, the count on the right, one short row each. */}
-    {ATTENTION.map((a) => {
-      const count = attnCounts[a.id]
-      return <button key={a.id} type="button" className="mi-card" data-attn={a.id} data-zero={count === 0 || undefined} aria-pressed={attn === a.id} onClick={() => onAttn(a.id)}>
-        <span className="mi-card-tx">
+  return <section className="mi-overview" aria-label="Overview" data-open={stagesOpen || undefined}>
+    <div className="mi-ov-bar">
+      {ATTENTION.map((a) => {
+        const count = attnCounts[a.id]
+        return <button key={a.id} type="button" className="mi-card" data-attn={a.id} data-zero={count === 0 || undefined}
+          aria-pressed={attn === a.id} title={a.hint} onClick={() => onAttn(a.id)}>
           <span className="mi-card-k"><span className="mi-dot" aria-hidden="true"/>{a.label}</span>
-          <span className="mi-card-d" title={a.hint}>{a.hint}</span>
-        </span>
-        <span className="mi-card-v">{NUM.format(count)}</span>
-      </button>
-    })}
-    <div className="mi-pipe">
-      <div className="mi-pipe-h"><b>Pipeline</b><span>{scope.length ? `${NUM.format(stages.onsite)} of ${NUM.format(scope.length)} fully on site · ${pct}% of quantity delivered` : 'No materials yet'}</span></div>
-      <div className="mi-pipe-bar" aria-hidden="true">
-        {STAGES.filter((s) => stages[s.id] > 0).map((s) => <i key={s.id} data-stage={s.id} data-dim={(stage && stage !== s.id) || undefined} style={{ flexGrow: stages[s.id] }}/>)}
-      </div>
-      <div className="mi-pipe-stages">
-        {STAGES.map((s) => <button key={s.id} type="button" data-stage={s.id} data-zero={stages[s.id] === 0 || undefined} aria-pressed={stage === s.id} onClick={() => onStage(s.id)}>
-          <span className="mi-dot" aria-hidden="true"/>{s.label} <b>{NUM.format(stages[s.id])}</b>
-        </button>)}
+          <span className="mi-card-v">{NUM.format(count)}</span>
+        </button>
+      })}
+      <div className="mi-pipe">
+        <div className="mi-pipe-h">
+          <b>Pipeline</b>
+          <span className="mi-pipe-meta">{scope.length ? `${NUM.format(stages.onsite)} of ${NUM.format(scope.length)} on site · ${pct}% delivered` : 'No materials yet'}</span>
+          <button type="button" className="mi-pipe-toggle" aria-expanded={stagesOpen} onClick={() => setStagesOpen((v) => !v)}>
+            All stages{stagesOpen ? <ChevronUp size={13} aria-hidden="true"/> : <ChevronDown size={13} aria-hidden="true"/>}
+          </button>
+        </div>
+        <div className="mi-pipe-bar" aria-hidden="true">
+          {STAGES.filter((s) => stages[s.id] > 0).map((s) => <i key={s.id} data-stage={s.id} data-dim={(stage && stage !== s.id) || undefined} style={{ flexGrow: stages[s.id] }}/>)}
+        </div>
       </div>
     </div>
+    {stagesOpen && <div className="mi-pipe-stages" role="group" aria-label="Filter by stage">
+      {STAGES.map((s) => <button key={s.id} type="button" data-stage={s.id} data-zero={stages[s.id] === 0 || undefined} aria-pressed={stage === s.id} onClick={() => onStage(s.id)}>
+        <span className="mi-dot" aria-hidden="true"/>{s.label} <b>{NUM.format(stages[s.id])}</b>
+      </button>)}
+    </div>}
   </section>
 })
 
@@ -1674,10 +1680,10 @@ function StepDates({ step: s, act, warn, always, focus }: { step: Stone | undefi
   const none = <span className="mi-stepd-none" aria-hidden="true">–</span>
   return <span className="mi-stepd">
     <span className="mi-stepd-c">{s?.planAt
-      ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set date" warn={warn && !s.done} target={target === 'plan'} onSave={(v) => act.onPlan(s, v)}/>
+      ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="+ Plan" warn={warn && !s.done} target={target === 'plan'} onSave={(v) => act.onPlan(s, v)}/>
       : none}</span>
     <span className="mi-stepd-c">{s?.doneAt && (s.done || always)
-      ? <TimelineDate label={`${stoneTitle(s)} actual date`} value={s.date} empty="Add date" target={target === 'actual'} onSave={(v) => act.onActual(s, v)}/>
+      ? <TimelineDate label={`${stoneTitle(s)} actual date`} value={s.date} empty="+ Actual" target={target === 'actual'} onSave={(v) => act.onActual(s, v)}/>
       : none}</span>
   </span>
 }

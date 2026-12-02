@@ -487,9 +487,6 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
   .mi-grid { grid-template-columns: var(--mi-lead) minmax(150px, 1fr) 138px 170px; }
   .mi-grid > :is(.mi-c-note, .mi-c-time, .mi-c-qty) { display: none; }
 }
-@container mi (max-width: 700px) {
-  .mi-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @container mi (max-width: 580px) {
   .mi-grid { grid-template-columns: var(--mi-lead) minmax(0, 1fr) auto; }
   .mi-grid > .mi-c-proc { display: none; }
@@ -2355,4 +2352,225 @@ div.mi-tlp-row { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .mi .mi-tm-set { transition: none; }
   .mi .mi-tm-set:active { transform: none; }
+}
+
+/* ---------------- D-115: dashed "+ Plan" / "+ Actual" buttons in status popovers; unified overview bar ---------------- */
+/* Empty date controls in Submission and Procurement popovers use a calm dashed outline ("+ Plan" / "+ Actual"); filled
+   dates stay solid white, and a missing plan on the step due now tints the dashed outline red. */
+.mi .mi-stepd .mi-dp .mi-dp-face {
+  border: 1px dashed rgb(134 142 156 / 0.55);
+  background: transparent;
+  box-shadow: none;
+  color: rgb(60 60 67 / 0.68);
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+.mi .mi-stepd .mi-dp:hover .mi-dp-face {
+  border-color: rgb(60 60 67 / 0.42);
+  background: rgb(118 118 128 / 0.08);
+  color: var(--mi-ink);
+}
+.mi .mi-stepd .mi-dp[data-warn]:not([data-filled]) .mi-dp-face {
+  border: 1px dashed rgb(215 0 21 / 0.55);
+  background: rgb(215 0 21 / 0.035);
+  box-shadow: none;
+  color: #b80010;
+}
+.mi .mi-stepd .mi-dp[data-warn]:not([data-filled]):hover .mi-dp-face {
+  border-color: rgb(215 0 21 / 0.78);
+  background: rgb(215 0 21 / 0.08);
+  color: #9e000b;
+}
+.mi .mi-stepd .mi-dp[data-filled] .mi-dp-face {
+  border: 1px solid rgb(60 60 67 / 0.16);
+  background: #fff;
+  box-shadow: none;
+  color: var(--mi-ink);
+}
+.mi .mi-stepd .mi-dp[data-filled]:hover .mi-dp-face {
+  border-color: rgb(60 60 67 / 0.36);
+  background: #fff;
+  box-shadow: none;
+}
+.mi .mi-stepd .mi-dp:focus-within .mi-dp-face {
+  border: 1px solid var(--mi-accent);
+  box-shadow: 0 0 0 2px var(--mi-accent-soft);
+}
+@media (prefers-contrast: more) {
+  .mi .mi-stepd .mi-dp .mi-dp-face { border-color: rgb(60 60 67 / 0.6); box-shadow: none; }
+}
+
+/* Unified overview bar: four inline attention filters + Pipeline with expandable stage pills inside one rounded bar. */
+.mi .mi-overview {
+  display: block;
+  margin: 2px 0 8px;
+  border: 1px solid var(--border-subtle, rgb(60 60 67 / 0.12));
+  border-radius: 16px;
+  background: var(--bg-raised, #fff);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.03), 0 4px 12px rgb(0 0 0 / 0.02);
+  overflow: hidden;
+}
+.mi-ov-bar {
+  display: grid;
+  grid-template-columns: minmax(96px, 0.78fr) minmax(146px, 1.15fr) minmax(142px, 1.1fr) minmax(156px, 1.25fr) minmax(300px, 2.72fr);
+  align-items: stretch;
+}
+.mi-ov-bar > * + * { border-left: 1px solid rgb(60 60 67 / 0.09); }
+.mi .mi-ov-bar .mi-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+}
+.mi .mi-ov-bar .mi-card:hover { background: rgb(118 118 128 / 0.055); }
+.mi .mi-ov-bar .mi-card:active { transform: none; background: rgb(118 118 128 / 0.09); }
+.mi .mi-ov-bar .mi-card[aria-pressed='true'] {
+  background: rgb(0 113 227 / 0.075);
+  box-shadow: inset 0 -2px 0 var(--mi-accent);
+}
+.mi .mi-ov-bar .mi-card[data-attn='late'] .mi-dot { background: #ff3b30; }
+.mi .mi-ov-bar .mi-card[data-attn='soon'] .mi-dot { background: #ff9500; }
+.mi .mi-ov-bar .mi-card[data-attn='consultant'] .mi-dot { background: #a855f7; }
+.mi .mi-ov-bar .mi-card[data-attn='quiet'] .mi-dot { background: #a1a1a6; }
+.mi .mi-ov-bar .mi-card-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: #3a3a3c;
+  white-space: nowrap;
+}
+.mi .mi-ov-bar .mi-card[aria-pressed='true'] .mi-card-k { color: var(--mi-accent); font-weight: 600; }
+.mi .mi-ov-bar .mi-card-v {
+  flex: none;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  color: var(--mi-ink);
+}
+.mi .mi-ov-bar .mi-card[data-attn='late']:not([data-zero]) .mi-card-v { color: var(--mi-red); }
+.mi .mi-ov-bar .mi-card[data-zero]:not([aria-pressed='true']) .mi-card-v { color: rgb(60 60 67 / 0.45); font-weight: 600; }
+
+.mi .mi-ov-bar .mi-pipe {
+  grid-column: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.mi .mi-pipe-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--mi-ink-3);
+}
+.mi .mi-pipe-h b { flex: none; font-size: 13px; font-weight: 650; color: var(--mi-ink); }
+.mi-pipe-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mi-ink-3);
+}
+.mi .mi-pipe-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  margin-inline-start: auto;
+  padding: 2px 6px;
+  margin-inline-end: -6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mi-blue);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 120ms, color 120ms;
+}
+.mi .mi-pipe-toggle:hover { background: rgb(0 113 227 / 0.08); }
+.mi .mi-pipe-bar { height: 6px; border-radius: 999px; }
+
+.mi .mi-pipe-stages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid rgb(60 60 67 / 0.09);
+}
+.mi .mi-pipe-stages button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 11px;
+  border: 1px solid rgb(60 60 67 / 0.14);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #3a3a3c;
+  white-space: nowrap;
+}
+.mi .mi-pipe-stages button b { font-weight: 700; color: var(--mi-ink); font-variant-numeric: tabular-nums; }
+.mi .mi-pipe-stages button:hover { background: #f5f5f7; border-color: rgb(60 60 67 / 0.24); }
+.mi .mi-pipe-stages button[aria-pressed='true'] {
+  border-color: var(--mi-accent);
+  background: rgb(0 113 227 / 0.08);
+  color: var(--mi-accent);
+}
+.mi .mi-pipe-stages button[aria-pressed='true'] b { color: var(--mi-accent); }
+.mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']) {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 6px;
+  color: rgb(60 60 67 / 0.45);
+}
+.mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']) b { color: rgb(60 60 67 / 0.45); }
+.mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']) .mi-dot { opacity: 0.42; }
+.mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']):hover {
+  background: rgb(118 118 128 / 0.07);
+  color: var(--mi-ink-2);
+}
+
+@container mi (max-width: 960px) {
+  .mi-ov-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mi .mi-ov-bar .mi-pipe {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid rgb(60 60 67 / 0.09);
+  }
+}
+@container mi (max-width: 640px) {
+  .mi-ov-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mi-ov-bar > .mi-card:nth-child(3) { border-left: 0; }
+  .mi-ov-bar > .mi-card:nth-child(n + 3) { border-top: 1px solid rgb(60 60 67 / 0.09); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mi .mi-stepd .mi-dp .mi-dp-face, .mi .mi-pipe-toggle { transition: none; }
 }

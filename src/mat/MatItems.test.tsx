@@ -1135,3 +1135,31 @@ test('"Set plan date" for a material not yet submitted opens Submission on its p
   const sub = await screen.findByRole('dialog', { name: 'Change submission stage' })
   await waitFor(() => expect(within(sub).getByLabelText('Material submitted plan date')).toHaveFocus())
 })
+
+test('overview header bar shows renamed filters, collapsed stages toggle, and + Plan / + Actual placeholders (D-115)', async () => {
+  open()
+  const x1 = await row('XX-01')
+  const overview = screen.getByRole('region', { name: 'Overview' })
+  for (const label of ['Late', 'Due in 14 days', 'Under Review', 'Quiet for 2+ wks']) {
+    expect(within(overview).getByRole('button', { name: new RegExp(`^${label.replace('+', '\\+')}`) })).toBeInTheDocument()
+  }
+  expect(within(overview).getByText('0 of 2 on site · 0% delivered')).toBeInTheDocument()
+  // Stages tray starts collapsed; clicking All stages expands the stage filter pills.
+  const toggle = within(overview).getByRole('button', { name: 'All stages' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(within(overview).queryByRole('group', { name: 'Filter by stage' })).toBeNull()
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const stages = within(overview).getByRole('group', { name: 'Filter by stage' })
+  const ordered = within(stages).getByRole('button', { name: /^Ordered/ })
+  fireEvent.click(ordered)
+  expect(ordered).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(toggle)
+  expect(within(overview).queryByRole('group', { name: 'Filter by stage' })).toBeNull()
+
+  // Status selector uses "+ Plan" and "+ Actual" placeholders for missing dates.
+  fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
+  const pop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  expect(within(pop).getAllByText('+ Plan').length).toBeGreaterThan(0)
+  expect(within(pop).getAllByText('+ Actual').length).toBeGreaterThan(0)
+})
