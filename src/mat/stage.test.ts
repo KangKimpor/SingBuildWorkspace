@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { batchesPatch, nextOf, nextSectionNo, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch } from './stage'
+import { batchStagePatch, batchesPatch, nextOf, nextSectionNo, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch } from './stage'
 import { effective } from './formulas'
 import type { MatItem } from './types'
 
@@ -302,3 +302,11 @@ test('nextSectionNo suggests sequential numbers and sectionTree marks app-create
   expect(nextSectionNo(sections[1]!, sections.filter((s) => s.parent === 's11'))).toBe('1.1.3')
   expect(nextSectionNo(sections[4]!, [])).toBe('1.2.1')
 })
+
+test('an order date chosen from a batch replaces the recorded one, since every batch shares the order (D-112)', () => {
+  const split = item({ poActual: '2026-10-01' }, [10, 10, 0], { batches: [{ id: 'b1', qty: 5 }, { id: 'b2', qty: 5 }] })
+  expect(batchStagePatch(split, 'b2', 'ordered', '2026-10-05', true)).toMatchObject({ poActual: '2026-10-05' })
+  // A move back that asked for no date keeps the recorded one.
+  expect(batchStagePatch(split, 'b2', 'ordered', '2026-10-05')).not.toHaveProperty('poActual')
+})
+

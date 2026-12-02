@@ -716,9 +716,9 @@ test('a material splits into batches, shows per-batch Procurement statuses, and 
   const first = await screen.findByRole('dialog', { name: 'Change procurement stage' })
   // Only the step due now flags its missing plan date in red (D-103); later stages keep a neutral Set plan pill.
   expect(first.querySelectorAll('.mi-dp[data-warn]')).toHaveLength(1)
-  fireEvent.click(within(first).getByRole('button', { name: '+ Split batches' }))
+  fireEvent.click(within(first).getByRole('button', { name: 'Split batches' }))
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2 }, { id: 'b2', qty: 2 }] })))
-  fireEvent.click(await within(first).findByRole('tab', { name: 'B1' }))
+  fireEvent.click(await within(first).findByRole('tab', { name: /^Batch 1/ }))
   fireEvent.click(within(first).getByRole('button', { name: /^In production/ }))
   fireEvent.click(within(first).getByRole('button', { name: /^Today/ }))
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: [{ id: 'b1', qty: 2, start: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) }, { id: 'b2', qty: 2 }] })))
@@ -727,10 +727,10 @@ test('a material splits into batches, shows per-batch Procurement statuses, and 
   const x1 = document.querySelector<HTMLElement>('[data-mi-row="x1"]')!
   expect(await within(x1).findByRole('button', { name: 'Batch 1 procurement: In production. Change' })).toBeInTheDocument()
   expect(within(x1).getByRole('button', { name: 'Batch 2 procurement: Ordered. Change' })).toBeInTheDocument()
-  // Clicking Batch 2 opens the segmented Procurement popover on B2 and moves only Batch 2 to Shipping.
+  // Clicking Batch 2 opens the Procurement popover on the Batch 2 tab and moves only Batch 2 to Shipping.
   fireEvent.click(within(x1).getByRole('button', { name: 'Batch 2 procurement: Ordered. Change' }))
   const pop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
-  expect(within(pop).getByRole('tab', { name: 'B2' })).toHaveAttribute('aria-selected', 'true')
+  expect(within(pop).getByRole('tab', { name: /^Batch 2/ })).toHaveAttribute('aria-selected', 'true')
   fireEvent.change(within(pop).getByLabelText('Batch 2 · Shipped plan date'), { target: { value: '2026-12-22' } })
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ batches: expect.arrayContaining([expect.objectContaining({ id: 'b2', shipPlan: '2026-12-22' })]) })))
   fireEvent.click(within(pop).getByRole('button', { name: /^Shipping/ }))
@@ -740,6 +740,30 @@ test('a material splits into batches, shows per-batch Procurement statuses, and 
   // One of two batches has finished production: 50%. None has arrived: Shipping On The Way stays 0.
   await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ production: 0.5 })))
   expect(vi.mocked(saveFields).mock.calls.at(-1)![1]).not.toHaveProperty('shipping')
+})
+
+test('a split material has one tab per batch and no All tab; the shared order can still be set and taken back (D-112)', async () => {
+  open()
+  const x1 = await row('XX-01')
+  fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
+  const pop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  // Delivered as one: no tabs.
+  expect(within(pop).queryByRole('tablist')).toBeNull()
+  fireEvent.click(within(pop).getByRole('button', { name: 'Split batches' }))
+  await waitFor(() => expect(within(pop).getAllByRole('tab')).toHaveLength(2))
+  expect(within(pop).queryByRole('tab', { name: /All/ })).toBeNull()
+  expect(within(pop).getByRole('tab', { name: /^Batch 1/ })).toHaveAttribute('aria-selected', 'true')
+  // The order is shared: every batch tab shows its dates and can take it back.
+  fireEvent.click(within(pop).getByRole('tab', { name: /^Batch 2/ }))
+  expect(within(pop).getByLabelText('Order placed actual date')).toBeInTheDocument()
+  // Adding a batch opens it.
+  fireEvent.click(within(pop).getByRole('button', { name: 'Add batch' }))
+  await waitFor(() => expect(within(pop).getByRole('tab', { name: /^Batch 3/ })).toHaveAttribute('aria-selected', 'true'))
+  fireEvent.click(within(pop).getByRole('button', { name: /^Not ordered/ }))
+  const confirm = within(pop).getByRole('group', { name: 'Move stage backward?' })
+  expect(within(confirm).getByText('All 3 batches')).toBeInTheDocument()
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Move back' }))
+  await waitFor(() => expect(within(x1).getByRole('button', { name: 'Batch 1 procurement: Not ordered. Change' })).toBeInTheDocument())
 })
 
 test('the Submission popover skips the sample and holds its dates (D-111)', async () => {
@@ -760,12 +784,12 @@ test('Sort is removed, removing a batch asks to confirm, and splitting from Proc
   open()
   const x1 = await row('XX-01')
   expect(screen.queryByRole('button', { name: /^Sort/ })).toBeNull()
-  // Splitting batches from inside the Procurement popover keeps the dialog open with B1/B2 tabs instead of detaching.
+  // Splitting batches from inside the Procurement popover keeps the dialog open with one tab per batch instead of detaching.
   fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
   const procPop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
-  fireEvent.click(within(procPop).getByRole('button', { name: /\+ Split batches/ }))
-  await waitFor(() => expect(within(procPop).getByRole('tab', { name: 'B1' })).toBeInTheDocument())
-  fireEvent.click(within(procPop).getByRole('tab', { name: 'B2' }))
+  fireEvent.click(within(procPop).getByRole('button', { name: 'Split batches' }))
+  await waitFor(() => expect(within(procPop).getByRole('tab', { name: /^Batch 1/ })).toBeInTheDocument())
+  fireEvent.click(within(procPop).getByRole('tab', { name: /^Batch 2/ }))
 
   // Removing Batch 2 asks to confirm; Cancel leaves both batches intact, Remove batch deletes it.
   vi.mocked(saveFields).mockClear()
@@ -773,11 +797,11 @@ test('Sort is removed, removing a batch asks to confirm, and splitting from Proc
   const confirm = within(procPop).getByRole('group', { name: 'Remove Batch 2?' })
   expect(saveFields).not.toHaveBeenCalled()
   fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
-  fireEvent.click(within(procPop).getByRole('tab', { name: 'B2' }))
+  fireEvent.click(within(procPop).getByRole('tab', { name: /^Batch 2/ }))
   fireEvent.click(within(procPop).getByRole('button', { name: 'Remove batch 2' }))
   fireEvent.click(within(within(procPop).getByRole('group', { name: 'Remove Batch 2?' })).getByRole('button', { name: 'Remove batch' }))
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ batches: null })))
-  await waitFor(() => expect(within(procPop).queryByRole('tab', { name: 'B2' })).toBeNull())
+  await waitFor(() => expect(within(procPop).queryByRole('tab', { name: /^Batch 2/ })).toBeNull())
 })
 
 test('missing plan dates are highlighted in the List and on the step due now, without a Missing plan toolbar chip (D-100, D-103)', async () => {

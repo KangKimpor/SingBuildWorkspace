@@ -390,7 +390,7 @@ export function batchStagePatch(item: MatItem, batchId: string, to: BatchProcSta
     return out
   })
   const patch = batchesPatch(item, next, on), q = qtyOf(item)
-  if (to === 'ordered' && explicitDate && !date(item, 'poActual')) { col(item, 'poActual', on, patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
+  if (to === 'ordered' && explicitDate) { col(item, 'poActual', on, patch); if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
   else if (!date(item, 'poActual') && q.po <= 0) { col(item, 'poActual', on, patch); if (q.total > 0) patch.po = cellPatch(item, 'po', q.total) }
   return patch
 }

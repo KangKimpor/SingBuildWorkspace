@@ -970,3 +970,12 @@ Three workflow improvements across the Material Tracker:
 - Section numbers sit on a small tint, one hue per level (blue, purple, green, amber), in the List and the frozen header trail.
 - Add material no longer has the Material / Material category / Location tabs. The location and category pages open from the "+ New ..." links in the form (now including "+ New section") and have a Back button that keeps what was typed.
 - Those popovers are one grouped list: a leading check and tint mark the current stage, which alone shows its description; date controls are soft fills with no dashed outlines or repeated calendar icons, a missing date reads "Set date" or "Add date" in red to prompt entry (the plan due now is ringed too), and a dash holds a date that cannot be entered yet.
+
+## D-112 Material list: uniform status popovers, no All batch tab - December 2, 2026
+
+The team found the Submission and Procurement popovers uneven and asked for no All tab on split materials. A rail-and-marker redesign was tried first and set aside: the team asked to keep the D-111 layout and its stage capsules, refined.
+
+- **One grid.** Every stage and sample row is 52 px with the same stage, Plan and Actual columns. The title, capsules, hints, sample titles and footer start on one line past the check. Stage capsules share one width. A column with no date to enter shows a dash, including the Not ordered, Partly on site, Revise and Not required rows.
+- **One control.** Date boxes, batch segments, the quantity field and the buttons are 30 px tall with a 9 px corner. Recorded, missing and due-now dates are the same box with an inside edge, so they measure the same.
+- **Batches: no All tab.** A split material is worked one batch at a time, one equal segment each, opening on the first batch not yet on site. The order is shared, so every tab shows **Ordered** with the order dates, and **Not ordered** there takes back the whole order (confirmation badge "All N batches"). Quantity, Remove batch and Add batch share one footer row; adding a batch opens it. Moving every batch forward at once is no longer offered in the popover; the Board still moves a whole material.
+- **Order date from a batch (`batchStagePatch`).** A date chosen for Ordered now replaces the recorded order date. It was ignored when one was already recorded, which only the All tab could change.

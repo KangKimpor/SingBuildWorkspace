@@ -18,7 +18,7 @@ import type { OnFields, OnRemark } from './MatCells'
 import { remarkKey } from './store'
 import type { MatState } from './store'
 import {
-  ATTENTION, BATCH_PROC_STAGES, BATCH_STEPS, DONE, PROC_NONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchProcStage, batchQty, batchStage,
+  ATTENTION, BATCH_STEPS, DONE, PROC_NONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchProcStage, batchQty, batchStage,
   batchStagePatch, batchesOf, batchesPatch, cellPatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
   qtyOf, sampleSkipPatch, sectionTree, setBatchStep, snapshot, stagePatch, stageRecordedDate, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
 } from './stage'
@@ -1378,7 +1378,7 @@ function InfoCard({ item, d, anchor, section, ownerOf, onEnter, onLeave }: {
 }
 
 /* ---------------- popover: anchored to its trigger, grows from it ---------------- */
-const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 480, proc: 480, 'stage-date': 308, activity: 520, next: 444 }
+const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 500, proc: 500, 'stage-date': 308, activity: 520, next: 444 }
 const POP_LABEL: Record<PopType, string> = {
   sub: 'Change submission stage', proc: 'Change procurement stage', 'stage-date': 'Stage completion date', next: 'Timeline', qty: 'Change quantity', owner: 'Change owner', note: 'This week\'s note',
   'filter-owner': 'Filter by owner', group: 'Group by', activity: 'Recent activity',
@@ -1628,9 +1628,9 @@ function stepsDue(item: MatItem, today: string): ReadonlySet<Stone> {
 }
 
 /** One step's dates beside its stage (D-111), in the popover's two columns: the plan date, and the actual date once it has
- * happened. A dash holds the place of a date that cannot be entered yet. */
+ * happened. A dash holds the place wherever there is no date to enter, so every row fills both columns. */
 function StepDates({ step: s, act, warn, always }: { step: Stone | undefined; act: TimelineActions; warn?: boolean; always?: boolean }) {
-  const none = s && <span className="mi-stepd-none" aria-hidden="true">–</span>
+  const none = <span className="mi-stepd-none" aria-hidden="true">–</span>
   return <span className="mi-stepd">
     <span className="mi-stepd-c">{s?.planAt
       ? <TimelineDate label={`${stoneTitle(s)} plan date`} value={s.plan} empty="Set date" warn={warn && !s.done} onSave={(v) => act.onPlan(s, v)}/>
@@ -1696,6 +1696,9 @@ function SubPop({ item, today, onSub, act }: { item: MatItem; today: string; onS
   </>
 }
 
+/** The batch a split material opens on: the first one still to arrive. */
+const openBatchId = (batches: Batch[]) => (batches.find((b) => batchStage(b) !== 'onsite') ?? batches[0]!).id
+
 function ProcPop({ item, today, initialBatch, onProc, onBatchProc, act }: {
   item: MatItem; today: string; initialBatch?: string
   onProc: (to: ProcStage, on?: string, explicit?: boolean) => void
@@ -1704,38 +1707,43 @@ function ProcPop({ item, today, initialBatch, onProc, onBatchProc, act }: {
 }) {
   const { batches, stored } = batchesOf(item)
   const many = batches.length > 1
-  const [scope, setScope] = useState<string>(() => many ? (initialBatch && batches.some((b) => b.id === initialBatch) ? initialBatch : batches[0]!.id) : 'all')
-  const [picking, setPicking] = useState<{ to: Exclude<ProcStage, 'none' | 'partial'>; batchId: string | null } | null>(null)
+  const [scope, setScope] = useState<string>(() => batches.find((b) => b.id === initialBatch)?.id ?? openBatchId(batches))
+  const [picking, setPicking] = useState<{ to: Exclude<ProcStage, 'none' | 'partial'>; batchId: string | null; shared: boolean } | null>(null)
   const [backing, setBacking] = useState<{ from: ProcStage; to: Exclude<ProcStage, 'partial'>; batchId: string | null } | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
-  const activeScope = many ? (scope === 'all' || batches.some((b) => b.id === scope) ? scope : batches[0]!.id) : 'all'
-  const activeBatch = activeScope !== 'all' ? batches.find((b) => b.id === activeScope) ?? null : null
+  // A split material is always worked one batch at a time; there is no all-batches view (D-112).
+  const activeBatch = many ? batches.find((b) => b.id === scope) ?? batches.find((b) => b.id === openBatchId(batches))! : null
   const activeIndex = activeBatch ? batches.indexOf(activeBatch) : -1
   const q = qtyOf(item), qtys = many ? batchQty(batches, orderBase(q)) : []
-  const currentAll: ProcStage = procurementOf(item)
-  const allIds: readonly ProcStage[] = many ? (PROC_STAGES.filter((id) => id !== 'partial') as readonly ProcStage[]) : PROC_STAGES
+  const whole: ProcStage = procurementOf(item)
+  const current: ProcStage = activeBatch ? batchProcStage(item, activeBatch) : whole
+  const ids: readonly ProcStage[] = many ? PROC_STAGES.filter((id) => id !== 'partial') : PROC_STAGES
   const omitted = effectiveMark(item) === 'omit'
   const stones = stonesOf(item, today), due = stepsDue(item, today)
   /** The timeline step a stage reaches: the order for the whole material, the rest per batch. */
   const stepOf = (id: ProcStage): Stone | undefined => {
-    if (id === 'ordered') return activeBatch ? undefined : stones.find((s) => s.key === 'ordered')
-    const at = BATCH_STEPS.find((x) => x.stage === id), batch = activeBatch ?? (many ? null : batches[0]!)
-    return at && batch ? stones.find((s) => s.key === `${batch.id}:${at.key}`) : undefined
+    if (id === 'ordered') return stones.find((s) => s.key === 'ordered')
+    const at = BATCH_STEPS.find((x) => x.stage === id), batch = activeBatch ?? batches[0]!
+    return at ? stones.find((s) => s.key === `${batch.id}:${at.key}`) : undefined
   }
-  const row = (id: ProcStage, on: boolean, pick: () => void) => {
-    const s = stepOf(id)
-    return <div key={id} className="mi-stagerow">
-      <Opt on={on} autoFocus={on} onClick={pick}>
-        <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
-      </Opt>
-      <StepDates step={s} act={act} warn={!!s && due.has(s)}/>
-    </div>
+  const pick = (id: ProcStage) => {
+    // Partly on site is set by quantity.
+    if (id === 'partial') { onProc(id); return }
+    // Not ordered takes the order back, so it applies to the whole material from any batch.
+    if (id === 'none') {
+      if (isProcBackward(current, id)) setBacking({ from: whole, to: id, batchId: null })
+      else onProc(id)
+      return
+    }
+    // One order covers every batch, so its date is asked for the material as a whole.
+    if (isProcBackward(current, id)) setBacking({ from: current, to: id, batchId: activeBatch?.id ?? null })
+    else setPicking({ to: id, batchId: activeBatch?.id ?? null, shared: many && id === 'ordered' })
   }
+  const badgeFor = (batchId: string | null, shared = false) => !many ? undefined
+    : shared || !batchId ? `All ${batches.length} batches` : `Batch ${batches.findIndex((b) => b.id === batchId) + 1}`
 
   if (backing) {
-    const batchIdx = backing.batchId ? batches.findIndex((b) => b.id === backing.batchId) : -1
-    const badge = batchIdx >= 0 ? `Batch ${batchIdx + 1}` : many ? `All ${batches.length} batches` : undefined
-    return <StageBackConfirm from={backing.from} to={backing.to} badge={badge} warning={procBackWarning(backing.to)}
+    return <StageBackConfirm from={backing.from} to={backing.to} badge={badgeFor(backing.batchId)} warning={procBackWarning(backing.to)}
       onBack={() => setBacking(null)}
       onConfirm={() => {
         if (backing.batchId) onBatchProc(backing.batchId, backing.to as BatchProcStage, today, false)
@@ -1744,9 +1752,7 @@ function ProcPop({ item, today, initialBatch, onProc, onBatchProc, act }: {
   }
 
   if (picking) {
-    const batchIdx = picking.batchId ? batches.findIndex((b) => b.id === picking.batchId) : -1
-    const badge = batchIdx >= 0 ? `Batch ${batchIdx + 1}` : many ? `All ${batches.length} batches` : undefined
-    return <StageDateStep stage={picking.to} badge={badge} today={today}
+    return <StageDateStep stage={picking.to} badge={badgeFor(picking.batchId, picking.shared)} today={today}
       initial={stageRecordedDate(item, picking.to, picking.batchId ?? undefined)}
       prompt={STAGE_DATE_PROMPT[picking.to] ?? 'When was this completed?'}
       onBack={() => setPicking(null)}
@@ -1769,50 +1775,86 @@ function ProcPop({ item, today, initialBatch, onProc, onBatchProc, act }: {
         : 'Its quantity and recorded dates will be removed. The remaining batches will stay.'}</p>
       <div className="mi-sb-acts">
         <button type="button" className="mi-btn" onClick={() => setRemoving(null)}>Cancel</button>
-        <button type="button" className="mi-btn" data-danger data-autofocus onClick={() => { act.onBatch(removing!, null); setRemoving(null); setScope('all') }}>Remove batch</button>
+        <button type="button" className="mi-btn" data-danger data-autofocus onClick={() => {
+          setScope(openBatchId(batches.filter((b) => b.id !== removing)))
+          act.onBatch(removing!, null); setRemoving(null)
+        }}>Remove batch</button>
       </div>
     </div>
   }
+
+  const addBatch = () => {
+    const next = withNewBatch(item)
+    // Splitting opens the first batch still to arrive; adding another opens the new one.
+    setScope(many ? next.at(-1)!.id : openBatchId(next))
+    act.onAddBatch()
+  }
+  const add = !omitted && <button type="button" className="mi-split-btn" onClick={addBatch}><Plus size={14} strokeWidth={2.6} aria-hidden="true"/>{many ? 'Add batch' : 'Split batches'}</button>
 
   return <>
     <StageHead title="Procurement">
       {activeBatch && q.total > 0 && <span className="mi-proc-q">{NUM.format(qtys[activeIndex]!)}{q.unit ? ` ${q.unit}` : ''}</span>}
     </StageHead>
-    {many && <div className="mi-proc-tabs" role="tablist" aria-label="Batch">
-      {batches.map((b, i) => {
-        const st = batchProcStage(item, b)
-        return <button key={b.id} type="button" role="tab" aria-selected={activeScope === b.id} onClick={() => setScope(b.id)}>
-          <span className="mi-dot" data-stage={st} aria-hidden="true"/>B{i + 1}
-        </button>
-      })}
-      <button type="button" role="tab" aria-selected={activeScope === 'all'} onClick={() => setScope('all')}>All</button>
-    </div>}
-    {activeBatch
-      ? BATCH_PROC_STAGES.map((id) => {
-          const current = batchProcStage(item, activeBatch)
-          return row(id, id === current, () => {
-            if (isProcBackward(current, id)) setBacking({ from: current, to: id, batchId: activeBatch.id })
-            else setPicking({ to: id, batchId: activeBatch.id })
-          })
-        })
-      : allIds.map((id) => row(id, id === currentAll, () => {
-          if (id === 'partial') { onProc(id); return }
-          if (isProcBackward(currentAll, id)) { setBacking({ from: currentAll, to: id, batchId: null }); return }
-          if (id === 'none') onProc(id)
-          else setPicking({ to: id, batchId: null })
-        }))}
-    {activeBatch && !omitted && <div className="mi-proc-batch">
-      <span className="mi-stepd-k">Batch {activeIndex + 1} quantity</span>
+    {activeBatch && <BatchTabs item={item} batches={batches} active={activeBatch.id} onSelect={setScope}/>}
+    {ids.map((id) => {
+      const s = stepOf(id)
+      return <div key={id} className="mi-stagerow" title={activeBatch && (id === 'none' || id === 'ordered') ? 'One order for all batches' : undefined}>
+        <Opt on={id === current} autoFocus={id === current} onClick={() => pick(id)}>
+          <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
+        </Opt>
+        <StepDates step={s} act={act} warn={!!s && due.has(s)}/>
+      </div>
+    })}
+    {!activeBatch ? <div className="mi-proc-foot">
+      <p>Choose a stage to set its date.</p>
+      {add}
+    </div> : !omitted && <div className="mi-proc-foot">
+      <span className="mi-stepd-k">Quantity</span>
       <BatchQty key={`${item.id}:${activeBatch.id}`} value={qtys[activeIndex]!} set={typeof activeBatch.qty === 'number'} unit={q.unit}
         onSave={(v) => act.onBatch(activeBatch.id, { qty: v })}/>
       <span className="mi-spacer"/>
       {stored && <button type="button" className="mi-proc-rm" aria-label={`Remove batch ${activeIndex + 1}`} onClick={() => setRemoving(activeBatch.id)}>Remove batch</button>}
+      {add}
     </div>}
-    <div className="mi-proc-foot">
-      <p className="mi-faint mi-small">{activeBatch ? `Updates Batch ${activeIndex + 1} only.` : many ? `Moves all ${batches.length} batches.` : 'Choose a stage to set its date.'}</p>
-      {!omitted && <button type="button" className="mi-split-btn" onClick={act.onAddBatch}>{many ? '+ Add batch' : '+ Split batches'}</button>}
-    </div>
   </>
+}
+
+/** A split material's batches: one equal segment each, marked with the hue of the stage it has reached. */
+function BatchTabs({ item, batches, active, onSelect }: { item: MatItem; batches: Batch[]; active: string; onSelect: (id: string) => void }) {
+  const list = useRef<HTMLDivElement>(null)
+  // Fades whichever side has more batches than fit.
+  const edges = () => {
+    const el = list.current
+    if (!el) return
+    el.toggleAttribute('data-more-start', el.scrollLeft > 4)
+    el.toggleAttribute('data-more-end', el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
+  }
+  // Keeps the selected batch in view when there are more than fit.
+  useLayoutEffect(() => {
+    const el = list.current, tab = el?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!el || !tab) return
+    const left = tab.offsetLeft, right = left + tab.offsetWidth
+    if (left < el.scrollLeft) el.scrollLeft = left - 2
+    else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth + 2
+    edges()
+  }, [active, batches.length])
+  const move = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number) => {
+    const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!by) return
+    e.preventDefault()
+    const to = (i + by + batches.length) % batches.length
+    onSelect(batches[to]!.id)
+    list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus()
+  }
+  return <div ref={list} className="mi-proc-tabs" role="tablist" aria-label="Batch" onScroll={edges}>
+    {batches.map((b, i) => {
+      const stage = batchProcStage(item, b), on = b.id === active
+      return <button key={b.id} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} title={stageLabel(stage)}
+        onClick={() => onSelect(b.id)} onKeyDown={(e) => move(e, i)}>
+        <span className="mi-dot" data-stage={stage} aria-hidden="true"/>Batch {i + 1}
+      </button>
+    })}
+  </div>
 }
 
 function SetOnsite({ label = 'Total on site', value, unit, onSet, guard }: { label?: string; value: number; unit: string; onSet: (v: number) => void; guard?: boolean }) {
