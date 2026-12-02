@@ -988,3 +988,7 @@ The team found the Submission and Procurement popovers uneven and asked for no A
 - **Compact popovers.** Submission and Procurement are 456 px wide with 40 px stage rows; the date and move-back steps narrow to 308 px.
 - **List.** Section numbers are solid chips in the level colour with white figures, and section headers no longer show an item count. Column headers (List and the weekly progress tables), plan dates and notes are black. Notes columns are wider and show up to five lines.
 - **"Set plan date" opens the selector.** In the Timeline column it is a red underlined link with no fill (a solid red tag was tried first): it opens Submission or Procurement (the right batch) with the missing plan date focused. Where the step is an approval, whose plan follows the date sent, it focuses that date.
+
+## D-114 Darker graphite sidebar surface - December 2, 2026
+
+- **Graphite surface (`src/styles/stitch.css`).** Deepened the sidebar and drawer surface a step from `#333336` to `#2a2a2d` (`rgb(42, 42, 45)`), preserving the cool graphite tone while sitting slightly darker against the white canvas. The `html[data-nbc]` sidebar/drawer overrides, collapsed-rail popover (`rgb(42 42 45 / 0.9)`), `Settings` tooltip (`rgb(42 42 45 / 0.92)`), solid reduced-transparency/high-contrast fallbacks, and `e2e/stitch-design.spec.ts` assertions follow `#2a2a2d`. All text and progress-ring tokens retain AA/3:1 contrast above the floor (`src/test/contrast.test.ts`).
