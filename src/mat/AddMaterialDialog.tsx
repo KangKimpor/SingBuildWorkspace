@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { CalendarDays, X } from '@/components/icons'
+import { ArrowLeft, CalendarDays, X } from '@/components/icons'
 import type { NewMatItemInput, NewMatSectionInput } from './api'
 import { PicField } from './PicField'
 import { MAX_LONG_TEXT, MAX_SHORT_TEXT, parseInput, parseTextInput } from './formulas'
@@ -84,6 +84,9 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
   const [secNo, setSecNo] = useState('')
   const [secNoEdited, setSecNoEdited] = useState(false)
 
+  // The location and category pages are reached from the material form; Back returns to the page and placement before (D-111).
+  const [trail, setTrail] = useState<{ mode: AddMode; rootId: string; locationId: string; categoryId: string; subCategoryId: string }[]>([])
+
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const formId = useId()
@@ -106,13 +109,29 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
     return ''
   }
 
-  const switchMode = (next: AddMode) => {
+  const openPage = (next: Exclude<AddMode, 'material'>, root = rootId) => {
+    setTrail((t) => [...t, { mode, rootId, locationId, categoryId, subCategoryId }])
     setMode(next)
     setError(null)
-    if (next !== 'material') {
-      setSecNo(suggestNo(next, rootId, locationId))
-      setSecNoEdited(false)
-    }
+    setRootId(root)
+    setSecName('')
+    setSecNo(suggestNo(next, root, locationId))
+    setSecNoEdited(false)
+  }
+
+  const goBack = () => {
+    const last = trail.at(-1)
+    if (!last) return
+    setTrail(trail.slice(0, -1))
+    setMode(last.mode)
+    setRootId(last.rootId)
+    setLocationId(last.locationId)
+    setCategoryId(last.categoryId)
+    setSubCategoryId(last.subCategoryId)
+    setError(null)
+    setSecName('')
+    setSecNoEdited(false)
+    if (last.mode !== 'material') setSecNo(suggestNo(last.mode, last.rootId, last.locationId))
   }
 
   const selectRoot = (nextRootId: string) => {
@@ -178,7 +197,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
     ? 'Add material'
     : mode === 'category'
     ? 'Add material category'
-    : 'Add location'
+    : rootId ? 'Add location' : 'Add section'
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -265,22 +284,15 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
       <div>
         <Dialog.Title className="mat-source-title">{title}</Dialog.Title>
         <p className="mat-source-sub">{sheet === 'id' ? 'ID Material' : 'MEP Material'}</p>
+        {/* Last here, first on screen: the head stacks bottom-up. */}
+        {trail.length > 0 && <button type="button" className="mi-add-back" onClick={goBack} disabled={saving}>
+          <ArrowLeft size={13} aria-hidden="true"/>Back
+        </button>}
       </div>
       <Dialog.Close className="mat-source-close" aria-label="Close add material">
         <X size={16} aria-hidden="true"/>
       </Dialog.Close>
     </div>
-    {onAddSection && <div className="mi-add-modes" role="tablist" aria-label="What to add">
-      <button type="button" role="tab" aria-selected={mode === 'material'} onClick={() => switchMode('material')}>
-        Material
-      </button>
-      <button type="button" role="tab" aria-selected={mode === 'category'} onClick={() => switchMode('category')}>
-        Material category
-      </button>
-      <button type="button" role="tab" aria-selected={mode === 'location'} onClick={() => switchMode('location')}>
-        Location
-      </button>
-    </div>}
     <form id={formId} className="mat-source-body" onSubmit={(e) => void handleSubmit(e)}>
       {mode === 'material' && <>
         <div className="mi-add-place">
@@ -290,18 +302,23 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
               {placementTrail.length ? placementTrail.join(' › ') : 'End of sheet'}
             </small>
           </div>
-          <label className="mat-field">
-            <span>Section</span>
-            <select value={rootId} onChange={(e) => selectRoot(e.target.value)}>
+          <div className="mat-field">
+            <div className="mi-add-field-h">
+              <label htmlFor={`${formId}-sec`}>Section</label>
+              {onAddSection && <button type="button" className="mi-add-inline" onClick={() => openPage('location', '')}>
+                + New section
+              </button>}
+            </div>
+            <select id={`${formId}-sec`} value={rootId} onChange={(e) => selectRoot(e.target.value)}>
               {roots.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               <option value="">No section (end of sheet)</option>
             </select>
-          </label>
-          {rootId && (rootLocations.length > 0 || hasLocations) && (
+          </div>
+          {rootId && (rootLocations.length > 0 || hasLocations || !!onAddSection) && (
             <div className="mat-field">
               <div className="mi-add-field-h">
                 <label htmlFor={`${formId}-loc`}>Location</label>
-                {onAddSection && <button type="button" className="mi-add-inline" onClick={() => switchMode('location')}>
+                {onAddSection && <button type="button" className="mi-add-inline" onClick={() => openPage('location')}>
                   + New location
                 </button>}
               </div>
@@ -311,17 +328,17 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
                   </select>
                 : <div className="mi-add-empty-lvl">
                     <span>No locations in this section yet — material will be added directly under this section.</span>
-                    {onAddSection && <button type="button" className="mi-add-inline" onClick={() => switchMode('location')}>
+                    {onAddSection && <button type="button" className="mi-add-inline" onClick={() => openPage('location')}>
                       + Add location
                     </button>}
                   </div>}
             </div>
           )}
-          {locationId && (locationCategories.length > 0 || hasCategories) && (
+          {locationId && (locationCategories.length > 0 || hasCategories || !!onAddSection) && (
             <div className="mat-field">
               <div className="mi-add-field-h">
                 <label htmlFor={`${formId}-cat`}>Material category</label>
-                {onAddSection && <button type="button" className="mi-add-inline" onClick={() => switchMode('category')}>
+                {onAddSection && <button type="button" className="mi-add-inline" onClick={() => openPage('category')}>
                   + New category
                 </button>}
               </div>
@@ -332,7 +349,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
                   </select>
                 : <div className="mi-add-empty-lvl">
                     <span>No categories in this location yet — material will be added directly under this location.</span>
-                    {onAddSection && <button type="button" className="mi-add-inline" onClick={() => switchMode('category')}>
+                    {onAddSection && <button type="button" className="mi-add-inline" onClick={() => openPage('category')}>
                       + Add category
                     </button>}
                   </div>}
@@ -440,7 +457,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
                 </label>
               : <div className="mi-add-callout">
                   <span>This section has no locations yet.</span>
-                  <button type="button" className="mi-add-inline" onClick={() => switchMode('location')}>
+                  <button type="button" className="mi-add-inline" onClick={() => openPage('location')}>
                     Add a location first
                   </button>
                 </div>
@@ -448,7 +465,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
           {!hasLocations && roots.length === 0 && (
             <div className="mi-add-callout">
               <span>This sheet has no sections yet.</span>
-              <button type="button" className="mi-add-inline" onClick={() => switchMode('location')}>
+              <button type="button" className="mi-add-inline" onClick={() => openPage('location')}>
                 Add a section first
               </button>
             </div>

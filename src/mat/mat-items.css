@@ -79,7 +79,8 @@
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.22), 0 1px 2px color-mix(in srgb, var(--st-fill) 28%, transparent);
   font-size: 13px; font-weight: 600; letter-spacing: -0.01em; line-height: 1; white-space: nowrap;
 }
-.mi-stage > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The label's box is taller than the capsule's line (D-111), so clipping for the ellipsis never cuts g, p or y. */
+.mi-stage > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 .mi-sicon { flex: none; overflow: visible; }
 .mi-sicon .b { fill: color-mix(in srgb, var(--st) 42%, #fff); }
 .mi-sicon .g { fill: none; stroke: var(--st); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -2160,20 +2161,7 @@ div.mi-tlp-row { cursor: default; }
 .mi-tx-var[data-tone='late'] { color: #c4000f; }
 .mi-tx-var[data-tone='early'] { color: #1d7a35; }
 
-/* The tray under a step: edit a done step's dates, or pick when a step was done. Aligned to the name column. */
-.mi-tx-tray {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin: 2px var(--tx-pad) 6px calc(var(--tx-pad) + var(--tx-mark) + var(--tx-gap));
-}
-.mi-tx-pair { display: inline-flex; align-items: center; gap: 6px; }
-.mi-tx-k { font-size: 11.5px; font-weight: 600; color: var(--mi-ink-3); }
-.mi .mi-tx-date-in {
-  height: 28px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: 8px; background: rgb(118 118 128 / 0.12);
-  color: var(--mi-ink); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums;
-}
-.mi .mi-tx-date-in:focus { box-shadow: 0 0 0 3px var(--mi-accent-soft); }
-
-/* Buttons: neutral, primary, quiet, link, one size. Used by the popover footer and the panel's batch button too. */
+/* Buttons: neutral, primary, quiet, link, one size. Used by the popover footer too. */
 .mi .mi-tx-btn {
   display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 5px; height: 28px; box-sizing: border-box;
   padding: 0 11px; margin: 0; border: 0; border-radius: 8px; background: rgb(118 118 128 / 0.12); color: var(--mi-ink);
@@ -2189,10 +2177,6 @@ div.mi-tlp-row { cursor: default; }
 .mi .mi-tx-btn[data-tone='link'] { background: transparent; color: var(--mi-blue); }
 .mi .mi-tx-btn[data-tone='link']:hover { background: rgb(0 113 227 / 0.08); }
 .mi .mi-tx-btn[data-icon] { width: 28px; padding: 0; }
-@media (hover: hover) {
-  .mi-tx-s:not(:hover):not(:focus-within) .mi-tx-early:not([aria-expanded='true']) { opacity: 0; }
-}
-.mi-tx-split { margin-top: 10px; }
 .mi-tlp-foot { padding: 8px 10px; }
 
 /* Date pills inside the timeline: the same 28 px fill as the buttons, red only where a plan is missing on the step due now. */
@@ -2277,3 +2261,75 @@ div.mi-tlp-row { cursor: default; }
 /* One stroked path in currentColor: white on a capsule, the stage hue on a light ground. The two-tone .b/.g/.d parts are gone. */
 .mi-sicon { color: var(--st); }
 .mi .mi-stage .mi-sicon { color: #fff; }
+
+/* ---------------- D-111: dates beside each stage, the yellow split button, level-coloured section numbers ---------------- */
+/* One quiet grouped list: a stage per row, its two dates in fixed columns. Only the current stage spells out its meaning
+   and carries the tint, so the dates are what the eye lands on. */
+.mi-pop:is([data-type='proc'], [data-type='sub']) { padding: 8px; border-radius: 18px; max-height: min(640px, calc(100dvh - 16px)); background: rgb(253 253 254 / 0.97); }
+.mi-pop .mi-stagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 0 0 4px; padding: 4px 0 8px; border-bottom: 0.5px solid var(--mi-sep); }
+.mi-stagehead-t { display: flex; align-items: baseline; gap: 8px; padding-inline-start: 8px; color: var(--mi-ink); font-size: 13.5px; font-weight: 700; letter-spacing: -0.012em; }
+.mi-stagehead .mi-stepd-c { justify-content: center; font-size: 11px; font-weight: 600; letter-spacing: 0.01em; color: var(--mi-ink-3); }
+.mi-stagerow { position: relative; display: flex; align-items: center; gap: 8px; min-height: 42px; border-radius: 11px; transition: background-color 120ms ease-out; }
+.mi-stagerow:hover, .mi-stagerow:has(> .mi-opt:focus-visible) { background: rgb(118 118 128 / 0.08); }
+.mi-stagerow:has(> .mi-opt[aria-current]) { background: rgb(0 113 227 / 0.08); }
+.mi-stagerow + .mi-stagerow::before { content: ''; position: absolute; inset: 0 8px auto 28px; border-top: 0.5px solid var(--mi-sep); }
+.mi-stagerow:is(:hover, :has(> .mi-opt[aria-current]))::before, .mi-stagerow:is(:hover, :has(> .mi-opt[aria-current])) + .mi-stagerow::before { border-color: transparent; }
+.mi-pop .mi-stagerow > .mi-opt { position: relative; flex: 1; align-self: stretch; min-width: 0; gap: 6px; padding: 7px 0 7px 8px; border-radius: 11px; background: none; color: inherit; }
+.mi-stagerow > .mi-opt:focus-visible { outline: 2px solid var(--mi-accent); outline-offset: -2px; }
+/* The check leads the row, as in a menu, so every capsule starts on the same line. */
+.mi-stagerow .mi-opt-chk { order: -1; flex: none; margin: 0; }
+.mi-stagerow .mi-opt-stage { gap: 3px; }
+.mi-stagerow .mi-opt-h { font-size: 11.5px; line-height: 1.35; }
+.mi-stagerow > .mi-opt:not([aria-current]) .mi-opt-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mi-stagerow .mi-stage { transition: scale 100ms ease-out; }
+.mi-stagerow > .mi-opt:active .mi-stage { scale: 0.96; }
+.mi-stepd { display: grid; flex: none; grid-template-columns: repeat(2, 116px); gap: 6px; padding-inline-end: 6px; }
+.mi-stepd-c { display: flex; align-items: center; justify-content: center; min-width: 0; }
+.mi-stepd-none { color: var(--mi-ink-3); font-size: 12px; opacity: 0.55; }
+.mi-stepd-k { font-size: 11.5px; font-weight: 600; color: var(--mi-ink-3); }
+/* Date controls: soft fills, no dashed outlines. A missing date is red so it asks to be filled in; once entered it is a raised
+   white chip. The plan missing on the step due now is ringed as well, so it still stands out among the other red ones. */
+.mi .mi-stepd .mi-dp { width: 100%; height: 28px; border-radius: 8px; }
+.mi .mi-stepd .mi-dp .mi-dp-face { justify-content: center; width: 100%; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: 8px; background: rgb(215 0 21 / 0.09); color: #b80010; font-size: 12px; font-weight: 600; box-shadow: none; }
+.mi .mi-stepd .mi-dp .mi-dp-face svg { display: none; }
+.mi .mi-stepd .mi-dp:hover .mi-dp-face { background: rgb(215 0 21 / 0.16); color: #9e000b; }
+.mi .mi-stepd .mi-dp[data-filled] .mi-dp-face { background: #fff; color: var(--mi-ink); font-weight: 600; box-shadow: 0 0 0 0.5px rgb(60 60 67 / 0.16), 0 1px 2px rgb(0 0 0 / 0.06); }
+.mi .mi-stepd .mi-dp[data-filled]:hover .mi-dp-face { box-shadow: 0 0 0 0.5px rgb(60 60 67 / 0.34), 0 1px 3px rgb(0 0 0 / 0.08); }
+.mi .mi-stepd .mi-dp[data-warn] .mi-dp-face { background: rgb(215 0 21 / 0.15); color: #9e000b; font-weight: 700; box-shadow: inset 0 0 0 1.5px rgb(215 0 21 / 0.55); }
+.mi .mi-stepd .mi-dp[data-warn]:hover .mi-dp-face { background: rgb(215 0 21 / 0.22); }
+.mi .mi-stepd .mi-dp:focus-within .mi-dp-face { box-shadow: 0 0 0 1px var(--mi-accent), 0 0 0 3px var(--mi-accent-soft); }
+.mi .mi-stepd .mi-dp-x { right: 3px; }
+/* A date makes room for its clear button only while that button shows, so a long month never runs into it. */
+.mi .mi-stepd .mi-dp[data-filled]:is(:hover, :focus-within) .mi-dp-face { padding: 0 21px 0 5px; }
+@media (hover: none) { .mi .mi-stepd .mi-dp[data-filled] .mi-dp-face { padding: 0 21px 0 5px; } }
+.mi-sample { margin-top: 6px; padding-top: 4px; border-top: 0.5px solid var(--mi-sep); }
+.mi-sample-h { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-inline: 8px 6px; font-size: 12px; font-weight: 700; color: var(--mi-ink); }
+.mi-sample-h .mi-faint { font-weight: 500; }
+.mi-pop .mi-sample-skip { height: 26px; margin-inline-start: auto; padding: 0 11px; border: 0; border-radius: 8px; background: rgb(118 118 128 / 0.12); font-size: 12px; font-weight: 600; }
+.mi-pop .mi-sample-skip:hover { background: rgb(118 118 128 / 0.19); }
+.mi-sample-t { flex: 1; min-width: 0; padding-inline-start: 28px; font-size: 12.5px; font-weight: 550; }
+.mi-proc-batch { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 10px 6px 2px 8px; border-top: 0.5px solid var(--mi-sep); }
+.mi-pop .mi-proc-rm { height: 28px; padding: 0 11px; border: 0; border-radius: 8px; background: rgb(215 0 21 / 0.09); color: #b80010; font-size: 12px; font-weight: 600; }
+.mi-pop .mi-proc-rm:hover { background: rgb(215 0 21 / 0.16); }
+.mi-pop:is([data-type='proc'], [data-type='sub']) .mi-proc-foot { margin-top: 6px; padding: 10px 0 2px 8px; }
+.mi-pop:is([data-type='proc'], [data-type='sub']) .mi-proc-tabs { margin: 4px 0 6px; }
+/* Split batches: the same yellow as Omit, so it reads as a button. */
+.mi-pop .mi-split-btn { flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 10px; background: #ffcc00; color: #3d2e00; font-size: 12.5px; font-weight: 650; white-space: nowrap; transition: background-color 120ms, transform 90ms ease-out; }
+.mi-pop .mi-split-btn:hover { background: #f2c200; }
+.mi-pop :is(.mi-split-btn, .mi-sample-skip, .mi-proc-rm):active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) {
+  .mi-stagerow, .mi-stagerow .mi-stage, .mi-pop .mi-split-btn { transition: none; }
+  .mi-stagerow > .mi-opt:active .mi-stage { scale: 1; }
+  .mi-pop :is(.mi-split-btn, .mi-sample-skip, .mi-proc-rm):active { transform: none; }
+}
+@media (prefers-contrast: more) {
+  .mi .mi-stepd .mi-dp .mi-dp-face { box-shadow: 0 0 0 1px rgb(60 60 67 / 0.6); }
+}
+/* The timeline is for looking: its rows are text, and a missing plan on the step due now still reads red. */
+.mi .mi-tx .mi-tx-static[data-warn] { color: #c4000f; font-weight: 600; }
+/* Section numbers sit on a small tint, one hue per level. */
+.mi .mi-no-chip { display: inline-block; flex: none; min-width: 22px; box-sizing: border-box; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 650; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.mi :is(.mi-gh, .mi-sticky-seg)[data-depth='0'] .mi-no-chip { background: #d6e6fd; color: #0a4a9e; }
+.mi :is(.mi-gh, .mi-sticky-seg)[data-depth='1'] .mi-no-chip { background: #e9defb; color: #57269f; }
+.mi :is(.mi-gh, .mi-sticky-seg)[data-depth='2'] .mi-no-chip { background: #d3f0e2; color: #0a603f; }
+.mi :is(.mi-gh, .mi-sticky-seg)[data-depth='3'] .mi-no-chip { background: #fde8cc; color: #854600; }
