@@ -45,6 +45,14 @@ export interface NewMatItemInput {
   total?: number | string | null
 }
 
+export interface NewMatSectionInput {
+  package: Pkg
+  sheet: Extract<Sheet, 'id' | 'mep'>
+  parentId: string | null
+  name: string
+  no?: string
+}
+
 type ItemRow = Omit<MatItem, 'package' | 'updatedAt' | 'changedWeek' | 'weekEdits' | 'updatedBy'>
   & { updated_at: string; changed_week: string | null; week_edits?: MatItem['weekEdits']; updated_by?: string | null }
 type RemarkRow = { item_id: string; team: Team; week_start: string; body: string; updated_by?: string | null }
@@ -220,4 +228,32 @@ export async function createMatItem(input: NewMatItemInput): Promise<{ item: Mat
     p_total: input.total ?? null,
   })
   return { item: toItem(input.package, data.item), ...toSaved(data) }
+}
+
+// Creates a new section, location, or material category inside a parent section (or at the end of the sheet) (D-110).
+export async function createMatSection(input: NewMatSectionInput): Promise<{ section: MatItem }> {
+  const name = input.name.trim()
+  const no = input.no?.trim() || ''
+  if (devDataset()) {
+    const id = `${input.package}-${input.sheet}-sec-dev-${++devItemSeq}`
+    const now = new Date().toISOString()
+    const section: MatItem = {
+      id, package: input.package, sheet: input.sheet, pos: 999999, kind: 'section',
+      data: {
+        cols: { ...(no ? { no } : {}), description: name },
+        cells: {},
+        level: input.parentId ? 1 : 0,
+      },
+      edits: {}, updatedAt: now, changedWeek: null, weekEdits: null, updatedBy: 'dev-you',
+    }
+    return { section }
+  }
+  const data = await rpc<{ section: ItemRow }>('kw_mat_add_section', {
+    p_package: input.package,
+    p_sheet: input.sheet,
+    p_parent_id: input.parentId,
+    p_name: name,
+    p_no: no || null,
+  })
+  return { section: toItem(input.package, data.section) }
 }

@@ -282,7 +282,7 @@ export function effectivePatch(item: MatItem, patch: Patch): Patch {
 }
 
 /** One section header row of the workbook: its number ("1.1.2"), its name, and how deep it sits. */
-export interface SectionInfo { id: string; no: string; name: string; label: string; depth: number; parent: string | null }
+export interface SectionInfo { id: string; no: string; name: string; label: string; depth: number; parent: string | null; appCreated?: boolean }
 export interface SectionTree {
   /** Every section, in workbook order. */
   sections: SectionInfo[]
@@ -307,7 +307,10 @@ export function sectionTree(rows: MatItem[]): SectionTree {
       while (stack.length && stack.at(-1)!.level >= level) stack.pop()
       const no = text(row, 'no')
       const name = (['pic', 'bp02', 'code', 'description'] as const).map((k) => text(row, k)).filter(Boolean).join(' ')
-      const info: SectionInfo = { id: row.id, no, name, label: [no, name].filter(Boolean).join(' ') || 'Section', depth: stack.length, parent: stack.at(-1)?.info.id ?? null }
+      const info: SectionInfo = {
+        id: row.id, no, name, label: [no, name].filter(Boolean).join(' ') || 'Section',
+        depth: stack.length, parent: stack.at(-1)?.info.id ?? null, appCreated: row.id.includes('-sec-'),
+      }
       sections.push(info)
       stack.push({ info, level, end: row.data.end ?? Infinity })
     } else if (row.kind === 'item') {
@@ -316,6 +319,32 @@ export function sectionTree(rows: MatItem[]): SectionTree {
     }
   }
   return { sections, pathOf }
+}
+
+/** Suggests the next section/location/category number given a parent section and its existing direct children. */
+export function nextSectionNo(parent: SectionInfo | null, siblings: readonly SectionInfo[]): string {
+  if (!parent) {
+    let max = 0
+    for (const s of siblings) {
+      const m = /^(\d+)$/.exec(s.no.trim())
+      if (m) max = Math.max(max, Number(m[1]))
+    }
+    return String(max + 1)
+  }
+  const prefix = parent.no.trim()
+  if (!prefix) return String(siblings.length + 1)
+  let max = 0
+  for (const s of siblings) {
+    const raw = s.no.trim()
+    if (raw.startsWith(`${prefix}.`)) {
+      const rest = raw.slice(prefix.length + 1)
+      if (/^\d+$/.test(rest)) max = Math.max(max, Number(rest))
+    } else {
+      const m = /\.(\d+)$/.exec(raw)
+      if (m) max = Math.max(max, Number(m[1]))
+    }
+  }
+  return `${prefix}.${max + 1}`
 }
 
 /* ---------------- batches and the timeline (D-89) ---------------- */

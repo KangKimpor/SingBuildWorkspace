@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createMatItem, fetchAccess, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import { createMatItem, createMatSection, fetchAccess, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatPackage } from './api'
 import { deleteMatImages, uploadMatImage } from './images'
 import { cache } from './store'
@@ -10,7 +10,7 @@ import MaterialTracker from './MaterialTracker'
 
 vi.mock('./api', () => ({
   fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
-  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(),
+  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(), createMatSection: vi.fn(),
 }))
 vi.mock('./images', () => ({
   MAX_IMAGES_PER_SET: 10,
@@ -83,12 +83,19 @@ beforeEach(() => {
       edits: {}, updatedAt: NOW,
     },
   }))
+  vi.mocked(createMatSection).mockImplementation(async (input) => ({
+    section: {
+      id: `${input.package}-${input.sheet}-sec-new`, package: input.package, sheet: input.sheet, pos: 999999, kind: 'section',
+      data: { cols: { ...(input.no ? { no: input.no } : {}), description: input.name }, cells: {}, level: input.parentId ? 1 : 0 },
+      edits: {}, updatedAt: NOW,
+    },
+  }))
   vi.mocked(uploadMatImage).mockResolvedValue('storage:x1/image/new.webp')
   vi.mocked(deleteMatImages).mockResolvedValue()
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
+  for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, createMatSection, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
 })
 
 /** The workbook table is the Sheet view; List and Board have their own tests (MatItems.test.tsx). */
@@ -900,4 +907,121 @@ test('each changed item can reset its own changes for this week from the List ro
   fireEvent.click(within(x2).getByRole('button', { name: /Sample panel XX-02$/ }))
   const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-02 details' })
   expect(within(panel).getByRole('button', { name: 'Reset week' })).toBeInTheDocument()
+})
+
+test('people can upload Submission image and Approved sample photos directly from the Detail Panel (D-110)', async () => {
+  open()
+  const x1 = await row('XX-01')
+  fireEvent.click(within(x1).getByRole('button', { name: /Sample panel XX-01$/ }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  // Even with 0 photos, the Photos section is shown with direct upload controls for both groups.
+  const subRegion = within(panel).getByRole('region', { name: 'Submission image' })
+  const sampleRegion = within(panel).getByRole('region', { name: 'Approved sample' })
+  const subFile = new File(['img'], 'sub.png', { type: 'image/png' })
+  fireEvent.change(within(subRegion).getByLabelText('Add Submission image photo'), { target: { files: [subFile] } })
+  await waitFor(() => expect(uploadMatImage).toHaveBeenCalledWith('x1', 'image', subFile))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { image: ['storage:x1/image/new.webp'] }))
+
+  // Uploading into Approved sample when saveFields rejects cleans up the uploaded storage object and surfaces the error.
+  vi.mocked(uploadMatImage).mockResolvedValueOnce('storage:x1/sample/fail.webp')
+  vi.mocked(saveFields).mockRejectedValueOnce(new Error('Network down'))
+  const sampleFile = new File(['smp'], 'sample.png', { type: 'image/png' })
+  fireEvent.change(within(sampleRegion).getByLabelText('Add Approved sample photo'), { target: { files: [sampleFile] } })
+  await waitFor(() => expect(deleteMatImages).toHaveBeenCalledWith(['storage:x1/sample/fail.webp']))
+  expect(await within(panel).findByRole('alert')).toHaveTextContent('Network down')
+})
+
+test('Add material cascades Section -> Location -> Category and lets users add a category or location separately (D-110)', async () => {
+  const head = (id: string, pos: number, no: string, name: string, level: number, end: number): MatItem =>
+    ({ ...section(id, pos, '', { level, end }), data: { cols: { no, description: name }, cells: {}, level, end } })
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    head('s1', 1, '1', 'Wall Finishing', 0, 5),
+    head('s11', 2, '1.1', 'GF Lobby', 1, 5),
+    head('s111', 3, '1.1.1', 'Stone/Marble', 2, 4),
+    material('x1', 4, 'XX-01', 4),
+    head('s112', 5, '1.1.2', 'Wallpaper', 2, 5),
+  ]))
+  open()
+  await row('XX-01')
+  fireEvent.click(screen.getByRole('button', { name: 'Add material' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add material' })
+
+  // Material tab selects cascading Section -> Location -> Material category (picking s112 puts the material inside 1.1.2).
+  fireEvent.change(within(dialog).getByLabelText('Material category'), { target: { value: 's112' } })
+  fireEvent.change(within(dialog).getByLabelText('Description *'), { target: { value: 'Textured vinyl' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add material' }))
+  await waitFor(() => expect(createMatItem).toHaveBeenCalledWith(expect.objectContaining({
+    sectionId: 's112',
+    cols: expect.objectContaining({ description: 'Textured vinyl' }),
+  })))
+
+  // Reopen and switch to Material category tab: auto-suggests 1.1.3 under 1.1 GF Lobby and creates the category separately.
+  fireEvent.click(screen.getByRole('button', { name: 'Add material' }))
+  const catDialog = await screen.findByRole('dialog', { name: 'Add material' })
+  fireEvent.click(within(catDialog).getByRole('tab', { name: 'Material category' }))
+  expect(within(catDialog).getByLabelText('No.')).toHaveValue('1.1.3')
+  fireEvent.change(within(catDialog).getByLabelText('Category name *'), { target: { value: 'Glass / Mirror' } })
+  fireEvent.click(within(catDialog).getByRole('button', { name: 'Add category' }))
+  await waitFor(() => expect(createMatSection).toHaveBeenCalledWith({
+    package: 'bp03', sheet: 'id', parentId: 's11', name: 'Glass / Mirror', no: '1.1.3',
+  }))
+  expect(await screen.findByText('Glass / Mirror')).toBeInTheDocument()
+
+  // Switch to Location tab: auto-suggests 1.2 under 1 Wall Finishing and creates the location separately.
+  vi.mocked(createMatSection).mockResolvedValueOnce({
+    section: { id: 'bp03-id-sec-loc2', package: 'bp03', sheet: 'id', pos: 999999, kind: 'section', data: { cols: { no: '1.2', description: 'L10-L11 WC' }, cells: {}, level: 1 }, edits: {}, updatedAt: NOW },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Add material' }))
+  const locDialog = await screen.findByRole('dialog', { name: 'Add material' })
+  fireEvent.click(within(locDialog).getByRole('tab', { name: 'Location' }))
+  expect(within(locDialog).getByLabelText('No.')).toHaveValue('1.2')
+  fireEvent.change(within(locDialog).getByLabelText('Location name *'), { target: { value: 'L10-L11 WC' } })
+  fireEvent.click(within(locDialog).getByRole('button', { name: 'Add location' }))
+  await waitFor(() => expect(createMatSection).toHaveBeenLastCalledWith({
+    package: 'bp03', sheet: 'id', parentId: 's1', name: 'L10-L11 WC', no: '1.2',
+  }))
+  expect(await screen.findByText('L10-L11 WC')).toBeInTheDocument()
+})
+
+test('scrolling to leaf materials freezes the related Section, Location, and Material category headers (D-110)', async () => {
+  const head = (id: string, pos: number, no: string, name: string, level: number, end: number): MatItem =>
+    ({ ...section(id, pos, '', { level, end }), data: { cols: { no, description: name }, cells: {}, level, end } })
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    head('s1', 1, '1', 'Wall Finishing', 0, 4),
+    head('s11', 2, '1.1', 'L10-L11 WC', 1, 4),
+    head('s111', 3, '1.1.1', 'Glass / Mirror', 2, 4),
+    material('x1', 4, 'XX-01', 4),
+  ]))
+  open()
+  await row('XX-01')
+
+  const scroller = document.querySelector('.mi') as HTMLElement
+  const body = document.querySelector('.mi-list-body') as HTMLElement
+  vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 800, left: 0, right: 1200, width: 1200, height: 800, x: 0, y: 0, toJSON: () => ({}) })
+
+  // At top: body starts below the header -> no frozen context bar.
+  vi.spyOn(body, 'getBoundingClientRect').mockReturnValue({ top: 100, bottom: 320, left: 0, right: 1200, width: 1200, height: 220, x: 0, y: 100, toJSON: () => ({}) })
+  fireEvent.scroll(scroller)
+  expect(screen.queryByRole('region', { name: 'Current section' })).toBeNull()
+
+  // Scrolled past the 3 section headers so the leaf row sits below targetY -> shows full Section > Location > Category trail.
+  vi.spyOn(body, 'getBoundingClientRect').mockReturnValue({ top: -120, bottom: 100, left: 0, right: 1200, width: 1200, height: 220, x: 0, y: -120, toJSON: () => ({}) })
+  const kids = Array.from(body.children) as HTMLElement[]
+  const rects = [[-120, -80], [-80, -40], [-40, 0], [0, 80]] as const
+  kids.forEach((el, idx) => {
+    const [top, bottom] = rects[idx]!
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({ top, bottom, left: 0, right: 1200, width: 1200, height: bottom - top, x: 0, y: top, toJSON: () => ({}) })
+  })
+  fireEvent.scroll(scroller)
+
+  const ctxBar = await screen.findByRole('region', { name: 'Current section' })
+  expect(within(ctxBar).getByRole('button', { name: /Wall Finishing/ })).toBeInTheDocument()
+  expect(within(ctxBar).getByRole('button', { name: /L10-L11 WC/ })).toBeInTheDocument()
+  expect(within(ctxBar).getByRole('button', { name: /^1\.1\.1\s*Glass \/ Mirror$/ })).toBeInTheDocument()
+  expect(within(ctxBar).getByRole('button', { name: 'Collapse Glass / Mirror' })).toBeInTheDocument()
+
+  // Scrolling back to the top hides the frozen context bar.
+  vi.spyOn(body, 'getBoundingClientRect').mockReturnValue({ top: 100, bottom: 320, left: 0, right: 1200, width: 1200, height: 220, x: 0, y: 100, toJSON: () => ({}) })
+  fireEvent.scroll(scroller)
+  expect(screen.queryByRole('region', { name: 'Current section' })).toBeNull()
 })

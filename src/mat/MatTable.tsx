@@ -1,8 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { UIEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ChevronDown, ImageOff, Pencil, X } from '@/components/icons'
+import { ChevronDown, ChevronRight, ImageOff, Pencil, X } from '@/components/icons'
 import { ChangedDot } from '@/components/ChangedDot'
 import { addDays } from '@/nbc/submissions'
 import { previousCellValue } from './changes'
@@ -496,7 +496,7 @@ const SummaryRow = memo(function SummaryRow({
   measureRef,
   onToggle,
 }: SummaryRowProps) {
-  return <tr ref={measureRef} data-index={dataIndex} className={onToggle ? 'mat-section' : 'mat-total'} data-level={onToggle ? level : undefined}>
+  return <tr ref={measureRef} data-index={dataIndex} data-section={id || undefined} className={onToggle ? 'mat-section' : 'mat-total'} data-level={onToggle ? level : undefined}>
     <th scope="row" colSpan={FROZEN} className="mat-f mat-f-span">
       <div className="mat-section-label" style={onToggle ? { paddingInlineStart: level * 12 } : undefined}>
         {onToggle && id && <button type="button" className="mat-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`} onClick={() => onToggle(id)}>
@@ -765,56 +765,153 @@ export const MatTable = memo(function MatTable({
   const before = addDays(week, -14)
   const remarkOf = (id: string, team: Team, wk: string) => remarks[remarkKey(id, team, wk)] ?? ''
 
+  const headRef = useRef<HTMLTableSectionElement>(null)
+  const tbodyRef = useRef<HTMLTableSectionElement>(null)
+  const [headHeight, setHeadHeight] = useState(58)
+  useLayoutEffect(() => {
+    const el = headRef.current
+    if (!el) return
+    const update = () => {
+      const h = el.offsetHeight
+      if (h > 0) setHeadHeight((old) => old === h ? old : h)
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [viewConfig])
+
+  const ancestorsOf = useMemo(() => {
+    const out: { id: string; label: string; level: number; index: number }[][] = []
+    const stack: { id: string; label: string; level: number; index: number }[] = []
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]!
+      if (r.kind === 'section') {
+        const level = r.data.level ?? 0
+        while (stack.length && stack.at(-1)!.level >= level) stack.pop()
+        out.push([...stack])
+        stack.push({ id: r.id, label: sectionLabel(r), level, index: i })
+      } else {
+        out.push([...stack])
+      }
+    }
+    return out
+  }, [rows])
+
+  const [frozenTrail, setFrozenTrail] = useState<{ id: string; label: string; level: number; index: number }[]>([])
+  const frozenKeyRef = useRef('')
+  const syncFrozen = useCallback(() => {
+    const el = scrollRef.current
+    if (!el || rows.length === 0 || el.scrollTop <= 2) {
+      if (frozenKeyRef.current) { frozenKeyRef.current = ''; setFrozenTrail([]) }
+      return
+    }
+    const CTX_H = 32
+    let next: { id: string; label: string; level: number; index: number }[] = []
+    if (virtual) {
+      const targetY = el.scrollTop + CTX_H
+      const v = virtualizer.getVirtualItems().find((it) => it.end > targetY)
+      if (v) next = ancestorsOf[v.index] ?? []
+    } else {
+      const coverBottom = el.getBoundingClientRect().top + headHeight
+      const targetY = coverBottom + CTX_H
+      const trs = tbodyRef.current?.children
+      if (trs) {
+        for (let i = 0; i < trs.length && i < rows.length; i++) {
+          const tr = trs[i] as HTMLElement
+          if (tr.getBoundingClientRect().bottom > targetY) {
+            next = ancestorsOf[i] ?? []
+            break
+          }
+        }
+      }
+    }
+    const key = next.map((x) => x.id).join('\0')
+    if (key !== frozenKeyRef.current) {
+      frozenKeyRef.current = key
+      setFrozenTrail(next)
+    }
+  }, [rows, virtual, virtualizer, ancestorsOf, headHeight])
+
+  useLayoutEffect(() => { syncFrozen() }, [syncFrozen])
+
+  const jumpToSection = useCallback((id: string, index: number) => {
+    if (virtual) { virtualizer.scrollToIndex(index, { align: 'start' }); return }
+    const el = scrollRef.current
+    const tr = tbodyRef.current?.querySelector<HTMLElement>(`tr[data-section="${CSS.escape(id)}"]`)
+    if (!el || !tr) return
+    const top = Math.max(0, el.scrollTop + tr.getBoundingClientRect().top - el.getBoundingClientRect().top - headHeight)
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top, behavior: 'smooth' })
+    else el.scrollTop = top
+  }, [virtual, virtualizer, headHeight])
+
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget, scrolled = el.scrollLeft > 0
     if (scrolled !== ('scrolled' in el.dataset)) {
       if (scrolled) el.dataset.scrolled = ''
       else delete el.dataset.scrolled
     }
+    syncFrozen()
   }
 
-  return <div className="mat-scroll" ref={scrollRef} onScroll={onScroll}>
-    <style ref={hotStyle}/>
-    <table className="mat-table" style={{ width: viewConfig.width }}>
-      <caption className="sr-only">{caption}</caption>
-      {viewConfig.groups.map((run, i) => <colgroup key={i}>{run.columns.map((c) => <col key={c.key} style={{ width: c.width }}/>)}</colgroup>)}
-      <thead>
-        <tr className="mat-head-1">
-          {viewConfig.groups.flatMap((run) => run.group
-            ? [<th key={run.group} scope="colgroup" colSpan={run.columns.length} data-band={WORK_GROUPS.has(run.group) ? 'work' : 'group'}>{run.group}</th>]
-            : run.columns.map((c) => {
-              const index = viewConfig.columns.indexOf(c)
-              return <th key={c.key} scope="col" rowSpan={2} data-col={c.key} className={index < FROZEN ? `mat-f mat-f${index + 1}` : undefined}>{c.label}</th>
-            }))}
-        </tr>
-        <tr className="mat-head-2">
-          {viewConfig.columns.filter((c) => c.group).map((c) => <th key={c.key} scope="col" data-col={c.key} data-band={WORK_GROUPS.has(c.group!) ? 'work' : 'group'}
-            className={c.type === 'cell' ? 'mat-num-head' : undefined}>{c.label}</th>)}
-        </tr>
-      </thead>
-      <tbody>
-        {padTop > 0 && <tr className="mat-spacer" aria-hidden="true"><td aria-hidden="true" colSpan={viewConfig.columns.length} style={{ height: padTop }}/></tr>}
-        {visibleRows.map(({ row, index }) => row.kind === 'section'
-          ? <SummaryRow key={row.id} id={row.id} label={sectionLabel(row)} values={sums.byId.get(row.id)!} level={row.data.level ?? 0}
-              open={!collapsed.has(row.id)} onToggle={toggle}
-              hasPct={viewConfig.hasPct} colSpanMiddle={viewConfig.colSpanMiddle} colSpanAfter={viewConfig.colSpanAfter}
-              dataIndex={virtual ? index : undefined} measureRef={measureRef}/>
-          : <ItemRow key={row.id} item={row} columns={viewConfig.columns}
-              activeCol={activeCell?.itemId === row.id ? activeCell.colKey : null}
-              activeSeed={activeCell?.itemId === row.id ? activeCell.seed : undefined}
-              changedCols={changed?.get(row.id)}
-              rowFailures={failuresByItem.get(row.id)}
-              dataIndex={virtual ? index : undefined} measureRef={measureRef}
-              onCell={onCell} onRemark={onRemark} onPicture={openPicture} onOpenSource={onOpenSource}
-              onActivate={onActivate} onCloseCell={onCloseCell} onFailCell={onFailCell} onClearFailCell={onClearFailCell} onTabCell={onTabCell}
-              remarks={{
-                'pm-before': remarkOf(row.id, 'pm', before), 'pm-last': remarkOf(row.id, 'pm', last), 'pm-now': remarkOf(row.id, 'pm', week),
-                'purchase-before': remarkOf(row.id, 'purchase', before), 'purchase-last': remarkOf(row.id, 'purchase', last),
-                'purchase-now': remarkOf(row.id, 'purchase', week),
-              }}/>)}
-        {padBottom > 0 && <tr className="mat-spacer" aria-hidden="true"><td aria-hidden="true" colSpan={viewConfig.columns.length} style={{ height: padBottom }}/></tr>}
-      </tbody>
-    </table>
-    {!controlledPicture && <MatPictureDialog picture={localPicture} onClose={() => setLocalPicture(null)} onEditPhotos={onOpenSource ? (id) => { setLocalPicture(null); onOpenSource(id) } : undefined}/>}
+  return <div className="mat-scroll-wrap">
+    <div className="mat-scroll" ref={scrollRef} onScroll={onScroll}>
+      <style ref={hotStyle}/>
+      <table className="mat-table" style={{ width: viewConfig.width }}>
+        <caption className="sr-only">{caption}</caption>
+        {viewConfig.groups.map((run, i) => <colgroup key={i}>{run.columns.map((c) => <col key={c.key} style={{ width: c.width }}/>)}</colgroup>)}
+        <thead ref={headRef}>
+          <tr className="mat-head-1">
+            {viewConfig.groups.flatMap((run) => run.group
+              ? [<th key={run.group} scope="colgroup" colSpan={run.columns.length} data-band={WORK_GROUPS.has(run.group) ? 'work' : 'group'}>{run.group}</th>]
+              : run.columns.map((c) => {
+                const index = viewConfig.columns.indexOf(c)
+                return <th key={c.key} scope="col" rowSpan={2} data-col={c.key} className={index < FROZEN ? `mat-f mat-f${index + 1}` : undefined}>{c.label}</th>
+              }))}
+          </tr>
+          <tr className="mat-head-2">
+            {viewConfig.columns.filter((c) => c.group).map((c) => <th key={c.key} scope="col" data-col={c.key} data-band={WORK_GROUPS.has(c.group!) ? 'work' : 'group'}
+              className={c.type === 'cell' ? 'mat-num-head' : undefined}>{c.label}</th>)}
+          </tr>
+        </thead>
+        <tbody ref={tbodyRef}>
+          {padTop > 0 && <tr className="mat-spacer" aria-hidden="true"><td aria-hidden="true" colSpan={viewConfig.columns.length} style={{ height: padTop }}/></tr>}
+          {visibleRows.map(({ row, index }) => row.kind === 'section'
+            ? <SummaryRow key={row.id} id={row.id} label={sectionLabel(row)} values={sums.byId.get(row.id)!} level={row.data.level ?? 0}
+                open={!collapsed.has(row.id)} onToggle={toggle}
+                hasPct={viewConfig.hasPct} colSpanMiddle={viewConfig.colSpanMiddle} colSpanAfter={viewConfig.colSpanAfter}
+                dataIndex={virtual ? index : undefined} measureRef={measureRef}/>
+            : <ItemRow key={row.id} item={row} columns={viewConfig.columns}
+                activeCol={activeCell?.itemId === row.id ? activeCell.colKey : null}
+                activeSeed={activeCell?.itemId === row.id ? activeCell.seed : undefined}
+                changedCols={changed?.get(row.id)}
+                rowFailures={failuresByItem.get(row.id)}
+                dataIndex={virtual ? index : undefined} measureRef={measureRef}
+                onCell={onCell} onRemark={onRemark} onPicture={openPicture} onOpenSource={onOpenSource}
+                onActivate={onActivate} onCloseCell={onCloseCell} onFailCell={onFailCell} onClearFailCell={onClearFailCell} onTabCell={onTabCell}
+                remarks={{
+                  'pm-before': remarkOf(row.id, 'pm', before), 'pm-last': remarkOf(row.id, 'pm', last), 'pm-now': remarkOf(row.id, 'pm', week),
+                  'purchase-before': remarkOf(row.id, 'purchase', before), 'purchase-last': remarkOf(row.id, 'purchase', last),
+                  'purchase-now': remarkOf(row.id, 'purchase', week),
+                }}/>)}
+          {padBottom > 0 && <tr className="mat-spacer" aria-hidden="true"><td aria-hidden="true" colSpan={viewConfig.columns.length} style={{ height: padBottom }}/></tr>}
+        </tbody>
+      </table>
+      {!controlledPicture && <MatPictureDialog picture={localPicture} onClose={() => setLocalPicture(null)} onEditPhotos={onOpenSource ? (id) => { setLocalPicture(null); onOpenSource(id) } : undefined}/>}
+    </div>
+    {frozenTrail.length > 0 && (
+      <div className="mat-sticky-ctx" style={{ top: headHeight }} role="region" aria-label="Current section">
+        {frozenTrail.map((s, i) => {
+          const isLeaf = i === frozenTrail.length - 1
+          return <span key={s.id} className="mat-sticky-item">
+            {i > 0 && <ChevronRight size={12} className="mat-sticky-sep" aria-hidden="true"/>}
+            <button type="button" className="mat-sticky-seg" data-leaf={isLeaf || undefined}
+              title={s.label} onClick={() => jumpToSection(s.id, s.index)}>
+              {s.label}
+            </button>
+          </span>
+        })}
+      </div>
+    )}
   </div>
 })

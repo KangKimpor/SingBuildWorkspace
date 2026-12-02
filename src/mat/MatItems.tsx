@@ -1,19 +1,19 @@
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import * as Dialog from '@radix-ui/react-dialog'
 import { animate, motion, useMotionValue } from 'motion/react'
 import type { AnimationPlaybackControls } from 'motion/react'
-import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, FileText, ImageIcon, Lock, Maximize2, Minimize2, Plus, RotateCcw, Search, ShoppingCart, SwatchBook, Truck, Undo2, X } from '@/components/icons'
+import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, FileText, ImageIcon, ImagePlus, Lock, Maximize2, Minimize2, Plus, RotateCcw, Search, ShoppingCart, SwatchBook, Truck, Undo2, X } from '@/components/icons'
 import { useMotionReduced } from '@/motion/hooks'
 import { describeLog, logCategory, logDiffs, revertDiffs } from './activity'
 import { AddMaterialDialog } from './AddMaterialDialog'
-import type { MatResetItemWeekResult, NewMatItemInput } from './api'
-import { useMatImageSrc } from './images'
+import type { MatResetItemWeekResult, NewMatItemInput, NewMatSectionInput } from './api'
+import { deleteMatImages, MAX_IMAGES_PER_SET, uploadMatImage, useMatImageSrc } from './images'
 import { canonicalOwners, ownerKey, ownerList, ownerName } from './owners'
 import type { MatPicture } from './MatSourcePanel'
 import { changedCells } from './changes'
-import { codeOf, colPatchValue, effectiveCol, effectiveImages, effectiveMark, formatCol, markPatchValue } from './formulas'
+import { codeOf, colPatchValue, effectiveCol, effectiveImages, effectiveMark, formatCol, imagesPatchValue, markPatchValue } from './formulas'
 import type { OnFields, OnRemark } from './MatCells'
 import { remarkKey } from './store'
 import type { MatState } from './store'
@@ -23,7 +23,7 @@ import {
   qtyOf, sampleSkipPatch, sectionTree, setBatchStep, snapshot, stagePatch, stageRecordedDate, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
 } from './stage'
 import type { AttentionId, BatchProcStage, DateTarget, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, Stone, SubStage } from './stage'
-import type { Batch, CellKey, EditableColKey, FieldKey, FieldValue, MatItem, MatLog, Sheet, Team } from './types'
+import type { Batch, CellKey, EditableColKey, FieldKey, FieldValue, ImageSet, MatItem, MatLog, Sheet, Team } from './types'
 
 export { describeLog }
 
@@ -244,6 +244,7 @@ export interface MatItemsProps {
   onRevertLog?: (entry: MatLog) => Promise<void>
   onResetItemWeek?: (id: string) => Promise<MatResetItemWeekResult>
   onAddItem?: (input: Omit<NewMatItemInput, 'package'>) => Promise<MatItem>
+  onAddSection?: (input: Omit<NewMatSectionInput, 'package'>) => Promise<MatItem>
   onOpenSource: (id: string) => void
   /** Opens a photo full size. */
   onPicture: (picture: MatPicture) => void
@@ -253,11 +254,12 @@ export interface MatItemsProps {
 }
 
 /** The List and Board views of one material sheet (D-57): every value is edited in place, every change can be undone. */
-export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onOpenSource, onPicture, expanded, onToggleExpand }: MatItemsProps) {
+export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onAddSection, onOpenSource, onPicture, expanded, onToggleExpand }: MatItemsProps) {
   const rows = useMemo(() => state.items.filter((i) => i.sheet === sheet), [state.items, sheet])
   const items = useMemo(() => rows.filter((r) => r.kind === 'item'), [rows])
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
   const tree = useMemo(() => sectionTree(rows), [rows])
+  const hasAppSections = useMemo(() => tree.sections.some((s) => s.appCreated), [tree.sections])
   const changed = useMemo(() => changedCells(rows, state.remarks, state.week), [rows, state.remarks, state.week])
   // Decoupled from `byId` so editing any row field keeps the same Note[] references for all rows with notes (D-94).
   const notes = useMemo(() => {
@@ -459,6 +461,38 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     requestAnimationFrame(() => listHandle.current?.reveal(created.id))
     return created
   }, [onAddItem, say])
+
+  const handleAddSection = useCallback(async (input: Omit<NewMatSectionInput, 'package'>) => {
+    if (!onAddSection) throw new Error('Adding sections is unavailable.')
+    const created = await onAddSection(input)
+    const parentDepth = input.parentId ? tree.sections.find((s) => s.id === input.parentId)?.depth ?? 0 : -1
+    if (input.parentId) {
+      const parentById = new Map(tree.sections.map((s) => [s.id, s.parent]))
+      setCollapsed((old) => {
+        const next = new Set(old)
+        let cur: string | null = input.parentId
+        while (cur) {
+          next.delete(`section:${cur}`)
+          cur = parentById.get(cur) ?? null
+        }
+        return next.size === old.size ? old : next
+      })
+    }
+    setGroup('section')
+    say(parentDepth === -1 ? 'Section added' : parentDepth === 0 ? 'Location added' : 'Material category added')
+    requestAnimationFrame(() => listHandle.current?.revealSection(created.id))
+    return created
+  }, [onAddSection, tree.sections, say])
+
+  const addPhotos = useCallback(async (item: MatItem, set: ImageSet, nextRefs: string[], uploadedRefs: string[]) => {
+    const patch: Patch = { [set]: imagesPatchValue(item, set, nextRefs) }
+    const before = snapshot(item, patch)
+    const log = await onFields(item.id, patch)
+    setFlash(new Set([item.id]))
+    say(uploadedRefs.length === 1 ? 'Photo added' : `${uploadedRefs.length} photos added`, [
+      { id: item.id, patch: before, log: log ?? undefined },
+    ])
+  }, [onFields, say])
   // ---- popovers ----
   const openPop = useCallback((type: PopType, id: string | null, anchor: HTMLElement, opts?: PopOpts) =>
     setPop((cur) => cur && cur.anchor === anchor && cur.type === type ? null : { type, id, anchor, ...opts }), [])
@@ -561,15 +595,15 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       </button>}
     </div>
 
-    {items.length === 0
+    {items.length === 0 && !hasAppSections
       ? <div className="mi-empty">
           <span>No materials on this sheet yet. They appear here once the workbook is imported or when you add one.</span>
           {onAddItem && <button type="button" className="mi-btn" data-primary onClick={() => setAdding(true)}><Plus size={14} aria-hidden="true"/>Add material</button>}
         </div>
-      : list.length === 0
+      : list.length === 0 && (filtering || view === 'board' || !hasAppSections)
       ? <div className="mi-empty">No materials match.<button type="button" className="mi-btn" onClick={clearFilters}>Clear filters</button></div>
       : view === 'list'
-      ? <ListView list={list} group={group} tree={tree} collapsed={collapsed} ctx={ctx} handle={listHandle} onToggleGroup={toggleGroup}/>
+      ? <ListView list={list} group={group} tree={tree} filtering={filtering} collapsed={collapsed} ctx={ctx} handle={listHandle} onToggleGroup={toggleGroup}/>
       : <BoardView list={list} ctx={ctx} onDrop={(id, to, card) => {
           const el = document.querySelector<HTMLElement>(`[data-mi-card="${CSS.escape(id)}"]`) ?? card
           if (to === 'partial') { openPop('qty', id, el, { field: 'onsite' }); return }
@@ -581,7 +615,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
 
     <Panel item={openItem} ctx={ctx} section={openItem ? tree.pathOf.get(openItem.id) ?? [] : []} week={state.week} remarks={state.remarks}
       onClose={() => setOpen(null)} onNav={nav} onDate={setDate} onPlan={setPlan} onQty={setQty} onSub={moveSub} onProc={moveProc} onBatches={editBatches} onSkipSample={skipSample}
-      onToggleOmit={askOmit} onNote={saveNote} onOpenSource={onOpenSource}/>
+      onToggleOmit={askOmit} onNote={saveNote} onOpenSource={onOpenSource} onAddPhotos={addPhotos}/>
 
     <OmitDialog item={omitting} onClose={() => setOmitting(null)} onConfirm={() => { if (omitting) toggleOmit(omitting); setOmitting(null) }}/>
 
@@ -600,7 +634,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     }}/>
 
     {onAddItem && <AddMaterialDialog open={adding} sheet={sheet} sections={tree.sections} picOptions={owners}
-      onClose={() => setAdding(false)} onAdd={handleAddItem}/>}
+      onClose={() => setAdding(false)} onAdd={handleAddItem} onAddSection={onAddSection ? handleAddSection : undefined}/>}
 
     {pop && <Popover pop={pop} onClose={closePop}>
       <PopBody key={`${pop.type}:${pop.id ?? ''}:${pop.team ?? ''}:${pop.targetStage ?? ''}`} pop={pop} item={popItem} today={today} owners={owners} owner={owner} group={group} hasOwner={hasOwner}
@@ -836,7 +870,7 @@ type Entry =
  * materials in it gets a header at its own depth (1 Wall Finishing > 1.1 L23 Club Lounge > 1.1.1 Stone/Marble), and
  * collapsing a section hides everything inside it. Counts cover a section's sub-sections too.
  */
-function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: Map<string, Derived>, collapsed: ReadonlySet<string>, ownerOf: (name: string) => string): Entry[] {
+function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: Map<string, Derived>, collapsed: ReadonlySet<string>, ownerOf: (name: string) => string, filtering: boolean): Entry[] {
   const out: Entry[] = []
   const flat = (key: string, label: string, rows: MatItem[]) => {
     out.push({ kind: 'head', key, no: '', name: label, title: label, depth: 0, count: rows.length })
@@ -862,12 +896,24 @@ function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: 
     direct.set(leaf, rows)
     for (const s of path) count.set(s.id, (count.get(s.id) ?? 0) + 1)
   }
+  const visibleEmpty = new Set<string>()
+  if (!filtering) {
+    const parentOf = new Map(tree.sections.map((s) => [s.id, s.parent]))
+    for (const s of tree.sections) {
+      if (!s.appCreated) continue
+      let cur: string | null = s.id
+      while (cur && !visibleEmpty.has(cur)) {
+        visibleEmpty.add(cur)
+        cur = parentOf.get(cur) ?? null
+      }
+    }
+  }
   const children = new Map<string | null, typeof tree.sections>()
   for (const s of tree.sections) { const c = children.get(s.parent) ?? []; c.push(s); children.set(s.parent, c) }
   if (loose.length) flat('section:none', 'No section', loose)
   const walk = (s: (typeof tree.sections)[number], trail: string) => {
-    const n = count.get(s.id)
-    if (!n) return
+    const n = count.get(s.id) ?? 0
+    if (!n && !visibleEmpty.has(s.id)) return
     const key = `section:${s.id}`, title = trail ? `${trail} › ${s.label}` : s.label
     out.push({ kind: 'head', key, no: s.no, name: s.name || (s.no ? '' : 'Section'), title, depth: s.depth, count: n })
     if (collapsed.has(key)) return
@@ -878,17 +924,33 @@ function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: 
   return out
 }
 
-interface ListHandle { reveal: (id: string) => void }
+interface ListHandle { reveal: (id: string) => void; revealSection: (sectionId: string) => void }
 /** Above this many rows the List mounts only what is on screen (plus a margin), as the Sheet does past its own threshold. */
 const LIST_VIRTUAL_THRESHOLD = 120
+const STICKY_CTX_H = 36
 
-function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: {
-  list: MatItem[]; group: Group; tree: SectionTree; collapsed: ReadonlySet<string>; ctx: RowCtx
+function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onToggleGroup }: {
+  list: MatItem[]; group: Group; tree: SectionTree; filtering: boolean; collapsed: ReadonlySet<string>; ctx: RowCtx
   handle: { current: ListHandle | null }; onToggleGroup: (key: string) => void
 }) {
   const { derived } = ctx
   const { ownerOf } = ctx
-  const entries = useMemo(() => listEntries(list, group, tree, derived, collapsed, ownerOf), [list, group, tree, derived, collapsed, ownerOf])
+  const entries = useMemo(() => listEntries(list, group, tree, derived, collapsed, ownerOf, filtering), [list, group, tree, derived, collapsed, ownerOf, filtering])
+  const ancestorsOf = useMemo(() => {
+    const out: { entry: HeadEntry; index: number }[][] = []
+    const stack: { entry: HeadEntry; index: number }[] = []
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i]!
+      if (e.kind === 'head') {
+        while (stack.length && stack.at(-1)!.entry.depth >= e.depth) stack.pop()
+        out.push([...stack])
+        stack.push({ entry: e, index: i })
+      } else {
+        out.push([...stack])
+      }
+    }
+    return out
+  }, [entries])
   const columns = 8
   const tableRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -929,15 +991,70 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
     estimateSize: (i) => entries[i]?.kind === 'head' ? ((entries[i] as { depth: number }).depth === 0 ? 40 : 36) : 70,
     getItemKey: (i) => { const e = entries[i]!; return e.kind === 'head' ? e.key : e.item.id },
     scrollMargin: frame.margin,
-    scrollPaddingStart: frame.cover + 8,
+    scrollPaddingStart: frame.cover + STICKY_CTX_H + 8,
     overscan: 6,
   })
   const shown = virtual ? virtualizer.getVirtualItems() : null
   const padTop = shown?.length ? shown[0]!.start - frame.margin : 0
   const padBottom = shown?.length ? Math.max(0, virtualizer.getTotalSize() - (shown.at(-1)!.end - frame.margin)) : 0
   const measure = virtual ? virtualizer.measureElement : undefined
-  const latest = useRef({ entries, virtual, virtualizer })
-  useLayoutEffect(() => { latest.current = { entries, virtual, virtualizer } })
+  const latest = useRef({ entries, ancestorsOf, frame, group, virtual, virtualizer })
+  useLayoutEffect(() => { latest.current = { entries, ancestorsOf, frame, group, virtual, virtualizer } })
+  const [frozenTrail, setFrozenTrail] = useState<{ entry: HeadEntry; index: number }[]>([])
+  const frozenKeyRef = useRef('')
+  const syncFrozen = useCallback(() => {
+    const { entries: all, ancestorsOf: anc, frame: f, group: g, virtual: isVirt, virtualizer: vz } = latest.current
+    const scroller = scrollerRef.current
+    const body = listRef.current
+    if (g === 'none' || !scroller || !body || all.length === 0) {
+      if (frozenKeyRef.current) { frozenKeyRef.current = ''; setFrozenTrail([]) }
+      return
+    }
+    let next: { entry: HeadEntry; index: number }[] = []
+    if (isVirt) {
+      const stickyTop = scroller.scrollTop + f.cover
+      if (stickyTop > f.margin) {
+        const targetY = stickyTop + STICKY_CTX_H
+        const v = vz.getVirtualItems().find((it) => it.end > targetY)
+        if (v) next = anc[v.index] ?? []
+      }
+    } else {
+      const coverBottom = scroller.getBoundingClientRect().top + f.cover
+      if (body.getBoundingClientRect().top < coverBottom) {
+        const targetY = coverBottom + STICKY_CTX_H
+        const kids = body.children
+        for (let i = 0; i < kids.length && i < all.length; i++) {
+          const el = kids[i] as HTMLElement
+          if (el.getBoundingClientRect().bottom > targetY) {
+            next = anc[i] ?? []
+            break
+          }
+        }
+      }
+    }
+    const nextKey = next.map((h) => h.entry.key).join('\0')
+    if (nextKey !== frozenKeyRef.current) {
+      frozenKeyRef.current = nextKey
+      setFrozenTrail(next)
+    }
+  }, [])
+  useLayoutEffect(() => { syncFrozen() }, [entries, frame, group, virtual, syncFrozen])
+  useEffect(() => {
+    const scroller = scrollerRef.current ?? tableRef.current?.closest<HTMLElement>('.mi') ?? null
+    if (!scroller) return
+    scroller.addEventListener('scroll', syncFrozen, { passive: true })
+    return () => scroller.removeEventListener('scroll', syncFrozen)
+  }, [syncFrozen])
+  const jumpToHeader = useCallback((entryIndex: number) => {
+    const { virtual: isVirt, virtualizer: vz, frame: f } = latest.current
+    if (isVirt) { vz.scrollToIndex(entryIndex, { align: 'start' }); return }
+    const scroller = scrollerRef.current
+    const el = listRef.current?.children[entryIndex] as HTMLElement | undefined
+    if (!scroller || !el) return
+    const top = Math.max(0, scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - f.cover - 4)
+    if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top, behavior: 'smooth' })
+    else scroller.scrollTop = top
+  }, [])
   useEffect(() => {
     handle.current = {
       reveal: (id) => {
@@ -946,19 +1063,54 @@ function ListView({ list, group, tree, collapsed, ctx, handle, onToggleGroup }: 
         const index = all.findIndex((e) => e.kind === 'item' && e.item.id === id)
         if (index >= 0) vz.scrollToIndex(index, { align: 'auto' })
       },
+      revealSection: (sectionId) => {
+        const { entries: all, virtual: v, virtualizer: vz } = latest.current
+        const key = `section:${sectionId}`
+        if (!v) { document.querySelector(`[data-mi-sec="${CSS.escape(key)}"]`)?.scrollIntoView?.({ block: 'nearest' }); return }
+        const index = all.findIndex((e) => e.kind === 'head' && e.key === key)
+        if (index >= 0) vz.scrollToIndex(index, { align: 'auto' })
+      },
     }
     return () => { handle.current = null }
   }, [handle])
   const rowsOnScreen = shown ? shown.map((v) => ({ e: entries[v.index]!, index: v.index })) : entries.map((e, index) => ({ e, index }))
+  const leafHead = frozenTrail.at(-1)
   return <div ref={tableRef} className="mi-list" role="table" aria-label="Materials"
     aria-rowcount={virtual ? entries.length + 1 : undefined} style={{ ['--mi-stick' as string]: `${frame.toolbar}px` }}>
     <div className="mi-lh-wrap" role="rowgroup">
-      <div ref={headRef} className="mi-grid mi-lh" role="row" aria-rowindex={virtual ? 1 : undefined}>
-        <span role="columnheader"><span className="sr-only">Photo</span></span><span role="columnheader">Material</span>
-        <span role="columnheader" className="mi-c-sub">Submission</span><span role="columnheader" className="mi-c-proc">Procurement</span>
-        <span role="columnheader" className="mi-c-time">Timeline</span><span role="columnheader" className="mi-c-qty">Quantity</span>
-        <span role="columnheader" className="mi-c-note">Purchase notes</span><span role="columnheader" className="mi-c-note" title="Project Management notes">PM notes</span>
+      <div className="mi-lh-clip">
+        <div ref={headRef} className="mi-grid mi-lh" role="row" aria-rowindex={virtual ? 1 : undefined}>
+          <span role="columnheader"><span className="sr-only">Photo</span></span><span role="columnheader">Material</span>
+          <span role="columnheader" className="mi-c-sub">Submission</span><span role="columnheader" className="mi-c-proc">Procurement</span>
+          <span role="columnheader" className="mi-c-time">Timeline</span><span role="columnheader" className="mi-c-qty">Quantity</span>
+          <span role="columnheader" className="mi-c-note">Purchase notes</span><span role="columnheader" className="mi-c-note" title="Project Management notes">PM notes</span>
+        </div>
       </div>
+      {frozenTrail.length > 0 && leafHead && (
+        <div className="mi-sticky-ctx" role="region" aria-label="Current section">
+          <div className="mi-sticky-trail">
+            {frozenTrail.map((h, i) => {
+              const isLeaf = i === frozenTrail.length - 1
+              return <span key={h.entry.key} className="mi-sticky-item">
+                {i > 0 && <ChevronRight size={12} className="mi-sticky-sep" aria-hidden="true"/>}
+                <button type="button" className="mi-sticky-seg" data-depth={Math.min(h.entry.depth, 3)} data-leaf={isLeaf || undefined}
+                  title={h.entry.title} onClick={() => jumpToHeader(h.index)}>
+                  {h.entry.no && <span className="mi-sticky-no">{h.entry.no}</span>}
+                  <span className="mi-sticky-name">{h.entry.name}</span>
+                </button>
+              </span>
+            })}
+          </div>
+          <span className="mi-sticky-n" title={`${NUM.format(leafHead.entry.count)} ${leafHead.entry.count === 1 ? 'material' : 'materials'}`}>
+            {NUM.format(leafHead.entry.count)}
+          </span>
+          <button type="button" className="mi-sticky-fold" aria-label={`Collapse ${leafHead.entry.name}`}
+            title={`Collapse ${leafHead.entry.name}`}
+            onClick={() => { onToggleGroup(leafHead.entry.key); jumpToHeader(leafHead.index) }}>
+            <ChevronUp size={13} aria-hidden="true"/>
+          </button>
+        </div>
+      )}
     </div>
     <div ref={listRef} className="mi-list-body" role="rowgroup" onScroll={syncHead}>
     {padTop > 0 && <div className="mi-vpad" style={{ height: padTop }} aria-hidden="true"/>}
@@ -980,7 +1132,7 @@ const SectionRow = memo(function SectionRow({ entry: e, columns, expanded, index
 }) {
   // Project Progress section hierarchy (D-90): level 0 is a soft gray band, nested levels are crisp white, the number sits
   // in the leading column, the chevron + name + muted count step in by depth, and there is no late indicator on the right.
-  return <div ref={measure} data-index={index} aria-rowindex={index === undefined ? undefined : index + 2}
+  return <div ref={measure} data-index={index} data-mi-sec={e.key} aria-rowindex={index === undefined ? undefined : index + 2}
     role="row" className="mi-gh" data-depth={Math.min(e.depth, 3)}><div role="rowheader" aria-colspan={columns} className="mi-grp" style={{ ['--depth' as string]: e.depth }}>
     <span className="mi-grp-no" aria-hidden={!e.no || undefined}>{e.no}</span>
     <div className="mi-grp-main">
@@ -1642,6 +1794,7 @@ interface PanelProps {
   onToggleOmit: (item: MatItem) => void
   onNote: (id: string, team: Team, body: string) => Promise<void>
   onOpenSource: (id: string) => void
+  onAddPhotos: (item: MatItem, set: ImageSet, nextRefs: string[], uploadedRefs: string[]) => Promise<void>
 }
 function Panel(props: PanelProps) {
   const { item, onClose } = props
@@ -1718,15 +1871,18 @@ function Panel(props: PanelProps) {
   </motion.aside>
 }
 
-function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, onPlan, onQty, onSub, onProc, onBatches, onSkipSample, onToggleOmit, onNote, onOpenSource, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
+function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, onPlan, onQty, onSub, onProc, onBatches, onSkipSample, onToggleOmit, onNote, onOpenSource, onAddPhotos, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
   const sub = submissionOf(item), proc = procurementOf(item), q = qtyOf(item), owner = ctx.ownerOf(text(item, 'pic'))
   const [team, setTeam] = useState<Team>('purchase')
   const [draft, setDraft] = useState('')
   const [edge, setEdge] = useState(false)
+  const [uploading, setUploading] = useState<ImageSet | null>(null)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const [dragOver, setDragOver] = useState<ImageSet | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const thisWeek = remarks[remarkKey(item.id, team, week)] ?? ''
   useEffect(() => { setDraft(thisWeek) }, [item.id, team, thisWeek])
-  useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0 }, [item.id])
+  useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; setPhotoError(null); setDragOver(null) }, [item.id])
   const thread = (ctx.notes.get(item.id) ?? []).filter((n) => n.team === team && n.week !== week)
   const thisWeekBy = (ctx.notes.get(item.id) ?? []).find((n) => n.team === team && n.week === week)?.by
   const history = ctx.activity.filter((l) => l.itemId === item.id).slice(0, 12)
@@ -1753,6 +1909,49 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
   ]
   const photos = sets[0]!.refs.length + sets[1]!.refs.length
   const name = text(item, 'description') || codeOf(item)
+  const uploadFiles = async (set: ImageSet, files: File[]) => {
+    if (files.length === 0 || uploading) return
+    const target = item
+    const current = effectiveImages(target, set)
+    if (current.length >= MAX_IMAGES_PER_SET) {
+      setPhotoError(`You can attach at most ${MAX_IMAGES_PER_SET} photos per group.`)
+      return
+    }
+    setPhotoError(null)
+    setUploading(set)
+    const uploaded: string[] = []
+    try {
+      let count = current.length
+      for (const file of files) {
+        if (count >= MAX_IMAGES_PER_SET) {
+          setPhotoError(`You can attach at most ${MAX_IMAGES_PER_SET} photos per group.`)
+          break
+        }
+        const ref = await uploadMatImage(target.id, set, file)
+        uploaded.push(ref)
+        count += 1
+      }
+      if (uploaded.length > 0) {
+        await onAddPhotos(target, set, [...current, ...uploaded], uploaded)
+      }
+    } catch (err) {
+      if (uploaded.length > 0) void deleteMatImages(uploaded)
+      setPhotoError(err instanceof Error && err.message ? err.message : 'Could not upload photo.')
+    } finally {
+      setUploading(null)
+    }
+  }
+  const onFilePick = (set: ImageSet) => (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (files.length) void uploadFiles(set, files)
+  }
+  const onCardDrop = (set: ImageSet) => (e: DragEvent<HTMLElement>) => {
+    e.preventDefault()
+    setDragOver((cur) => cur === set ? null : cur)
+    const files = Array.from(e.dataTransfer?.files ?? [])
+    if (files.length) void uploadFiles(set, files)
+  }
   const popBtn = (type: PopType, opts?: PopOpts) => (e: ReactMouseEvent<HTMLButtonElement>) => ctx.openPop(type, item.id, e.currentTarget, opts)
   return <>
     <div className="mi-ph" onPointerDown={onGrab}>
@@ -1808,25 +2007,49 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onDate, 
     </div>
     <div className="mi-edge" data-on={edge || undefined}/>
     <div className="mi-pbody" ref={bodyRef} onScroll={(e) => setEdge(e.currentTarget.scrollTop > 2)}>
-      {photos > 0 && <div className="mi-sec mi-photos">
-        <h4>Photos<span className="mi-spacer"/><span className="mi-faint">{photos} {photos === 1 ? 'photo' : 'photos'}</span></h4>
+      <div className="mi-sec mi-photos">
+        <h4>Photos<span className="mi-spacer"/><span className="mi-faint">{photos > 0 ? `${photos} ${photos === 1 ? 'photo' : 'photos'}` : 'No photos'}</span></h4>
         <div className="mi-photo-grid">
-          {sets.map((set) => <section key={set.key} className="mi-photo-card" data-set={set.key} aria-label={set.title}>
-            <header className="mi-photo-ch">
-              <span className="mi-photo-k" data-set={set.key}>{set.title}</span>
-              <span className="mi-faint">{set.refs.length ? set.refs.length : 'None'}</span>
-            </header>
-            {set.refs.length > 0 ? <ul className="mi-gallery">
-              {set.refs.map((ref, i) => <li key={`${ref}:${i}`}>
-                <button type="button" className="mi-gallery-btn" data-set={set.key} aria-label={`View ${set.title.toLowerCase()} ${i + 1} of ${set.refs.length}`}
-                  onClick={() => ctx.actions.openPicture({ ref, alt: `${name} · ${set.title.toLowerCase()}`, itemId: item.id })}>
-                  <Photo src={ref}/>
-                </button>
-              </li>)}
-            </ul> : <p className="mi-photo-empty">{set.hint}</p>}
-          </section>)}
+          {sets.map((set) => {
+            const busy = uploading === set.key
+            const disabled = !!uploading || set.refs.length >= MAX_IMAGES_PER_SET
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Drag-and-drop file target; click and keyboard users use the file input label inside.
+            return <section key={set.key} className="mi-photo-card" data-set={set.key}
+              data-dragover={dragOver === set.key || undefined} aria-label={set.title}
+              onDragOver={(e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDragOver(set.key) } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver((cur) => cur === set.key ? null : cur) }}
+              onDrop={onCardDrop(set.key)}>
+              <header className="mi-photo-ch">
+                <span className="mi-photo-k" data-set={set.key}>{set.title}</span>
+                <span className="mi-faint">{set.refs.length ? (set.refs.length >= MAX_IMAGES_PER_SET ? `${set.refs.length}/${MAX_IMAGES_PER_SET}` : set.refs.length) : 'None'}</span>
+              </header>
+              {set.refs.length > 0 ? <ul className="mi-gallery">
+                {set.refs.map((ref, i) => <li key={`${ref}:${i}`}>
+                  <button type="button" className="mi-gallery-btn" data-set={set.key} aria-label={`View ${set.title.toLowerCase()} ${i + 1} of ${set.refs.length}`}
+                    onClick={() => ctx.actions.openPicture({ ref, alt: `${name} · ${set.title.toLowerCase()}`, itemId: item.id })}>
+                    <Photo src={ref}/>
+                  </button>
+                </li>)}
+                {set.refs.length < MAX_IMAGES_PER_SET && <li>
+                  <label className="mi-photo-add-tile" aria-disabled={disabled || undefined}>
+                    <ImagePlus size={16} aria-hidden="true"/>
+                    <span>{busy ? 'Uploading…' : 'Add'}</span>
+                    <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" multiple
+                      aria-label={`Add ${set.title} photo`} disabled={disabled} onChange={onFilePick(set.key)}/>
+                  </label>
+                </li>}
+              </ul> : <label className="mi-photo-drop" aria-disabled={disabled || undefined}>
+                <ImagePlus size={16} aria-hidden="true"/>
+                <b>{busy ? 'Uploading…' : 'Add photo'}</b>
+                <span>{set.hint}</span>
+                <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" multiple
+                  aria-label={`Add ${set.title} photo`} disabled={disabled} onChange={onFilePick(set.key)}/>
+              </label>}
+            </section>
+          })}
         </div>
-      </div>}
+        {photoError && <p className="mi-photo-err" role="alert">{photoError}</p>}
+      </div>
       {omitted && <div className="mi-omit-banner" role="note">
         <div className="mi-omit-banner-tx">
           <b>Omitted</b>

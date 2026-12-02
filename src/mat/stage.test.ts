@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { batchesPatch, nextOf, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch } from './stage'
+import { batchesPatch, nextOf, nextSectionNo, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch } from './stage'
 import { effective } from './formulas'
 import type { MatItem } from './types'
 
@@ -279,4 +279,26 @@ test('reverting edits back to original week values clears the Changed indicator,
   // Removing Batch 2 when Batch 1 has no batch-only ISO actuals collapses `batches` to null.
   const split = { ...item({ poActual: '2026-10-01' }, [10, 10, 0]), edits: { batches: [{ id: 'b1', qty: 6 }, { id: 'b2', qty: 4 }] } }
   expect(batchesPatch(split, [{ id: 'b1', qty: 6 }], '2026-11-25')).toMatchObject({ batches: null })
+})
+
+test('nextSectionNo suggests sequential numbers and sectionTree marks app-created sections (D-110)', () => {
+  const sec = (id: string, pos: number, level: number, no: string, name: string): MatItem =>
+    ({ id, package: 'bp03', sheet: 'id', pos, kind: 'section', edits: {}, updatedAt: '', data: { cols: { no, description: name }, cells: {}, level } })
+  const rows = [
+    sec('s1', 1, 0, '1', 'Wall Finishing'),
+    sec('s11', 2, 1, '1.1', 'GF Lobby'),
+    sec('s111', 3, 2, '1.1.1', 'Stone/Marble'),
+    sec('bp03-id-sec-1', 4, 2, '1.1.2', 'Wallpaper'),
+    sec('s12', 5, 1, '1.2', 'GF WC'),
+    sec('s2', 6, 0, '2', 'Floor Finishing'),
+  ]
+  const { sections } = sectionTree(rows)
+  expect(sections.find((s) => s.id === 's111')?.appCreated).toBe(false)
+  expect(sections.find((s) => s.id === 'bp03-id-sec-1')?.appCreated).toBe(true)
+
+  const roots = sections.filter((s) => s.parent === null)
+  expect(nextSectionNo(null, roots)).toBe('3')
+  expect(nextSectionNo(sections[0]!, sections.filter((s) => s.parent === 's1'))).toBe('1.3')
+  expect(nextSectionNo(sections[1]!, sections.filter((s) => s.parent === 's11'))).toBe('1.1.3')
+  expect(nextSectionNo(sections[4]!, [])).toBe('1.2.1')
 })

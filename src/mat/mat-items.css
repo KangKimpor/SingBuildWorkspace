@@ -177,7 +177,35 @@
 /* The column header (D-71) sticks under the toolbar while the rows scroll. It sits outside the rows' sideways scroller
    (a scroll container would pin it to itself instead of the page), and that scroller moves it sideways in step. The list
    card clips with overflow: clip, which keeps the rounded corners without becoming a scroll container. */
-.mi-lh-wrap { position: sticky; top: var(--mi-stick, 0px); z-index: 4; overflow: hidden; background: var(--bg-raised, #fff); box-shadow: inset 0 -0.5px 0 var(--mi-sep); }
+.mi-lh-wrap { position: sticky; top: var(--mi-stick, 0px); z-index: 4; overflow: visible; }
+.mi-lh-clip { overflow: hidden; background: var(--bg-raised, #fff); box-shadow: inset 0 -0.5px 0 var(--mi-sep); }
+.mi-sticky-ctx {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 1;
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 12px; box-sizing: border-box;
+  background: var(--bg-raised, #fff); border-bottom: 1px solid rgb(0 0 0 / 0.08);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.04); font-size: 12.5px;
+}
+.mi-sticky-trail { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
+.mi-sticky-item { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.mi-sticky-item:last-child { flex: 1 1 auto; }
+.mi-sticky-sep { flex: none; color: var(--mi-ink-3); opacity: 0.7; }
+.mi-sticky-seg {
+  display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%;
+  padding: 3px 7px; border: 0; border-radius: 7px; background: transparent;
+  font: inherit; font-size: 12px; font-weight: 550; color: var(--mi-ink-2); cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.mi-sticky-seg:hover { background: var(--mi-fill); color: var(--mi-ink); }
+.mi-sticky-seg[data-leaf] { font-weight: 700; color: var(--mi-ink); background: var(--mi-fill); }
+.mi-sticky-seg[data-leaf]:hover { background: var(--mi-fill-2); }
+.mi-sticky-no { flex: none; color: var(--mi-ink-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mi-sticky-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mi-sticky-n { flex: none; font-size: 11.5px; font-weight: 600; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
+.mi-sticky-fold {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0;
+  border-radius: 7px; background: transparent; color: var(--mi-ink-3); cursor: pointer;
+}
+.mi-sticky-fold:hover { background: var(--mi-fill); color: var(--mi-ink); }
 .mi-list-body { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .mi-lh { height: 34px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); will-change: transform; }
 /* Section headers follow the workbook's nesting: each level steps in by 20 px and gets a little quieter, so
@@ -1598,13 +1626,41 @@ div.mi-tlp-row { cursor: default; }
 .mi-photos { display: block; gap: 0; }
 .mi-photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .mi-photo-card {
+  --set: #0066cc;
   display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 11px 12px 12px;
-  border-radius: 14px; background: #f5f5f7;
+  border-radius: 14px; background: #f5f5f7; transition: background-color 140ms ease, box-shadow 140ms ease;
 }
+.mi-photo-card[data-set='sample'] { --set: #248a3d; }
+.mi-photo-card[data-dragover] { background: color-mix(in srgb, var(--set) 8%, #fff); box-shadow: inset 0 0 0 1.5px var(--set); }
 .mi-photo-ch { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; }
 .mi-photo-ch .mi-photo-k { font-size: 12px; font-weight: 650; }
 .mi-photo-card .mi-gallery { margin: 0; padding: 0 0 2px; gap: 8px; scroll-padding-inline: 0; }
 .mi-photo-card .mi-gallery-btn { width: 88px; height: 88px; border-radius: 10px; }
+.mi-photo-add-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 88px; height: 88px; box-sizing: border-box; padding: 6px; border-radius: 10px;
+  background: #fff; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.14);
+  color: var(--set); font-size: 11.5px; font-weight: 600; cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 90ms ease-out;
+}
+.mi-photo-add-tile:hover:not([aria-disabled='true']) { background: color-mix(in srgb, var(--set) 6%, #fff); box-shadow: inset 0 0 0 1.5px var(--set); }
+.mi-photo-add-tile:active:not([aria-disabled='true']) { transform: scale(0.97); }
+.mi-photo-add-tile:has(:focus-visible) { outline: 2px solid var(--mi-accent); outline-offset: 2px; }
+.mi-photo-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 88px; padding: 12px 10px; box-sizing: border-box; border-radius: 10px;
+  background: #fff; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.12);
+  text-align: center; cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 90ms ease-out;
+}
+.mi-photo-drop svg { color: var(--set); }
+.mi-photo-drop b { font-size: 12px; font-weight: 650; color: var(--set); }
+.mi-photo-drop span { font-size: 11px; color: var(--mi-ink-3); }
+.mi-photo-drop:hover:not([aria-disabled='true']) { background: color-mix(in srgb, var(--set) 5%, #fff); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--set) 55%, transparent); }
+.mi-photo-drop:active:not([aria-disabled='true']) { transform: scale(0.985); }
+.mi-photo-drop:has(:focus-visible) { outline: 2px solid var(--mi-accent); outline-offset: 2px; }
+:is(.mi-photo-add-tile, .mi-photo-drop)[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+.mi-photo-err { margin: 8px 0 0; font-size: 12px; font-weight: 500; color: #d70015; }
 .mi-photo-empty { margin: 0; padding: 24px 6px; font-size: 11.5px; color: var(--mi-ink-3); text-align: center; }
 
 /* Timeline cards: uniform 10px rhythm and internal padding aligned with Status, Photos, Notes and Details cards. */
@@ -2198,7 +2254,7 @@ div.mi-tlp-row { cursor: default; }
 .mi-row::after { height: var(--mi-hair); }
 .mi-gh[data-depth='0'] { box-shadow: inset 0 var(--mi-hair) 0 var(--mi-sep), inset 0 calc(-1 * var(--mi-hair)) 0 var(--mi-sep); }
 .mi-list-body > .mi-gh[data-depth='0']:first-child { box-shadow: inset 0 calc(-1 * var(--mi-hair)) 0 var(--mi-sep); }
-.mi-lh-wrap { box-shadow: inset 0 calc(-1 * var(--mi-hair)) 0 var(--mi-sep); }
+.mi-lh-clip { box-shadow: inset 0 calc(-1 * var(--mi-hair)) 0 var(--mi-sep); }
 .mi-thumb { box-shadow: inset 0 0 0 var(--mi-hair) rgb(0 0 0 / 0.08); }
 .mi-tx-g + .mi-tx-g { box-shadow: inset 0 var(--mi-hair) 0 var(--mi-sep); }
 

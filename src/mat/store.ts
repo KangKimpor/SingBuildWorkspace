@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportingDate, weekStart } from '@/nbc/submissions'
-import { createMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
-import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput } from './api'
+import { createMatItem, createMatSection, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput, NewMatSectionInput } from './api'
 import { devDataset } from './devData'
 import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
 
@@ -98,6 +98,44 @@ function mergeItems(items: MatItem[], changed: MatItem[]) {
   const byId = new Map(items.map((i) => [i.id, i]))
   for (const i of changed) byId.set(i.id, i)
   return [...byId.values()].sort((a, b) => (a.sheet < b.sheet ? -1 : a.sheet > b.sheet ? 1 : a.pos - b.pos))
+}
+function insertIntoSheet(items: MatItem[], sheet: Sheet, parentId: string | null, inserted: MatItem): { items: MatItem[]; inserted: MatItem } {
+  const sheetRows = items.filter((i) => i.sheet === sheet)
+  let insertPos = inserted.pos
+  let parent: MatItem | undefined
+  let secEnd: number | null = null
+  if (parentId) {
+    parent = sheetRows.find((r) => r.id === parentId && r.kind === 'section')
+    if (parent) {
+      if (parent.data.end !== undefined) {
+        secEnd = parent.data.end
+      } else {
+        const parentLevel = parent.data.level ?? 0
+        const nextSec = sheetRows.find((r) => r.kind === 'section' && r.pos > parent!.pos && (r.data.level ?? 0) <= parentLevel)
+        secEnd = nextSec ? nextSec.pos - 1 : Math.max(parent.pos, ...sheetRows.map((r) => r.pos))
+      }
+      if (inserted.pos === 999999) insertPos = secEnd + 1
+    }
+  } else if (inserted.pos === 999999) {
+    insertPos = sheetRows.reduce((m, r) => Math.max(m, r.pos), 0) + 1
+  }
+  const newRow: MatItem = inserted.kind === 'section' && inserted.pos === 999999
+    ? { ...inserted, pos: insertPos, data: { ...inserted.data, level: parent ? (parent.data.level ?? 0) + 1 : 0, end: insertPos } }
+    : { ...inserted, pos: insertPos }
+  const shifted = items.map((r) => {
+    if (r.sheet !== sheet) return r
+    const wasPos = r.pos
+    let next = r
+    if (parent && wasPos >= insertPos) next = { ...next, pos: wasPos + 1 }
+    if (
+      parent && secEnd !== null && next.kind === 'section' && next.data.end !== undefined
+      && ((wasPos <= parent.pos && next.data.end >= secEnd) || (wasPos >= insertPos && next.data.end >= insertPos))
+    ) {
+      next = { ...next, data: { ...next.data, end: next.data.end + 1 } }
+    }
+    return next
+  })
+  return { items: mergeItems(shifted, [newRow]), inserted: newRow }
 }
 function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
   const sameWeek = !!base && base.week === loaded.week
@@ -440,38 +478,23 @@ export function useMat(pkg: Pkg) {
   const addItem = useCallback(async (input: Omit<NewMatItemInput, 'package'>) => {
     const created = await createMatItem({ package: pkg, ...input })
     const cur = loaded()
-    const sheetRows = cur.items.filter((i) => i.sheet === input.sheet)
-    let insertPos = created.item.pos
-    let secEnd: number | null = null
-    if (input.sectionId) {
-      const sec = sheetRows.find((r) => r.id === input.sectionId && r.kind === 'section')
-      if (sec) {
-        if (sec.data.end !== undefined) {
-          secEnd = sec.data.end
-        } else {
-          const nextSec = sheetRows.find((r) => r.kind === 'section' && r.pos > sec.pos)
-          secEnd = nextSec ? nextSec.pos - 1 : Math.max(sec.pos, ...sheetRows.map((r) => r.pos))
-        }
-        if (created.item.pos === 999999) insertPos = secEnd + 1
-      }
-    } else if (created.item.pos === 999999) {
-      insertPos = sheetRows.reduce((m, r) => Math.max(m, r.pos), 0) + 1
-    }
-    const newItem: MatItem = { ...created.item, pos: insertPos }
-    const shifted = cur.items.map((r) => {
-      if (r.sheet !== input.sheet) return r
-      let next = r
-      if (secEnd !== null && r.pos >= insertPos) next = { ...next, pos: next.pos + 1 }
-      if (secEnd !== null && next.kind === 'section' && next.data.end !== undefined && next.data.end >= secEnd) {
-        next = { ...next, data: { ...next.data, end: next.data.end + 1 } }
-      }
-      return next
-    })
-    let nextState: MatState = { ...cur, items: mergeItems(shifted, [newItem]) }
+    const { items: nextItems, inserted } = insertIntoSheet(cur.items, input.sheet, input.sectionId, created.item)
+    let nextState: MatState = { ...cur, items: nextItems }
     nextState = withSaved(nextState, created)
     commit(nextState)
     void writeCache(pkg, nextState)
-    return newItem
+    return inserted
+  }, [pkg, loaded, commit])
+
+  /** Adds a new section, location, or material category inside a parent section (or at the end of the sheet) (D-110). */
+  const addSection = useCallback(async (input: Omit<NewMatSectionInput, 'package'>) => {
+    const created = await createMatSection({ package: pkg, ...input })
+    const cur = loaded()
+    const { items: nextItems, inserted } = insertIntoSheet(cur.items, input.sheet, input.parentId, created.section)
+    const nextState: MatState = { ...cur, items: nextItems }
+    commit(nextState)
+    void writeCache(pkg, nextState)
+    return inserted
   }, [pkg, loaded, commit])
 
   useEffect(() => {
@@ -502,5 +525,5 @@ export function useMat(pkg: Pkg) {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
   }, [refresh])
 
-  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, resetItemWeek, addItem }
+  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, resetItemWeek, addItem, addSection }
 }

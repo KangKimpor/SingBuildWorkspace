@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
+import { createMatItem, createMatSection, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import { cache, remarkKey, useMat } from './store'
 import type { MatState } from './store'
 import type { MatItem } from './types'
 
 vi.mock('./api', () => ({
   fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
-  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(),
+  revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(), createMatSection: vi.fn(),
 }))
 
 // Sunday 15 November 2026, 10:00 in Phnom Penh: the reporting week starts 2026-11-15.
@@ -40,8 +40,11 @@ beforeEach(() => {
   vi.mocked(resetSheetWeek).mockResolvedValue({ week: WEEK, resetItems: 1, resetRemarks: 1, deletedLogs: 1 })
   vi.mocked(resetItemWeekApi).mockResolvedValue({ itemId: 'a', week: WEEK, edits: {}, updatedAt: NOW, resetRemarks: 1, deletedLogs: 1 })
   vi.mocked(createMatItem).mockResolvedValue({ item: item('new-1', 3) })
+  vi.mocked(createMatSection).mockResolvedValue({
+    section: { id: 'bp03-id-sec-1', package: 'bp03', sheet: 'id', pos: 3, kind: 'section', data: { cols: { no: '1.1', description: 'Lobby' }, cells: {}, level: 1, end: 3 }, edits: {}, updatedAt: NOW },
+  })
 })
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); for (const fn of [fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem]) vi.mocked(fn).mockReset() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); for (const fn of [fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, createMatSection]) vi.mocked(fn).mockReset() })
 
 async function mount() {
   const hook = renderHook(() => useMat('bp03'))
@@ -378,4 +381,43 @@ test('resetItemWeek reverts edits, notes, and activity from this week for only t
   expect(result.current.state?.items.find((i) => i.id === 'b')?.changedWeek).toBe(WEEK)
   expect(result.current.state?.remarks[remarkKey('b', 'pm', WEEK)]).toBe('Note B')
   expect(result.current.state?.log.map((l) => l.id)).toEqual([61])
+})
+
+test('addSection adds a location or category under a parent without corrupting sibling end bounds, and adds top-level sections (D-110)', async () => {
+  const s1: MatItem = { id: 's1', package: 'bp03', sheet: 'id', pos: 1, kind: 'section', data: { cols: { no: '1', description: 'Wall' }, cells: {}, end: 3, level: 0 }, edits: {}, updatedAt: NOW }
+  const s11: MatItem = { id: 's11', package: 'bp03', sheet: 'id', pos: 2, kind: 'section', data: { cols: { no: '1.1', description: 'Lobby' }, cells: {}, end: 3, level: 1 }, edits: {}, updatedAt: NOW }
+  const existing = item('a', 3)
+  const s2: MatItem = { id: 's2', package: 'bp03', sheet: 'id', pos: 4, kind: 'section', data: { cols: { no: '2', description: 'Floor' }, cells: {}, end: 5, level: 0 }, edits: {}, updatedAt: NOW }
+  const after = item('b', 5)
+  vi.mocked(fetchPackage).mockResolvedValue(response({ items: [s1, s11, existing, s2, after] }))
+  vi.mocked(createMatSection).mockResolvedValueOnce({
+    section: { id: 'bp03-id-sec-loc', package: 'bp03', sheet: 'id', pos: 4, kind: 'section', data: { cols: { no: '1.2', description: 'GF WC' }, cells: {}, end: 4, level: 1 }, edits: {}, updatedAt: NOW },
+  })
+  const { result } = await mount()
+  await act(async () => { await result.current.addSection({ sheet: 'id', parentId: 's1', name: 'GF WC', no: '1.2' }) })
+  expect(createMatSection).toHaveBeenCalledWith({ package: 'bp03', sheet: 'id', parentId: 's1', name: 'GF WC', no: '1.2' })
+  // Parent s1 widens to 4; child s11 MUST stay at 3 (not widened to 4); following s2 shifts pos 4->5 and end 5->6.
+  expect(result.current.state?.items.find((i) => i.id === 's1')?.data.end).toBe(4)
+  expect(result.current.state?.items.find((i) => i.id === 's11')?.data.end).toBe(3)
+  expect(result.current.state?.items.find((i) => i.id === 'bp03-id-sec-loc')?.pos).toBe(4)
+  expect(result.current.state?.items.find((i) => i.id === 's2')?.pos).toBe(5)
+  expect(result.current.state?.items.find((i) => i.id === 's2')?.data.end).toBe(6)
+  expect(result.current.state?.items.find((i) => i.id === 'b')?.pos).toBe(6)
+
+  // Adding a category inside empty GF WC (pos=4, end=4) widens s1 (end 4->5) and GF WC (end 4->5), while s2 shifts to 6..7.
+  vi.mocked(createMatSection).mockResolvedValueOnce({
+    section: { id: 'bp03-id-sec-cat', package: 'bp03', sheet: 'id', pos: 5, kind: 'section', data: { cols: { no: '1.2.1', description: 'Stone/Marble' }, cells: {}, end: 5, level: 2 }, edits: {}, updatedAt: NOW },
+  })
+  await act(async () => { await result.current.addSection({ sheet: 'id', parentId: 'bp03-id-sec-loc', name: 'Stone/Marble', no: '1.2.1' }) })
+  expect(result.current.state?.items.find((i) => i.id === 's1')?.data.end).toBe(5)
+  expect(result.current.state?.items.find((i) => i.id === 'bp03-id-sec-loc')?.data.end).toBe(5)
+  expect(result.current.state?.items.find((i) => i.id === 'bp03-id-sec-cat')?.pos).toBe(5)
+  expect(result.current.state?.items.find((i) => i.id === 's2')?.pos).toBe(6)
+
+  // Adding a top-level section appends at the end without shifting earlier sections.
+  vi.mocked(createMatSection).mockResolvedValueOnce({
+    section: { id: 'bp03-id-sec-root', package: 'bp03', sheet: 'id', pos: 8, kind: 'section', data: { cols: { no: '3', description: 'Ceiling' }, cells: {}, end: 8, level: 0 }, edits: {}, updatedAt: NOW },
+  })
+  await act(async () => { await result.current.addSection({ sheet: 'id', parentId: null, name: 'Ceiling', no: '3' }) })
+  expect(result.current.state?.items.find((i) => i.id === 'bp03-id-sec-root')?.pos).toBe(8)
 })
