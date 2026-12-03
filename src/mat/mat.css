@@ -440,3 +440,17 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-pic-other { display: flex; flex-direction: column; gap: 4px; }
 .mat-pic-back { align-self: flex-start; padding: 0; border: 0; background: none; color: #0066cc; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .mat-pic-back:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* D-117: one-tap values under a field in the MEP add form; the chosen one fills, like the overview filters. */
+.mi-add-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.mi-add-picks button { height: 26px; max-width: 100%; box-sizing: border-box; padding: 0 11px; overflow: hidden; border: 0; border-radius: 999px; background: rgb(118 118 128 / 0.1); color: #1d1d1f; font: inherit; font-size: 12px; font-weight: 550; letter-spacing: -0.005em; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease-out, color 140ms ease-out, scale 100ms ease-out; }
+.mi-add-picks button:hover { background: rgb(118 118 128 / 0.18); }
+.mi-add-picks button:active { scale: 0.96; }
+.mi-add-picks button[aria-pressed='true'] { background: #0071e3; color: #fff; }
+.mi-add-picks button:focus-visible, .mi-add-more > summary:focus-visible { outline: 2px solid #0071e3; outline-offset: 2px; }
+.mi-add-inline.mi-add-sub { align-self: flex-start; margin-top: 2px; }
+.mat-source-grid { align-items: start; }
+.mi-add-more { flex: none; }
+.mi-add-more > summary { align-self: flex-start; width: fit-content; border-radius: 6px; color: #0071e3; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.mi-add-more > .mat-field { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .mi-add-picks button { transition: none; } .mi-add-picks button:active { scale: 1; } }

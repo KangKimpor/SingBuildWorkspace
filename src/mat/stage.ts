@@ -7,17 +7,17 @@ import type { Batch, CellKey, EditableColKey, FieldKey, FieldValue, MatItem } fr
  * and cell edits through `setFields`, so the Sheet view and the export see the same values.
  */
 export const STAGES = [
-  { id: 'notsub', label: 'Not submitted', hint: 'Nothing sent to the consultant' },
-  { id: 'review', label: 'Under review', hint: 'Submitted, waiting on the consultant' },
-  { id: 'revise', label: 'Revise', hint: 'Consultant asked for a resubmission' },
-  { id: 'approved', label: 'Approved', hint: 'Ready to order' },
-  { id: 'notreq', label: 'Not required', hint: 'No submission needed, order directly' },
-  { id: 'ordered', label: 'Ordered', hint: 'PO placed, production not started' },
-  { id: 'production', label: 'In production', hint: 'Being made by the supplier' },
-  { id: 'waiting', label: 'Waiting for shipment', hint: 'Production finished, ready to ship' },
-  { id: 'shipping', label: 'Shipping', hint: 'Shipped, on the way to site' },
-  { id: 'partial', label: 'Partly on site', hint: 'Some quantity delivered' },
-  { id: 'onsite', label: 'On site', hint: 'Full quantity delivered' },
+  { id: 'notsub', label: 'Not submitted' },
+  { id: 'review', label: 'Under review' },
+  { id: 'revise', label: 'Revise' },
+  { id: 'approved', label: 'Approved' },
+  { id: 'notreq', label: 'Not required' },
+  { id: 'ordered', label: 'Ordered' },
+  { id: 'production', label: 'In production' },
+  { id: 'waiting', label: 'Waiting for shipment' },
+  { id: 'shipping', label: 'Shipping' },
+  { id: 'partial', label: 'Partly on site' },
+  { id: 'onsite', label: 'On site' },
 ] as const
 export type StageId = (typeof STAGES)[number]['id']
 export const STAGE: Record<StageId, (typeof STAGES)[number]> = Object.fromEntries(STAGES.map((s) => [s.id, s])) as never
@@ -32,7 +32,7 @@ export const SUB_STAGES = ['notsub', 'review', 'revise', 'approved', 'notreq'] a
 export type SubStage = (typeof SUB_STAGES)[number]
 export const PROC_STAGES = ['none', 'ordered', 'production', 'waiting', 'shipping', 'partial', 'onsite'] as const
 export type ProcStage = (typeof PROC_STAGES)[number]
-export const PROC_NONE = { id: 'none', label: 'Not ordered', hint: 'No purchase order yet' } as const
+export const PROC_NONE = { id: 'none', label: 'Not ordered' } as const
 
 const DAY = 864e5
 const toDay = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10))
@@ -322,7 +322,7 @@ export function sectionTree(rows: MatItem[]): SectionTree {
 }
 
 /** Suggests the next section/location/category number given a parent section and its existing direct children. */
-export function nextSectionNo(parent: SectionInfo | null, siblings: readonly SectionInfo[]): string {
+export function nextSectionNo(parent: Pick<SectionInfo, 'no'> | null, siblings: readonly Pick<SectionInfo, 'no'>[]): string {
   if (!parent) {
     let max = 0
     for (const s of siblings) {

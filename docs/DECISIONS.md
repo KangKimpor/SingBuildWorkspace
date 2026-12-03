@@ -997,3 +997,22 @@ The team found the Submission and Procurement popovers uneven and asked for no A
 
 - **Status selector date controls (`src/mat/MatItems.tsx`, `src/mat/mat-items.css`).** Missing Plan and Actual date buttons inside Submission and Procurement popovers now read `+ Plan` and `+ Actual` inside a dashed-outline rounded box instead of solid red-tinted `Set date` / `Add date` fills. Filled dates stay solid white, and a missing plan on the step due now keeps a subtle red dashed outline (`data-warn`).
 - **Unified overview header bar (`src/mat/MatItems.tsx`, `src/mat/stage.ts`, `src/mat/mat-items.css`).** Replaced the separate attention cards and Pipeline card with a single divided bar containing the four filters—renamed to **Late**, **Due in 14 days**, **Under Review**, and **Quiet for 2+ wks**—beside the inline **Pipeline** progress bar (`N of M on site · X% delivered`) and an **All stages** toggle. Stage filter pills start collapsed and expand into a tray below the bar (bordered pills for non-zero stages, muted borderless labels for zero-count stages).
+
+## D-116 Material list: section names in the level pills, quieter status popovers - December 3, 2026
+
+- **Section headers (`SectionRow`, frozen trail).** The level-coloured pill moved from the number to the section name, at the same 20 px height and 6 px corner. The number is plain grey monospace text beside it, and chevron, number and pill step in 18 px per level together, so the number no longer sits in the leading column (replaces that part of D-90 and the number chips of D-111 and D-113).
+- **No status descriptions.** "Ready to order" and the other stage descriptions are gone from the Submission and Procurement popovers and the Detail Panel cards, along with the `hint` fields in `STAGES` and the "Choose a stage to set its date." footer line.
+- **One solid capsule.** In those popovers only the current stage is solid, on a row tinted in its own hue with a matching check; the other stages are pale capsules of the same size that deepen on hover. Hairlines between rows are gone, empty-column dashes are fainter, and the keyboard focus ring hugs the capsule.
+
+## D-117 Material list: left-aligned columns, filled filter selection, MEP add form, black section numbers - December 3, 2026
+
+- **Section headers and trail.** Numbers and arrows are black (D-116 had grey numbers).
+- **Submission selector.** Not required is listed first (`SUB_LISTED`). `SUB_STAGES` keeps the track order, which decides what counts as moving a stage backward, so no behaviour changes.
+- **Overview selection.** A chosen attention filter or stage chip is filled in its own hue with white lettering, inset from the bar. The blue wash, bottom underline and focus halo are gone; keyboard focus keeps a ring.
+- **Columns.** Every List column, header and content, starts from the left (replaces the centred columns of D-78).
+- **Add material on MEP.** Profiled from the local seed, MEP materials sit flat under a system and carry a supplier (`source`), brand, short code and unit, with no location, specification or owner. The MEP form says System, shows location and category only where a system has them (a link still adds a location), suggests the next No., adds Source and one-tap sources and units taken from the sheet, and folds Area / Location detail and Specification under More details. The ID form is unchanged. No database change: `kw_mat_add_item` already accepts `source`.
+
+## D-118 Material list: the overview takes the status colours - December 3, 2026
+
+- The Pipeline bar and the stage-chip dots use the status capsules' own fills (`--st-fill`) instead of the brighter symbol hues (`--st`).
+- The four filters take status colours for their dot and chosen fill: Late is Revise red, Under Review is the Under review orange (it was purple, which reads as Approved), Quiet is the Not submitted grey. Due in 14 days is the Waiting for shipment amber, so it stays apart from Under review's orange.

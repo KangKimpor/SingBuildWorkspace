@@ -148,7 +148,6 @@ const GLYPH: Record<ChipStage, string> = {
   onsite: `${BOX}M9 14L11 16L15 12`,
 }
 const stageLabel = (stage: ChipStage) => stage === 'none' ? PROC_NONE.label : STAGE[stage].label
-const stageHint = (stage: ChipStage) => stage === 'none' ? PROC_NONE.hint : STAGE[stage].hint
 function StageIcon({ stage, size = 16 }: { stage: ChipStage; size?: number }) {
   return <svg className="mi-sicon" data-stage={stage} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={GLYPH[stage]}/></svg>
@@ -658,7 +657,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       moveTo([item.id], to, today, false)
     }}/>
 
-    {onAddItem && <AddMaterialDialog open={adding} sheet={sheet} sections={tree.sections} picOptions={owners}
+    {onAddItem && <AddMaterialDialog open={adding} sheet={sheet} sections={tree.sections} items={items} pathOf={tree.pathOf} picOptions={owners}
       onClose={() => setAdding(false)} onAdd={handleAddItem} onAddSection={onAddSection ? handleAddSection : undefined}/>}
 
     {pop && <Popover pop={pop} onClose={closePop}>
@@ -1133,8 +1132,8 @@ function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onTogg
                 {i > 0 && <ChevronRight size={12} className="mi-sticky-sep" aria-hidden="true"/>}
                 <button type="button" className="mi-sticky-seg" data-depth={Math.min(h.entry.depth, 3)} data-leaf={isLeaf || undefined}
                   title={h.entry.title} onClick={() => jumpToHeader(h.index)}>
-                  {h.entry.no && <span className="mi-sticky-no mi-no-chip">{h.entry.no}</span>}
-                  <span className="mi-sticky-name">{h.entry.name}</span>
+                  {h.entry.no && <span className="mi-lv-no">{h.entry.no}</span>}{' '}
+                  <span className="mi-sticky-name mi-lv-pill">{h.entry.name}</span>
                 </button>
               </span>
             })}
@@ -1165,17 +1164,15 @@ type HeadEntry = Extract<Entry, { kind: 'head' }>
 const SectionRow = memo(function SectionRow({ entry: e, columns, expanded, index, measure, onToggle }: {
   entry: HeadEntry; columns: number; expanded: boolean; index?: number; measure?: (el: HTMLElement | null) => void; onToggle: (key: string) => void
 }) {
-  // Project Progress section hierarchy (D-90): level 0 is a soft gray band, nested levels are crisp white, the number sits
-  // in the leading column, the chevron + name step in by depth, with no counter (D-113) and no late indicator.
+  // Project Progress section hierarchy (D-90): level 0 is a soft gray band, nested levels are crisp white. Chevron, plain
+  // number and the name in its level-coloured pill step in together by depth (D-116), with no counter (D-113) and no late indicator.
   return <div ref={measure} data-index={index} data-mi-sec={e.key} aria-rowindex={index === undefined ? undefined : index + 2}
     role="row" className="mi-gh" data-depth={Math.min(e.depth, 3)}><div role="rowheader" aria-colspan={columns} className="mi-grp" style={{ ['--depth' as string]: e.depth }}>
-    <span className="mi-grp-no" aria-hidden={!e.no || undefined}>{e.no && <span className="mi-no-chip">{e.no}</span>}</span>
-    <div className="mi-grp-main">
-      <button type="button" className="mi-grp-btn" aria-expanded={expanded} title={e.title} onClick={() => onToggle(e.key)}>
-        <ChevronDown className="mi-chev" size={12} aria-hidden="true"/>
-        <span className="mi-grp-name">{e.name}</span>
-      </button>
-    </div>
+    <button type="button" className="mi-grp-btn" aria-expanded={expanded} title={e.title} onClick={() => onToggle(e.key)}>
+      <ChevronDown className="mi-chev" size={12} aria-hidden="true"/>
+      {e.no && <span className="mi-lv-no">{e.no}</span>}{' '}
+      <span className="mi-grp-name mi-lv-pill">{e.name}</span>
+    </button>
   </div></div>
 })
 
@@ -1696,6 +1693,9 @@ function StageHead({ title, children }: { title: string; children?: ReactNode })
   </div>
 }
 
+/** The selector lists Not required first (D-117). Only the listing: SUB_STAGES stays in track order, which decides what counts as moving back. */
+const SUB_LISTED: readonly SubStage[] = ['notreq', ...SUB_STAGES.filter((id) => id !== 'notreq')]
+
 function SubPop({ item, today, onSub, act, focus }: { item: MatItem; today: string; onSub: (to: SubStage, on?: string, explicit?: boolean) => void; act: TimelineActions; focus?: StepFocus }) {
   const current: SubStage = submissionOf(item)
   const [picking, setPicking] = useState<SubStage | null>(null)
@@ -1716,15 +1716,15 @@ function SubPop({ item, today, onSub, act, focus }: { item: MatItem; today: stri
   const noSample = sample.every((s) => s.skipped), canSkip = !omitted && !sample.some((s) => s.done)
   return <>
     <StageHead title="Submission"/>
-    {SUB_STAGES.map((id) => {
+    {SUB_LISTED.map((id) => {
       const s = dated[id]
-      return <div key={id} className="mi-stagerow">
+      return <div key={id} className="mi-stagerow" data-stage={id}>
         <Opt on={id === current} autoFocus={id === current} onClick={() => {
           if (isSubBackward(current, id)) setBacking(id)
           else if (DATED_STAGES.has(id)) setPicking(id)
           else onSub(id)
         }}>
-          <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
+          <span className="mi-opt-stage"><StagePill stage={id}/></span>
         </Opt>
         <StepDates step={s?.skipped ? undefined : s} act={act} warn={!!s && due.has(s)} focus={focus}/>
       </div>
@@ -1845,15 +1845,15 @@ function ProcPop({ item, today, initialBatch, onProc, onBatchProc, act, focus }:
     {activeBatch && <BatchTabs item={item} batches={batches} active={activeBatch.id} onSelect={setScope}/>}
     {ids.map((id) => {
       const s = stepOf(id)
-      return <div key={id} className="mi-stagerow" title={activeBatch && (id === 'none' || id === 'ordered') ? 'One order for all batches' : undefined}>
+      return <div key={id} className="mi-stagerow" data-stage={id} title={activeBatch && (id === 'none' || id === 'ordered') ? 'One order for all batches' : undefined}>
         <Opt on={id === current} autoFocus={id === current} onClick={() => pick(id)}>
-          <span className="mi-opt-stage"><StagePill stage={id}/><span className="mi-opt-h">{stageHint(id)}</span></span>
+          <span className="mi-opt-stage"><StagePill stage={id}/></span>
         </Opt>
         <StepDates step={s} act={act} warn={!!s && due.has(s)} focus={focus}/>
       </div>
     })}
-    {!activeBatch ? <div className="mi-proc-foot">
-      <p>Choose a stage to set its date.</p>
+    {!activeBatch ? add && <div className="mi-proc-foot">
+      <span className="mi-spacer"/>
       {add}
     </div> : !omitted && <div className="mi-proc-foot">
       <span className="mi-stepd-k">Quantity</span>
@@ -2157,7 +2157,6 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
         <button type="button" className="mi-ph-stage" aria-haspopup="dialog" aria-label={`Submission: ${stageLabel(sub)}. Change`} onClick={popBtn('sub')}>
           <span className="mi-ph-k">Submission<ChevronDown size={12} aria-hidden="true"/></span>
           <StagePill stage={sub}/>
-          <span className="mi-ph-h">{stageHint(sub)}</span>
         </button>
         {multiBatches
           ? <div className="mi-ph-stage mi-ph-batches">
@@ -2173,7 +2172,6 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
           : <button type="button" className="mi-ph-stage" aria-haspopup="dialog" aria-label={`Procurement: ${stageLabel(proc)}. Change`} onClick={popBtn('proc')}>
               <span className="mi-ph-k">Procurement<ChevronDown size={12} aria-hidden="true"/></span>
               <StagePill stage={proc}/>
-              <span className="mi-ph-h">{stageHint(proc)}</span>
             </button>}
       </div>
     </div>

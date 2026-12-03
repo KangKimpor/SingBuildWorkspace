@@ -397,7 +397,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
     </div>
     <MatSourcePanel item={sourceItem} picOptions={options.pics} pictureOpen={!!picture}
       onClose={() => setSourceItemId(null)} onFields={onFields} onPicture={setPicture}/>
-    <AddMaterialDialog open={adding} sheet={sheet} sections={tree.sections} picOptions={options.pics}
+    <AddMaterialDialog open={adding} sheet={sheet} sections={tree.sections} items={rows.filter((r) => r.kind === 'item')} pathOf={tree.pathOf} picOptions={options.pics}
       onClose={() => setAdding(false)} onAdd={onAddItem} onAddSection={onAddSection}/>
     <MatPictureDialog picture={picture} onClose={() => setPicture(null)}
       onEditPhotos={sourceItem ? undefined : (id) => { setPicture(null); setSourceItemId(id) }}/>

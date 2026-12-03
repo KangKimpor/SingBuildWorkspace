@@ -519,8 +519,9 @@ test('List groups materials under the same nested sections as the Sheet, and col
   await row('XX-01')
   const group = (name: string) => screen.getByRole('button', { name: new RegExp(name) })
   const wallRow = group('Wall Finishing').closest('[role="row"]') as HTMLElement
-  // Project Progress hierarchy (D-90): section number in leading column, no counter (D-113) and no late indicator.
-  expect(within(wallRow).getByText('1')).toHaveClass('mi-no-chip')
+  // The name carries the level pill and the number is plain text beside it (D-116); no counter (D-113) and no late indicator.
+  expect(within(wallRow).getByText('1')).toHaveClass('mi-lv-no')
+  expect(within(wallRow).getByText('Wall Finishing')).toHaveClass('mi-lv-pill')
   expect(within(wallRow).queryByText('2')).toBeNull()
   expect(within(wallRow).queryByText(/late/i)).toBeNull()
   expect(group('L23 Club Lounge')).toHaveAttribute('title', '1 Wall Finishing › 1.1 L23 Club Lounge')
@@ -1162,4 +1163,36 @@ test('overview header bar shows renamed filters, collapsed stages toggle, and + 
   const pop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
   expect(within(pop).getAllByText('+ Plan').length).toBeGreaterThan(0)
   expect(within(pop).getAllByText('+ Actual').length).toBeGreaterThan(0)
+})
+
+test('the MEP add form is built around systems: next number, source and one-tap units (D-117)', async () => {
+  const mep = (m: MatItem): MatItem => ({ ...m, sheet: 'mep' })
+  const system: MatItem = { ...section('m1', 1, '', { level: 0, end: 2 }), sheet: 'mep', data: { cols: { no: '1', description: 'ACMV SYSTEM' }, cells: {}, level: 0, end: 2 } }
+  const fcu = mep(material('x1', 2, 'FCU', 4))
+  fcu.data = { ...fcu.data, cols: { ...fcu.data.cols, no: '1.1', unit: 'set', source: 'VMEP Sub', brand: 'Hisense' } }
+  vi.mocked(fetchPackage).mockResolvedValue(load([system, fcu]))
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'MEP Material' }))
+  await row('FCU')
+  fireEvent.click(screen.getByRole('button', { name: 'Add material' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add material' })
+  expect(within(dialog).getByLabelText('System')).toHaveValue('m1')
+  expect(within(dialog).queryByLabelText('Location')).toBeNull()
+  expect(within(dialog).queryByLabelText('Owner (PIC)')).toBeNull()
+  expect(within(dialog).getByLabelText('No.')).toHaveValue('1.2')
+  fireEvent.change(within(dialog).getByLabelText('Description *'), { target: { value: 'FCU valves' } })
+  fireEvent.click(within(within(dialog).getByRole('group', { name: 'Common sources' })).getByRole('button', { name: 'VMEP Sub' }))
+  fireEvent.click(within(within(dialog).getByRole('group', { name: 'Common units' })).getByRole('button', { name: 'set' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add material' }))
+  await waitFor(() => expect(createMatItem).toHaveBeenCalledWith(expect.objectContaining({
+    sheet: 'mep', sectionId: 'm1',
+    cols: expect.objectContaining({ description: 'FCU valves', no: '1.2', source: 'VMEP Sub', unit: 'set' }),
+  })))
+})
+
+test('the Submission selector lists Not required first without changing the track order (D-117)', async () => {
+  open()
+  fireEvent.click(within(await row('XX-01')).getByRole('button', { name: /^Submission: / }))
+  const pop = await screen.findByRole('dialog', { name: 'Change submission stage' })
+  expect([...pop.querySelectorAll('.mi-stagerow[data-stage]')].map((el) => el.getAttribute('data-stage'))).toEqual(['notreq', 'notsub', 'review', 'revise', 'approved'])
 })

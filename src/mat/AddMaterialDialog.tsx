@@ -4,11 +4,11 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowLeft, CalendarDays, X } from '@/components/icons'
 import type { NewMatItemInput, NewMatSectionInput } from './api'
 import { PicField } from './PicField'
-import { MAX_LONG_TEXT, MAX_SHORT_TEXT, parseInput, parseTextInput } from './formulas'
+import { MAX_LONG_TEXT, MAX_SHORT_TEXT, effectiveCol, formatCol, parseInput, parseTextInput } from './formulas'
 import { nextSectionNo } from './stage'
-import type { SectionInfo } from './stage'
+import type { SectionInfo, SectionTree } from './stage'
 import { MS_STATUS_OPTIONS } from './types'
-import type { MatItem, Sheet } from './types'
+import type { EditableColKey, MatItem, Sheet } from './types'
 
 export type AddMode = 'material' | 'category' | 'location'
 
@@ -16,25 +16,57 @@ export interface AddMaterialDialogProps {
   open: boolean
   sheet: Extract<Sheet, 'id' | 'mep'>
   sections: SectionInfo[]
+  /** This sheet's materials and where each sits: the MEP form numbers the next one and suggests what the sheet already uses. */
+  items: MatItem[]
+  pathOf: SectionTree['pathOf']
   picOptions: string[]
   onClose: () => void
   onAdd: (input: Omit<NewMatItemInput, 'package'>) => Promise<MatItem>
   onAddSection?: (input: Omit<NewMatSectionInput, 'package'>) => Promise<MatItem>
 }
 
-export function AddMaterialDialog({ open, sheet, sections, picOptions, onClose, onAdd, onAddSection }: AddMaterialDialogProps) {
+const valueOf = (item: MatItem, col: EditableColKey) => formatCol(effectiveCol(item, col)).trim()
+
+/** The values a column already holds, most used first; spellings that differ only in case count as one. */
+function usedValues(items: MatItem[], col: EditableColKey): string[] {
+  const seen = new Map<string, Map<string, number>>()
+  for (const item of items) {
+    const value = valueOf(item, col)
+    if (!value || value.length > 40) continue
+    const spellings = seen.get(value.toLowerCase()) ?? new Map<string, number>()
+    spellings.set(value, (spellings.get(value) ?? 0) + 1)
+    seen.set(value.toLowerCase(), spellings)
+  }
+  const count = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0)
+  return [...seen.values()].sort((a, b) => count(b) - count(a)).map((m) => [...m].sort((a, b) => b[1] - a[1])[0]![0])
+}
+
+const MEP_UNITS = ['m', 'nr', 'set', 'pcs', 'm2']
+
+/** One-tap values under a field; tapping the chosen one clears it. */
+function Picks({ label, options, value, onPick }: { label: string; options: string[]; value: string; onPick: (v: string) => void }) {
+  if (!options.length) return null
+  return <div className="mi-add-picks" role="group" aria-label={label}>
+    {options.map((o) => <button key={o} type="button" aria-pressed={value === o} onClick={() => onPick(value === o ? '' : o)}>{o}</button>)}
+  </div>
+}
+
+export function AddMaterialDialog({ open, sheet, sections, items, pathOf, picOptions, onClose, onAdd, onAddSection }: AddMaterialDialogProps) {
   return <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose() }}>
     <Dialog.Portal>
       <Dialog.Overlay className="mat-scrim"/>
       <Dialog.Content className="mat-source-panel mi-add-dialog" aria-describedby={undefined}>
-        {open && <AddMaterialForm sheet={sheet} sections={sections} picOptions={picOptions}
+        {open && <AddMaterialForm sheet={sheet} sections={sections} items={items} pathOf={pathOf} picOptions={picOptions}
           onClose={onClose} onAdd={onAdd} onAddSection={onAddSection}/>}
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>
 }
 
-function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSection }: Omit<AddMaterialDialogProps, 'open'>) {
+function AddMaterialForm({ sheet, sections, items, pathOf, picOptions, onClose, onAdd, onAddSection }: Omit<AddMaterialDialogProps, 'open'>) {
+  // MEP is flat: materials sit straight under a system, with a supplier and no owner (D-117).
+  const mep = sheet === 'mep'
+  const group = mep ? 'system' : 'section', Group = mep ? 'System' : 'Section'
   const { byId, childrenByParent, roots, hasLocations, hasCategories } = useMemo(() => {
     const map = new Map<string, SectionInfo>()
     const children = new Map<string | null, SectionInfo[]>()
@@ -68,6 +100,8 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
   const [description, setDescription] = useState('')
   const [code, setCode] = useState('')
   const [no, setNo] = useState('')
+  const [noEdited, setNoEdited] = useState(false)
+  const [source, setSource] = useState('')
   const [pic, setPic] = useState('')
   const [location, setLocation] = useState('')
   const [brand, setBrand] = useState('')
@@ -167,6 +201,18 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
   }
 
   const targetSectionId = subCategoryId || categoryId || locationId || rootId || null
+  const nextItemNo = useMemo(() => {
+    const parent = targetSectionId ? byId.get(targetSectionId) : undefined
+    if (!mep || !parent?.no) return ''
+    const inside = items.filter((i) => pathOf.get(i.id)?.at(-1)?.id === parent.id).map((i) => ({ no: valueOf(i, 'no') }))
+    return nextSectionNo(parent, [...(childrenByParent.get(parent.id) ?? []), ...inside])
+  }, [mep, targetSectionId, byId, childrenByParent, items, pathOf])
+  const itemNo = mep && !noEdited ? nextItemNo : no
+  const used = useMemo(() => {
+    if (!mep) return { units: [], sources: [], brands: [] }
+    const units = usedValues(items, 'unit').filter((u) => u !== '%')
+    return { units: (units.length ? units : MEP_UNITS).slice(0, 5), sources: usedValues(items, 'source'), brands: usedValues(items, 'brand') }
+  }, [mep, items])
   const categoryParentId = hasLocations ? (locationId || null) : (rootId || null)
   const categoryMissingParent = hasLocations ? !locationId : !rootId
 
@@ -183,11 +229,11 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
       const p = byId.get(parentId)
       if (p) parts.push(p.label)
     }
-    const cleanName = secName.trim() || (mode === 'category' ? 'New category' : rootId ? 'New location' : 'New section')
+    const cleanName = secName.trim() || (mode === 'category' ? 'New category' : rootId ? 'New location' : `New ${group}`)
     const cleanNo = secNo.trim()
     parts.push([cleanNo, cleanName].filter(Boolean).join(' '))
     return parts
-  }, [mode, categoryParentId, rootId, hasLocations, byId, secName, secNo])
+  }, [mode, categoryParentId, rootId, hasLocations, byId, secName, secNo, group])
 
   const canSubmit = mode === 'material'
     ? description.trim().length > 0 && !saving
@@ -197,7 +243,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
     ? 'Add material'
     : mode === 'category'
     ? 'Add material category'
-    : rootId ? 'Add location' : 'Add section'
+    : rootId ? 'Add location' : `Add ${group}`
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -220,7 +266,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
         return
       }
       if (mode === 'category' && categoryMissingParent) {
-        setError(hasLocations ? 'Select or add a location first.' : 'Select or add a section first.')
+        setError(hasLocations ? 'Select or add a location first.' : `Select or add a ${group} first.`)
         return
       }
       const parentId = mode === 'category' ? categoryParentId : (rootId || null)
@@ -242,9 +288,9 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
       cols.description = parseTextInput(description, MAX_LONG_TEXT)
       if (!cols.description) { setError('Enter a material description.'); return }
       const shortFields: [keyof NewMatItemInput['cols'], string][] = [
-        ['no', no], ['code', code], ['location', location], ['brand', brand], ['unit', unit], ['msStatus', msStatus],
+        ['no', itemNo], ['code', code], ['location', location], ['brand', brand], ['unit', unit], ['msStatus', msStatus],
       ]
-      if (sheet !== 'mep') shortFields.push(['pic', pic])
+      shortFields.push(mep ? ['source', source] : ['pic', pic])
       for (const [k, raw] of shortFields) {
         const clean = parseTextInput(raw, MAX_SHORT_TEXT)
         if (clean) cols[k] = clean
@@ -279,6 +325,42 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
     }
   }
 
+  const statusField = <label className="mat-field">
+    <span>Submission status</span>
+    <select value={msStatus} onChange={(e) => setMsStatus(e.target.value)}>
+      {MS_STATUS_OPTIONS.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+    </select>
+  </label>
+  const planDates = <div className="mi-add-plans">
+    <div className="mi-add-plans-h"><CalendarDays size={13} aria-hidden="true"/><span>Key plan dates</span><small>Tracks late & due alerts</small></div>
+    <div className="mi-add-plans-grid">
+      <label className="mat-field">
+        <span>Submission plan</span>
+        <input type="date" value={msPlan} onChange={(e) => setMsPlan(e.target.value)}/>
+      </label>
+      <label className="mat-field">
+        <span>Order plan</span>
+        <input type="date" value={poPlan} onChange={(e) => setPoPlan(e.target.value)}/>
+      </label>
+      <label className="mat-field">
+        <span>Arrival plan</span>
+        <input type="date" value={arrPlan} onChange={(e) => setArrPlan(e.target.value)}/>
+      </label>
+    </div>
+  </div>
+  const totalField = <label className="mat-field">
+    <span>BOQ Quantity</span>
+    <input inputMode="decimal" placeholder="e.g. 250 or As per BOQ" value={total} maxLength={60} onChange={(e) => setTotal(e.target.value)}/>
+  </label>
+  const areaField = <label className="mat-field">
+    <span>Area / Location detail</span>
+    <input placeholder="e.g. Lift lobby, male WC" value={location} maxLength={MAX_SHORT_TEXT} onChange={(e) => setLocation(e.target.value)}/>
+  </label>
+  const specField = <label className="mat-field">
+    <span>Specification</span>
+    <textarea rows={2} value={spec} maxLength={MAX_LONG_TEXT} onChange={(e) => setSpec(e.target.value)}/>
+  </label>
+
   return <>
     <div className="mat-source-head">
       <div>
@@ -296,25 +378,28 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
     <form id={formId} className="mat-source-body" onSubmit={(e) => void handleSubmit(e)}>
       {mode === 'material' && <>
         <div className="mi-add-place">
-          <div className="mi-add-place-h">
+          {!mep && <div className="mi-add-place-h">
             <span>Placement</span>
             <small title={placementTrail.join(' › ') || 'End of sheet'}>
               {placementTrail.length ? placementTrail.join(' › ') : 'End of sheet'}
             </small>
-          </div>
+          </div>}
           <div className="mat-field">
             <div className="mi-add-field-h">
-              <label htmlFor={`${formId}-sec`}>Section</label>
+              <label htmlFor={`${formId}-sec`}>{Group}</label>
               {onAddSection && <button type="button" className="mi-add-inline" onClick={() => openPage('location', '')}>
-                + New section
+                + New {group}
               </button>}
             </div>
             <select id={`${formId}-sec`} value={rootId} onChange={(e) => selectRoot(e.target.value)}>
               {roots.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              <option value="">No section (end of sheet)</option>
+              <option value="">No {group} (end of sheet)</option>
             </select>
+            {mep && rootId && !rootLocations.length && onAddSection && <button type="button" className="mi-add-inline mi-add-sub" onClick={() => openPage('location')}>
+              + Add a location in this system
+            </button>}
           </div>
-          {rootId && (rootLocations.length > 0 || hasLocations || !!onAddSection) && (
+          {rootId && (rootLocations.length > 0 || (!mep && (hasLocations || !!onAddSection))) && (
             <div className="mat-field">
               <div className="mi-add-field-h">
                 <label htmlFor={`${formId}-loc`}>Location</label>
@@ -367,71 +452,71 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
         </div>
         <label className="mat-field">
           <span>Description *</span>
-          <textarea rows={2} required autoFocus placeholder="e.g. Porcelain floor tile 600×600" value={description} maxLength={MAX_LONG_TEXT}
+          <textarea rows={2} required autoFocus placeholder={mep ? 'e.g. Fan Coil Unit (FCU)' : 'e.g. Porcelain floor tile 600×600'} value={description} maxLength={MAX_LONG_TEXT}
             onChange={(e) => { setDescription(e.target.value); setError(null) }}/>
         </label>
         <div className="mat-source-grid">
           <label className="mat-field">
             <span>Code</span>
-            <input className="mat-source-mono" placeholder="e.g. ID-FL-12" value={code} maxLength={MAX_SHORT_TEXT} onChange={(e) => setCode(e.target.value)}/>
+            <input className="mat-source-mono" placeholder={mep ? 'e.g. FCU' : 'e.g. ID-FL-12'} value={code} maxLength={MAX_SHORT_TEXT} onChange={(e) => setCode(e.target.value)}/>
           </label>
           <label className="mat-field">
             <span>No.</span>
-            <input placeholder="Optional" value={no} maxLength={MAX_SHORT_TEXT} onChange={(e) => setNo(e.target.value)}/>
+            <input className={mep ? 'mat-source-mono' : undefined} placeholder="Optional" value={itemNo} maxLength={MAX_SHORT_TEXT}
+              onChange={(e) => { setNo(e.target.value); setNoEdited(true) }}/>
           </label>
         </div>
-        <div className="mat-source-grid">
-          {sheet !== 'mep' && <>
+        {mep ? <>
+          <div className="mat-source-grid">
+            <label className="mat-field">
+              <span>Brand</span>
+              <input list={`${formId}-brands`} placeholder="e.g. Honeywell" value={brand} maxLength={MAX_SHORT_TEXT} onChange={(e) => setBrand(e.target.value)}/>
+              <datalist id={`${formId}-brands`}>{used.brands.map((b) => <option key={b} value={b}>{b}</option>)}</datalist>
+            </label>
+            <div className="mat-field">
+              <label htmlFor={`${formId}-source`}>Source</label>
+              <input id={`${formId}-source`} list={`${formId}-sources`} placeholder="Supplier or subcontractor" value={source} maxLength={MAX_SHORT_TEXT} onChange={(e) => setSource(e.target.value)}/>
+              <datalist id={`${formId}-sources`}>{used.sources.map((v) => <option key={v} value={v}>{v}</option>)}</datalist>
+              <Picks label="Common sources" options={used.sources.slice(0, 3)} value={source} onPick={setSource}/>
+            </div>
+          </div>
+          <div className="mat-source-grid">
+            {totalField}
+            <div className="mat-field">
+              <label htmlFor={`${formId}-unit`}>Unit</label>
+              <input id={`${formId}-unit`} placeholder="e.g. m, nr, set" value={unit} maxLength={MAX_SHORT_TEXT} onChange={(e) => setUnit(e.target.value)}/>
+              <Picks label="Common units" options={used.units} value={unit} onPick={setUnit}/>
+            </div>
+          </div>
+          {statusField}
+          {planDates}
+          <details className="mi-add-more">
+            <summary>More details</summary>
+            {areaField}
+            {specField}
+          </details>
+        </> : <>
+          <div className="mat-source-grid">
             <PicField label="Owner (PIC)" value={pic} options={picOptions} onChange={setPic}/>
-          </>}
-          <label className="mat-field">
-            <span>Submission status</span>
-            <select value={msStatus} onChange={(e) => setMsStatus(e.target.value)}>
-              {MS_STATUS_OPTIONS.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-            </select>
-          </label>
-        </div>
-        <div className="mi-add-plans">
-          <div className="mi-add-plans-h"><CalendarDays size={13} aria-hidden="true"/><span>Key plan dates</span><small>Tracks late & due alerts</small></div>
-          <div className="mi-add-plans-grid">
+            {statusField}
+          </div>
+          {planDates}
+          <div className="mat-source-grid">
+            {totalField}
             <label className="mat-field">
-              <span>Submission plan</span>
-              <input type="date" value={msPlan} onChange={(e) => setMsPlan(e.target.value)}/>
-            </label>
-            <label className="mat-field">
-              <span>Order plan</span>
-              <input type="date" value={poPlan} onChange={(e) => setPoPlan(e.target.value)}/>
-            </label>
-            <label className="mat-field">
-              <span>Arrival plan</span>
-              <input type="date" value={arrPlan} onChange={(e) => setArrPlan(e.target.value)}/>
+              <span>Unit</span>
+              <input placeholder="e.g. m², pcs, set" value={unit} maxLength={MAX_SHORT_TEXT} onChange={(e) => setUnit(e.target.value)}/>
             </label>
           </div>
-        </div>
-        <div className="mat-source-grid">
-          <label className="mat-field">
-            <span>BOQ Quantity</span>
-            <input inputMode="decimal" placeholder="e.g. 250 or As per BOQ" value={total} maxLength={60} onChange={(e) => setTotal(e.target.value)}/>
-          </label>
-          <label className="mat-field">
-            <span>Unit</span>
-            <input placeholder="e.g. m², pcs, set" value={unit} maxLength={MAX_SHORT_TEXT} onChange={(e) => setUnit(e.target.value)}/>
-          </label>
-        </div>
-        <div className="mat-source-grid">
-          <label className="mat-field">
-            <span>Brand</span>
-            <input value={brand} maxLength={MAX_SHORT_TEXT} onChange={(e) => setBrand(e.target.value)}/>
-          </label>
-          <label className="mat-field">
-            <span>Area / Location detail</span>
-            <input placeholder="e.g. Lift lobby, male WC" value={location} maxLength={MAX_SHORT_TEXT} onChange={(e) => setLocation(e.target.value)}/>
-          </label>
-        </div>
-        <label className="mat-field">
-          <span>Specification</span>
-          <textarea rows={2} value={spec} maxLength={MAX_LONG_TEXT} onChange={(e) => setSpec(e.target.value)}/>
-        </label>
+          <div className="mat-source-grid">
+            <label className="mat-field">
+              <span>Brand</span>
+              <input value={brand} maxLength={MAX_SHORT_TEXT} onChange={(e) => setBrand(e.target.value)}/>
+            </label>
+            {areaField}
+          </div>
+          {specField}
+        </>}
       </>}
 
       {mode === 'category' && <>
@@ -441,9 +526,9 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
             <small>{sectionPreviewTrail.join(' › ')}</small>
           </div>
           <label className="mat-field">
-            <span>Section</span>
+            <span>{Group}</span>
             <select value={rootId} onChange={(e) => selectRoot(e.target.value)}>
-              {roots.length === 0 && <option value="">No sections yet</option>}
+              {roots.length === 0 && <option value="">No {group}s yet</option>}
               {roots.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
           </label>
@@ -456,7 +541,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
                   </select>
                 </label>
               : <div className="mi-add-callout">
-                  <span>This section has no locations yet.</span>
+                  <span>This {group} has no locations yet.</span>
                   <button type="button" className="mi-add-inline" onClick={() => openPage('location')}>
                     Add a location first
                   </button>
@@ -464,9 +549,9 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
           )}
           {!hasLocations && roots.length === 0 && (
             <div className="mi-add-callout">
-              <span>This sheet has no sections yet.</span>
+              <span>This sheet has no {group}s yet.</span>
               <button type="button" className="mi-add-inline" onClick={() => openPage('location')}>
-                Add a section first
+                Add a {group} first
               </button>
             </div>
           )}
@@ -484,7 +569,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
           </label>
         </div>
         <p className="mi-add-note">
-          Creates a new material category heading under the chosen {hasLocations ? 'location' : 'section'} so materials can be added inside it.
+          Creates a new material category heading under the chosen {hasLocations ? 'location' : group} so materials can be added inside it.
         </p>
       </>}
 
@@ -495,10 +580,10 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
             <small>{sectionPreviewTrail.join(' › ')}</small>
           </div>
           <label className="mat-field">
-            <span>Section</span>
+            <span>{Group}</span>
             <select value={rootId} onChange={(e) => selectRoot(e.target.value)}>
               {roots.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              <option value="">New top-level section</option>
+              <option value="">New top-level {group}</option>
             </select>
           </label>
         </div>
@@ -509,15 +594,15 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
               onChange={(e) => { setSecNo(e.target.value); setSecNoEdited(true); setError(null) }}/>
           </label>
           <label className="mat-field">
-            <span>{rootId ? 'Location name *' : 'Section name *'}</span>
-            <input required autoFocus placeholder={rootId ? 'e.g. L12 VIP Lounge, B1 Corridor' : 'e.g. External Works'} value={secName} maxLength={MAX_SHORT_TEXT}
+            <span>{rootId ? 'Location name *' : `${Group} name *`}</span>
+            <input required autoFocus placeholder={rootId ? 'e.g. L12 VIP Lounge, B1 Corridor' : mep ? 'e.g. BMS SYSTEM' : 'e.g. External Works'} value={secName} maxLength={MAX_SHORT_TEXT}
               onChange={(e) => { setSecName(e.target.value); setError(null) }}/>
           </label>
         </div>
         <p className="mi-add-note">
           {rootId
-            ? 'Adds a new location inside the selected section. You can then add material categories or materials under it.'
-            : 'Adds a new top-level section at the end of this sheet.'}
+            ? `Adds a new location inside the selected ${group}. You can then add material categories or materials under it.`
+            : `Adds a new top-level ${group} at the end of this sheet.`}
         </p>
       </>}
     </form>
@@ -526,7 +611,7 @@ function AddMaterialForm({ sheet, sections, picOptions, onClose, onAdd, onAddSec
       <div className="mat-source-actions">
         <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
         <button type="submit" form={formId} className="btn-accent" disabled={!canSubmit}>
-          {saving ? 'Adding…' : mode === 'material' ? 'Add material' : mode === 'category' ? 'Add category' : rootId ? 'Add location' : 'Add section'}
+          {saving ? 'Adding…' : mode === 'material' ? 'Add material' : mode === 'category' ? 'Add category' : rootId ? 'Add location' : `Add ${group}`}
         </button>
       </div>
     </div>
