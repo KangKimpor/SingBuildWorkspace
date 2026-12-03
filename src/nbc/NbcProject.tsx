@@ -19,12 +19,14 @@ import type { NbcActivity, NbcSubmission, NbcWeekSummary } from './types'
 import { aliases } from './views'
 import { usePhone } from '@/shell/usePhone'
 import { PhoneProject } from './mobile/PhoneProject'
+import { projectPackage } from '@/mat/types'
 
 const EMPTY_ACTIVITIES: NbcActivity[] = [], EMPTY_SUBMISSIONS: NbcSubmission[] = [], EMPTY_SUMMARIES: NbcWeekSummary[] = []
 const views = [['overview', 'Overview'], ['activities', 'Project Progress'], ['update', 'Update Progress']] as const
 const ExportWorkbook = lazy(() => import('./export/ExportWorkbook'))
 const PhoneProgress = lazy(() => import('./mobile/PhoneProgress'))
 const PhoneUpdate = lazy(() => import('./mobile/PhoneUpdate'))
+const MaterialTracker = lazy(() => import('@/mat/MaterialTracker'))
 
 export default function NbcProject({ project, view }: { project: ProjectSummary; view: string }) {
   const scope = useWorkspace((s) => s.scope), sync = useWorkspace((s) => s.sync)
@@ -103,10 +105,15 @@ export default function NbcProject({ project, view }: { project: ProjectSummary;
 
   if (aliases[view]) return <Navigate to={`/projects-progress/${project.id}/${aliases[view]}${location.search}`} replace/>
   if (!issuesEnabled && view === 'issues') return <Navigate to={`/projects-progress/${project.id}/activities${location.search}`} replace/>
-  if (!views.some(([key]) => key === view) && view !== 'issues') return <Navigate to={`/projects-progress/${project.id}/overview`} replace/>
+  const pkg = projectPackage(project.id)
+  const tabs = pkg ? [...views, ['materials', 'Material List'] as const] : views
+  const materials = view === 'materials' ? pkg : null
+  if (!tabs.some(([key]) => key === view) && view !== 'issues') return <Navigate to={`/projects-progress/${project.id}/overview`} replace/>
   const activityView = view === 'issues' ? view : 'activities'
   const canExport = !!activities.length && !!calculation
-  const body = !activities.length
+  const body = materials
+    ? <Suspense fallback={<p className="quiet-empty" role="status">Opening the material list…</p>}><MaterialTracker pkg={materials}/></Suspense>
+    : !activities.length
     ? <section><h2>BOQ data has not been initialized.</h2><p>Complete the private project setup.</p></section>
     : <>
       {!calculation && !dismissed && <div className="nbc-banner nbc-warning" role="status"><span>Calculation needs attention. Progress editing is paused.</span>{scope !== 'guest' && <button className="text-link" disabled={reloading} onClick={() => void reloadActivities()}>{reloading ? 'Reloading…' : 'Reload from cloud'}</button>}<button className="ibtn" aria-label="Dismiss calculation warning" onClick={() => setDismissed(true)}><X size={16}/></button></div>}
@@ -122,13 +129,21 @@ export default function NbcProject({ project, view }: { project: ProjectSummary;
           : <Activities projectId={project.id} activities={activities} baseline={baseline} view={activityView} rollups={{ live: calculation ?? undefined, before }}/>
       )}
     </>
+  const heading = <>
+    <header className="nbc-project-header"><Tile name={BRAND_ICON}/><div><h1>{project.name}</h1><p className="small muted">{weekLabel(current)} · This week · Due Friday 11:59 PM</p></div>{!materials && <div className="nbc-project-actions"><button className="btn-secondary nbc-export-button" aria-label="Export XLSX" title="Export XLSX" disabled={!canExport} onClick={() => setExportOpen(true)}><Download size={15} aria-hidden="true"/><span>Export XLSX</span></button></div>}</header>
+    <nav className="view-tabs nbc-tabs" aria-label="Project views">{tabs.map(([key, label]) => <Link className="view-tab" key={key} aria-current={key === view || key === 'activities' && view === 'issues' ? 'page' : undefined} to={`/projects-progress/${project.id}/${key}`}>{label}</Link>)}</nav>
+  </>
+  // The material list fills what is left of the window and keeps its own styles, so it sits beside the project frame.
+  if (materials && !phone) return <div className="nbc-materials">
+    <div className="workspace-surface project-page nbc-project" data-view={view}>{heading}</div>
+    {body}
+  </div>
   return <div className="workspace-surface project-page nbc-project" data-view={view}>
     {phone
       // Phones: the top bar names the project and holds Export; the tab bar switches views.
       ? <PhoneProject project={project} weekText={`${weekLabel(current)} · Due Fri 11:59 PM`} onExport={canExport ? () => setExportOpen(true) : undefined}>{body}</PhoneProject>
       : <>
-        <header className="nbc-project-header"><Tile name={BRAND_ICON}/><div><h1>{project.name}</h1><p className="small muted">{weekLabel(current)} · This week · Due Friday 11:59 PM</p></div><div className="nbc-project-actions"><button className="btn-secondary nbc-export-button" aria-label="Export XLSX" title="Export XLSX" disabled={!canExport} onClick={() => setExportOpen(true)}><Download size={15} aria-hidden="true"/><span>Export XLSX</span></button></div></header>
-        <nav className="view-tabs nbc-tabs" aria-label="Project views">{views.map(([key, label]) => <Link className="view-tab" key={key} aria-current={key === view || key === 'activities' && view === 'issues' ? 'page' : undefined} to={`/projects-progress/${project.id}/${key}`}>{label}</Link>)}</nav>
+        {heading}
         {body}
       </>}
     {exportOpen && <Suspense fallback={<span className="sr-only" role="status">Opening export…</span>}><ExportWorkbook projectId={project.id} activities={activities} submissions={submissions} onClose={() => setExportOpen(false)}/></Suspense>}

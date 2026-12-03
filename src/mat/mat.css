@@ -1,4 +1,4 @@
-/* Material list (/admin). A dense working table in the Project Progress family: colors from the `--pp-*` tokens, light mode only. Page chrome (heading, tabs, search, buttons, pills) uses the app's shared classes, so everything this page adds is under `.mat-`; the two rules outside it use `html[data-mat*]` attributes to drop canvas padding and hide shell chrome in full-screen expand mode without root `:has()`. */
+/* Material list (a project's tab). A dense working table in the Project Progress family: colors from the `--pp-*` tokens, light mode only. Page chrome (heading, tabs, search, buttons, pills) uses the app's shared classes, so everything this page adds is under `.mat-`; the two rules outside it use `html[data-mat*]` attributes to drop canvas padding and hide shell chrome in full-screen expand mode without root `:has()`. */
 html[data-mat] .canvas { padding-block: 0; }
 .mat-page {
   --mat-h1: 26px; /* first header row; the second row sticks below it */
@@ -17,19 +17,9 @@ html[data-mat] .canvas { padding-block: 0; }
 .mat-page > * { flex-shrink: 0; }
 .mat-page :focus-visible { outline: 2px solid var(--pp-accent-ink); outline-offset: 2px; }
 
-/* Header: the app's page heading, with the project tile and the save state as a pill. */
-.mat-heading { margin: 0; align-items: center; flex-wrap: wrap; gap: var(--space-12) var(--space-16); }
-.mat-heading-main h1, .mat-meta > span { white-space: nowrap; }
-.mat-heading-main { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
-.mat-heading-main h1 { margin: 0; }
-/* The tile matches the two-line title block it sits beside, so the icon no longer floats small next to a large heading. */
-/* Same header as Project Progress (D-80): a 48 px tile, a 22 px semibold title, and one plain 12 px line under it. */
-.mat-heading-main { gap: 10px; }
-.mat-heading-main .icon-tile { width: 48px; height: 48px; flex: none; margin: 0; border-radius: 10px; }
-.mat-heading-main .icon-tile svg { width: 24px; height: 24px; }
-.mat-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mat-title h1 { font-size: 22px; font-weight: 600; line-height: 28px; letter-spacing: -0.02em; color: var(--pp-ink, #1d1d1f); }
-.mat-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); margin: 0; font-size: 12px; line-height: 18px; color: var(--pp-ink-2); font-variant-numeric: tabular-nums; }
+/* Header: one row under the project tabs, with the sheet picker on the left and the views and export on the right. */
+.mat-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12) var(--space-16); min-width: 0; }
+.mat-heading .heading-actions { margin-left: auto; }
 .mat-save { height: 20px; padding-inline: var(--space-6); }
 .mat-save[data-tone='error'] { background: var(--chip-red); color: var(--danger-text); }
 .mat-save[data-tone='error'] .dot { background: var(--danger); }
@@ -37,12 +27,11 @@ html[data-mat] .canvas { padding-block: 0; }
 @keyframes mat-spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .mat-spin { animation: none; } }
 
-/* Tabs: the app's view tabs, package picker ahead of the sheet picker. */
-.mat-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12); min-width: 0; }
+/* The sheet picker: the app's view tabs. */
+.mat-tabs { display: flex; align-items: center; min-width: 0; }
 .mat-tabs .view-tabs { flex: none; }
 /* Lower specificity than `.view-tab[aria-current='page']`, so the selected tab keeps the app's background. */
 :where(.mat-tabs) .view-tab { border: 0; background: transparent; cursor: pointer; }
-.mat-tabs-rule { align-self: stretch; width: 1px; min-height: var(--space-20); background: var(--border-subtle); }
 
 /* Toolbar: search, three glass filters, column-group view pills, and expand controls. */
 .mat-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); min-width: 0; }
@@ -94,7 +83,7 @@ html[data-mat] .canvas { padding-block: 0; }
   padding: var(--space-12) var(--space-16);
   background: var(--bg-canvas);
 }
-.mat-page[data-expanded] > :is(.mat-heading, .mat-tabs) { display: none; }
+.mat-page[data-expanded] > .mat-heading { display: none; }
 html[data-mat-expanded] .sidebar-slot,
 html[data-mat-expanded] .topbar { visibility: hidden; }
 @media (max-width: 900px) { .mat-expand-label { display: none; } }

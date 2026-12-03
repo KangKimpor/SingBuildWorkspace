@@ -25,6 +25,11 @@ const difference = (left: CellKey, right: CellKey) => (get: Get): number | null 
   isText(get(left)) || isText(get(right)) ? null : n(get(left)) - n(get(right))
 
 const FORMULAS: Record<FormulaKey, (get: Get) => number | null> = {
+  oneMinusPlaced: get => (isText(get('placed')) ? null : 1 - n(get('placed'))),
+  placedRemainder: get => {
+    const parts = (['placed', 'production', 'shipping', 'arrived'] as const).map(get)
+    return parts.some(isText) ? null : n(parts[0]) - n(parts[1]) - n(parts[2]) - n(parts[3])
+  },
   placedPoOverTotal: get => {
     const total = n(get('total')), po = n(get('po'))
     return total === 0 ? null : po === 0 ? 0 : Math.min(1, po / total)
@@ -189,6 +194,24 @@ export function computeSheetAverages(rows: MatItem[]): { sheet: Record<string, n
     byId.set(sec.id, avg)
   }
 
+  // BP02 (data.avg 'children'): each direct sub-section counts as one value. Last first, so inner sections are ready.
+  for (let i = sections.length - 1; i >= 0; i--) {
+    const sec = sections[i]!
+    if (sec.data.avg !== 'children') continue
+    const end = sec.data.end ?? Infinity
+    const inside = sections.filter((s) => s.pos > sec.pos && s.pos <= end)
+    const covered = (pos: number, by: MatItem) => pos > by.pos && pos <= (by.data.end ?? by.pos)
+    const direct = inside.filter((s) => !inside.some((o) => o !== s && covered(s.pos, o)))
+    const own = items.filter((item) => item.pos > sec.pos && item.pos <= end && !inside.some((s) => covered(item.pos, s)))
+    const avg: Record<string, number | null> = {}
+    for (const cell of PCT_CELLS) {
+      const values = [...own.map((item) => effective(item)[cell]), ...direct.map((s) => byId.get(s.id)![cell])]
+        .filter((value): value is number => typeof value === 'number')
+      avg[cell] = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
+    }
+    byId.set(sec.id, avg)
+  }
+
   return { sheet, byId }
 }
 
@@ -202,7 +225,7 @@ export function formatCell(cell: CellKey, value: Scalar): string {
 
 /** Effective value of a column: typed edit (empty string clears imported value to null), else source `data.cols`. */
 export function effectiveCol(item: MatItem, col: ColKey): Scalar {
-  if (col !== 'lastUpdated') {
+  if (col !== 'lastUpdated' && col !== 'pmRemarks') {
     const edit = item.edits[col]
     if (edit !== undefined) return edit === '' ? null : edit
   }

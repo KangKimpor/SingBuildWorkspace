@@ -183,7 +183,7 @@ def run(folder, *extra, change03=None, change04=None, pictures=False, images=Tru
     bp03 = build(folder, 'bp03', change03, pictures)
     bp04 = build(folder, 'bp04', change04)
     sql = folder / 'seed.sql'
-    args = [sys.executable, '-I', str(SCRIPT), '--bp03', str(bp03), '--bp04', str(bp04), '--sql', str(sql), '--images', str(folder / 'mat')]
+    args = [sys.executable, '-E', '-P', str(SCRIPT), '--bp03', str(bp03), '--bp04', str(bp04), '--sql', str(sql), '--images', str(folder / 'mat')]
     if not images:
         args.append('--no-images')
     done = subprocess.run(args + list(extra), capture_output=True, text=True, encoding='utf-8')
@@ -193,6 +193,99 @@ def run(folder, *extra, change03=None, change04=None, pictures=False, images=Tru
 def rows(sql_text):
     return {m.group(1): dict(package=m.group(2), sheet=m.group(3), pos=int(m.group(4)), kind=m.group(5), data=json.loads(m.group(7)))
             for m in ROW_RE.finditer(sql_text)}
+
+
+def bp02_workbook(folder, change=None):
+    """BP02 as the team keeps it: one ID sheet, AVERAGE section rows, no SUBTOTALs, no legend colours."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'ID Material'
+    pct = ['AF', 'AG', 'AH', 'AI', 'AJ', 'AK']
+    headers(ws, pct)
+    for cell in ('W1', 'W2', 'W3'):
+        ws[cell].fill = PatternFill()
+    cached = {}
+    ws['A8'] = 'ID Material '
+
+    def formula(coord, text, value):
+        ws[coord] = text
+        cached[coord] = value
+
+    def item(r, no, code, placed=None, arrived=None, waiting=None, fill=None):
+        ws[f'A{r}'], ws[f'B{r}'], ws[f'D{r}'], ws[f'E{r}'] = no, 'Alice', code, 'Test panel'
+        formula(f'AF{r}', f'=1-AG{r}', 1 - (placed or 0))
+        if placed is not None:
+            ws[f'AG{r}'] = placed
+        if waiting is not None:
+            ws[f'AH{r}'], ws[f'AJ{r}'], ws[f'AK{r}'] = 0, 0, arrived
+            formula(f'AI{r}', f'=AG{r}-AH{r}-AJ{r}-AK{r}', waiting)
+        if fill:
+            ws[f'D{r}'].fill = PatternFill('solid', fgColor=fill)
+
+    def section(r, no, name, refs=None, **values):
+        ws[f'A{r}'], ws[f'B{r}'], ws[f'D{r}'] = no, 'Alice', name
+        for col, value in values.items():
+            args = ','.join(':'.join(f'{col}{n}' for n in str(ref).split(':')) for ref in refs)
+            formula(f'{col}{r}', f'=IFERROR(AVERAGE({args}),"")', value)
+
+    section(9, '1', 'Floor Finish', [10, 11], AF=0.375, AG=0.75, AI=0.5)
+    item(10, None, 'Adhesive', placed=1, arrived=0.5, waiting=0.5, fill='FFC6E0B4')
+    section(11, '1.1', 'Stone', ['12:13'], AF=0.75, AG=0.5, AI=0.5)
+    item(12, '1.1.1', 'ST-01', placed=0.5, arrived=0, waiting=0.5, fill='FFFBE2D5')
+    item(13, '1.1.2', 'ST-02', fill='FFFFFF00')
+    section(14, '2', 'Glass Work', ['15:17'], AF=0.25, AG=0.75, AI=0.25)
+    ws['A15'], ws['B15'], ws['D15'] = '2.1', 'Alice', 'D2 - Sliding Door'  # a heading with nothing to average
+    item(16, '2.1.1', 'GL-01', placed=1, arrived=1, waiting=0)
+    item(17, '2.1.2', 'IR-05', placed=0.5, arrived=0, waiting=0.5)
+    section(18, '3', 'Mirror', [19], AF=0.75)
+    ws['AG18'] = 1  # typed over the average, as in the real workbook
+    item(19, '3.1', 'MR-01', placed=0.25)
+    ws['Y12'], ws['AB12'], ws['W12'], ws['AE12'] = 10, 4, 'Cont. 25th ', '1_ Shipping soon'
+    formula('AC12', '=Y12-AB12', 6)
+    formula('AG8', '=IFERROR(AVERAGE(AG9,AG14,AG18),"")', (0.75 + 0.75 + 1) / 3)
+    if change:
+        change(ws, cached)
+    path = Path(folder) / 'bp02.xlsx'
+    wb.save(path)
+    inject_cached(path, {'xl/worksheets/sheet1.xml': cached})
+    return path
+
+
+def run_bp02(folder, change=None):
+    path = bp02_workbook(folder, change)
+    sql = Path(folder) / 'seed.sql'
+    done = subprocess.run([sys.executable, '-E', '-P', str(SCRIPT), '--bp02', str(path), '--sql', str(sql), '--no-images'],
+                          capture_output=True, text=True, encoding='utf-8')
+    return done, sql
+
+
+class Bp02Test(unittest.TestCase):
+    def test_average_sections_formulas_marks_and_remarks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done, sql = run_bp02(folder)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            got = rows(sql.read_text(encoding='utf-8'))
+            sections = {k: (v['data']['end'], v['data']['level'], v['data'].get('avg'))
+                        for k, v in got.items() if v['kind'] == 'section'}
+            self.assertEqual(sections, {
+                'bp02-id-0009': (13, 0, 'children'), 'bp02-id-0011': (13, 1, None), 'bp02-id-0014': (17, 0, None),
+                'bp02-id-0015': (17, 1, None), 'bp02-id-0018': (19, 0, None),
+            })
+            stone = got['bp02-id-0012']['data']
+            self.assertEqual((stone['cells']['notYetPo'], stone['cells']['waiting'], stone['cells']['remaining']),
+                             ({'f': 'oneMinusPlaced'}, {'f': 'placedRemainder'}, {'f': 'totalMinusOnsite'}))
+            self.assertEqual((stone['cols']['procRemarks'], stone['cols']['pmRemarks']), ('Cont. 25th', '1_ Shipping soon'))
+            self.assertEqual([got[f'bp02-id-{r:04d}']['data']['mark'] for r in (10, 12, 13)], ['done', 'tracking', 'omit'])
+            self.assertIn('left out a value on section row AG18', done.stdout)
+
+    def test_an_average_that_disagrees_stops_the_run(self):
+        def change(ws, cached):
+            cached['AG9'] = 0.5
+        with tempfile.TemporaryDirectory() as folder:
+            done, sql = run_bp02(folder, change)
+            self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+            self.assertIn('AG9', done.stdout)
+            self.assertFalse(sql.exists())
 
 
 class ImporterTest(unittest.TestCase):

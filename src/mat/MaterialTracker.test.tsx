@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { PHONE_QUERY } from '@/shell/usePhone'
 import { fetchAccess, fetchPackage, saveCell, saveFields, saveRemark } from './api'
 import type { MatPackage } from './api'
 import { deleteMatImages, uploadMatImage } from './images'
 import { cache } from './store'
-import type { MatItem } from './types'
+import type { MatItem, Pkg } from './types'
 import MaterialTracker from './MaterialTracker'
 
 vi.mock('./api', () => ({
@@ -74,9 +74,15 @@ afterEach(() => {
   for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
 })
 
+/** The package comes from the project the tab belongs to; here from `?p=`. */
+function Tab() {
+  const [params] = useSearchParams()
+  return <MaterialTracker pkg={(params.get('p') ?? 'bp03') as Pkg} />
+}
+
 /** The workbook table is the Sheet view; List and Board have their own tests (MatItems.test.tsx). */
 function open(path = '/admin?v=sheet') {
-  return render(<MemoryRouter initialEntries={[path]}><MaterialTracker /></MemoryRouter>)
+  return render(<MemoryRouter initialEntries={[path]}><Tab /></MemoryRouter>)
 }
 async function openList(path?: string) {
   open(path)
@@ -119,10 +125,9 @@ test('a phone shows one line instead of the table', async () => {
   }
 })
 
-test('the header shows the week label, an item shows last week as text and this week in a click-to-edit cell, and no controls mount at rest', async () => {
+test('an item shows last week as text and this week in a click-to-edit cell, and no controls mount at rest', async () => {
   await openList()
   expect(screen.getByRole('heading', { name: 'Material list' })).toBeInTheDocument()
-  expect(screen.getByText('BP03 · 15 Nov – 21 Nov · This week')).toBeInTheDocument()
   expect(fetchPackage).toHaveBeenCalledWith('bp03', null, null)
   const last = screen.getByText('Waiting for supplier quote')
   expect(last.closest('textarea, input')).toBeNull()
@@ -135,16 +140,26 @@ test('the header shows the week label, an item shows last week as text and this 
   expect(document.querySelectorAll('.mat-table input, .mat-table select, .mat-table textarea')).toHaveLength(0)
 })
 
-test('package and sheet come from the query string', async () => {
+test('the package comes from the project and the sheet from the query string', async () => {
   vi.mocked(fetchPackage).mockResolvedValue(load([{ ...material('m1', 1, 'MP-01', 4), package: 'bp04', sheet: 'mep' }]))
   open('/admin?v=sheet&p=bp04&s=mep')
   expect(await screen.findByText('Sample panel MP-01')).toBeInTheDocument()
   expect(fetchPackage).toHaveBeenCalledWith('bp04', null, null)
-  expect(screen.getByRole('button', { name: 'BP04' })).toHaveAttribute('aria-current', 'page')
+  // Each project has its own list, so there is no package picker.
+  expect(screen.queryByRole('button', { name: 'BP03' })).toBeNull()
   expect(screen.getByRole('button', { name: 'MEP Material' })).toHaveAttribute('aria-current', 'page')
   // The workbook's note sheets are not offered as tabs.
   expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Change Log' })).toBeNull()
+})
+
+test('BP02 has no MEP sheet, so no sheet picker', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue(load([{ ...material('m2', 1, 'ST-01', 4), package: 'bp02' }]))
+  open('/admin?v=sheet&p=bp02&s=mep')
+  expect(await screen.findByText('Sample panel ST-01')).toBeInTheDocument()
+  expect(fetchPackage).toHaveBeenCalledWith('bp02', null, null)
+  expect(screen.queryByRole('button', { name: 'ID Material' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'MEP Material' })).toBeNull()
 })
 
 test('typing a remark and leaving the field saves it for that team', async () => {

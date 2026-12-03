@@ -306,7 +306,8 @@ export function sectionTree(rows: MatItem[]): SectionTree {
       leave(row.pos)
       while (stack.length && stack.at(-1)!.level >= level) stack.pop()
       const no = text(row, 'no')
-      const name = (['pic', 'bp02', 'code', 'description'] as const).map((k) => text(row, k)).filter(Boolean).join(' ')
+      // The person-in-charge column names a section only when nothing else does: BP02 also fills it beside the title.
+      const name = (['bp02', 'code', 'description'] as const).map((k) => text(row, k)).filter(Boolean).join(' ') || text(row, 'pic')
       const info: SectionInfo = {
         id: row.id, no, name, label: [no, name].filter(Boolean).join(' ') || 'Section',
         depth: stack.length, parent: stack.at(-1)?.info.id ?? null, appCreated: row.id.includes('-sec-'),

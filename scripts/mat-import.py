@@ -1,7 +1,7 @@
-"""Local-only: turns the BP03 and BP04 material and procurement workbooks into a SQL seed for public.kw_mat_items and small WebP
+"""Local-only: turns the BP02, BP03 and BP04 material and procurement workbooks into a SQL seed for public.kw_mat_items and small WebP
 thumbnails for public/mat/. Never connects to a database.
 
-Usage: python scripts/mat-import.py --bp03 BP03.xlsx --bp04 BP04.xlsx --sql .private/mat-seed.sql --images public/mat [--no-images]
+Usage: python scripts/mat-import.py --bp02 BP02.xlsx --bp03 BP03.xlsx --bp04 BP04.xlsx --sql .private/mat-seed.sql --images public/mat [--no-images]
 Requires openpyxl and Pillow (nothing else outside the standard library).
 
 Each workbook is read twice (formulas and Excel's cached values); pictures are read straight from the zip. The sheets used:
@@ -19,6 +19,9 @@ Self-check: every formula-backed quantity and percentage cell is recalculated wi
 and compared with Excel's cached value (an Excel error counts as blank); every SUBTOTAL on a section row is compared with the
 average of the materials the section covers (data.end, as src/mat/formulas.ts sectionItems reads it), and row 8 with the average
 of the materials in its range. The run exits 1, and writes nothing, on any mismatch or unknown formula.
+
+BP02 writes its section rows with AVERAGE instead of SUBTOTAL. Its sections nest by their numbering (1, then 1.1), and a
+section whose AVERAGE names its sub-sections one by one carries data.avg = 'children': each sub-section counts as one value.
 
 Section rows carry `end` (the last row they cover: the SUBTOTAL range end, else the row before the next section) and `level`
 (0 at the top, +1 per enclosing section), because sections nest.
@@ -52,7 +55,9 @@ PCT_CELLS = ('notYetPo', 'placed', 'production', 'waiting', 'shipping', 'arrived
 CELLS = QTY_CELLS + PCT_CELLS
 COL_KEYS = ('no', 'pic', 'bp02', 'code', 'description', 'location', 'spec', 'brand', 'source', 'msPlan', 'msActual', 'msApproved',
             'msStatus', 'ssPlan', 'ssActual', 'ssApproved', 'poPlan', 'poActual', 'arrPlan', 'arrActual', 'procRemarks', 'unit',
-            'lastUpdated')
+            'pmRemarks', 'lastUpdated')
+# Columns not every workbook has.
+OPTIONAL_COLS = {'pmRemarks'}
 PICTURE_COLS = ('image', 'sample')
 # Columns a material row fills and a numbered heading leaves blank (see label_only).
 LABEL_ONLY_EMPTY = ('location', 'spec', 'brand', 'source', 'msPlan', 'msActual', 'msApproved', 'msStatus', 'ssPlan', 'ssActual',
@@ -61,6 +66,8 @@ LABEL_ONLY_EMPTY = ('location', 'spec', 'brand', 'source', 'msPlan', 'msActual',
 DEFAULT_PCT = {'notYetPo': 'notYetPo', 'placed': 'placedPoOverTotal', 'waiting': 'waiting', 'arrived': 'arrived'}
 EXCLUDED_SECTIONS = {'COMMONLY MATERIALS USES'}
 MARKS = ('done', 'tracking', 'omit')  # legend rows 1, 2, 3
+# For a workbook whose legend cells carry no colour (BP02): the green, beige and yellow its material rows use.
+DEFAULT_LEGEND = {('rgb', 'FFC6E0B4'): 'done', ('rgb', 'FFFBE2D5'): 'tracking', ('rgb', 'FFFFFF00'): 'omit'}
 THUMB_SIDE, THUMB_QUALITY = 480, 70
 MAX_STATEMENT = 500_000  # bytes
 TOLERANCE = 1e-9
@@ -76,7 +83,7 @@ TOP = [
     (r'no', 'no'), (r'person in charge', 'pic'), (r'bp02 mat approval', 'bp02'), (r'material code', 'code'),
     (r'description', 'description'), (r'location', 'location'), (r'image', 'image'), (r'approved sample', 'sample'),
     (r'specification', 'spec'), (r'brand', 'brand'), (r'source location', 'source'), (r'last updated', 'lastUpdated'),
-    (r'pm team remarks', None), (r'updated on .*', None), (r'clarification .*', None),
+    (r'pm team remarks', 'pmRemarks'), (r'updated on .*', None), (r'clarification .*', None),
 ]
 # Row-6 group headers (merged across their columns) and the row-7 headers under them. The spellings are the workbooks' own.
 GROUPS = [
@@ -91,7 +98,7 @@ GROUPS = [
                            (r'waiting for shipment', 'waiting'), (r'shipping on the way', 'shipping'),
                            (r'arrived? (wh|wharehourse|warehouse) ?(&|and) site', 'arrived')]),
 ]
-REQUIRED = set(COL_KEYS) | set(CELLS) | set(PICTURE_COLS)
+REQUIRED = (set(COL_KEYS) - OPTIONAL_COLS) | set(CELLS) | set(PICTURE_COLS)
 
 # ---- formula shapes --------------------------------------------------------------------------------------------------------------
 # A formula's shape: '=' and spaces removed, upper case, every same-row reference replaced by {role}. These are the shapes seen in
@@ -106,9 +113,12 @@ SHAPES = {
     '{total}-N({onsite})': 'totalMinusOnsite',
     '{shd}-{onsite}': 'shdMinusOnsite',
     '{total}-{shd}': 'totalMinusShd',
+    '1-{placed}': 'oneMinusPlaced',
+    '{placed}-{production}-{shipping}-{arrived}': 'placedRemainder',
 }
 REF = re.compile(r'(?<![A-Z0-9_.])\$?([A-Z]{1,3})\$?(\d+)(?![\d(!])')
 SUBTOTAL = re.compile(r'^SUBTOTAL\(1,\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)\)$')
+AVERAGE = re.compile(r'^AVERAGE\((.+)\)$')
 CONSTANT = re.compile(r'^[\d.+\-*/() ]+$')
 
 
@@ -163,7 +173,20 @@ def arrived(get):
     return None if total == 0 else min(1, n(get('onsite')) / total)
 
 
+def one_minus_placed(get):
+    """Excel's =1-AG: a blank counts as 0, text is #VALUE!."""
+    return None if is_text(get('placed')) else 1 - n(get('placed'))
+
+
+def placed_remainder(get):
+    """Excel's =AG-AH-AJ-AK: what was ordered and is neither in production, shipping nor arrived."""
+    parts = [get(k) for k in ('placed', 'production', 'shipping', 'arrived')]
+    return None if any(is_text(v) for v in parts) else n(parts[0]) - n(parts[1]) - n(parts[2]) - n(parts[3])
+
+
 FORMULAS = {
+    'oneMinusPlaced': one_minus_placed,
+    'placedRemainder': placed_remainder,
     'placedPoOverTotal': placed_po_over_total,
     'shdOverPo': shd_over_po,
     'notYetPo': not_yet_po,
@@ -394,6 +417,56 @@ def subtotal_range(formula, letter):
     return int(m.group(2)), int(m.group(4))
 
 
+def average_refs(formula, letter):
+    """[(first row, last row)] of =IFERROR(AVERAGE(X10,X12:X18),"") over the cell's own column, else None."""
+    if not isinstance(formula, str) or not formula.startswith('='):
+        return None
+    body = formula[1:].replace(' ', '').replace('$', '').upper()
+    wrapped = re.fullmatch(r'IFERROR\((.*),""\)', body)
+    m = AVERAGE.match(wrapped.group(1) if wrapped else body)
+    if not m:
+        return None
+    out = []
+    for arg in m.group(1).split(','):
+        ref = re.fullmatch(r'([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?', arg)
+        if not ref or ref.group(1) != letter or ref.group(3) not in (None, letter):
+            return None
+        out.append((int(ref.group(2)), int(ref.group(4) or ref.group(2))))
+    return out
+
+
+def mean(values):
+    numbers = [v for v in values if is_number(v)]
+    return sum(numbers) / len(numbers) if numbers else None
+
+
+def number_level(value):
+    """1 -> 0, 1.1 -> 1; an unnumbered heading sits one level down."""
+    text = as_text(clean(value))
+    if re.fullmatch(r'\d+', text):
+        return 0
+    return max(1, text.count('.'))
+
+
+def children_average(rows, section, key, memo):
+    """The app's rule for data.avg = 'children' (src/mat/formulas.ts): direct materials and direct sub-sections."""
+    if (section['pos'], key) not in memo:
+        inside = [r for r in rows if r['sheet'] == section['sheet'] and section['pos'] < r['pos'] <= section['data']['end']]
+        subs = [r for r in inside if r['kind'] == 'section']
+        direct = [s for s in subs if not any(o is not s and o['pos'] < s['pos'] <= o['data']['end'] for o in subs)]
+        values = [effective(r['data']['cells'])[key] for r in inside
+                  if r['kind'] == 'item' and not any(s['pos'] < r['pos'] <= s['data']['end'] for s in subs)]
+        values += [app_average(rows, s, key, memo) for s in direct]
+        memo[(section['pos'], key)] = mean(values)
+    return memo[(section['pos'], key)]
+
+
+def app_average(rows, section, key, memo):
+    if section['data'].get('avg') == 'children':
+        return children_average(rows, section, key, memo)
+    return average([r['data']['cells'] for r in section_items(rows, section)], key)
+
+
 def shape(body, row, role_of):
     """The formula with its same-row references replaced by {role}; None when it refers elsewhere."""
     foreign = []
@@ -421,6 +494,7 @@ class Sheet:
         self.defaulted = 0     # empty percentage cells given the standard keys
         self.dropped = []      # stray quantity / percentage values on section rows
         self.warnings = []
+        self.hidden_differs = []  # AVERAGE cells whose value in the app differs because hidden rows are left out
         self.nested = 0        # sections that cover further sections
         self.nested_in = 0     # sections inside another section (level > 0)
         self.pictures = dict(written=0, reused=0, skipped=[], ignored=0, moved=[])
@@ -448,8 +522,8 @@ def read_material(pkg, wf, wv, title, legend_fallback):
     role_of = {get_column_letter(c): r for r, c in roles.items()}
     marks = legend(ws) or legend_fallback
     if not legend(ws):
-        sheet.warnings.append('no legend colours in W1:W3 or V1:V3; used the other material sheet\'s legend' if marks else
-                              'no legend colours found; no marks')
+        sheet.warnings.append('no legend colours in W1:W3 or V1:V3; used the ' +
+                              ('standard green, beige and yellow' if marks is DEFAULT_LEGEND else "other material sheet's legend"))
     max_row, max_col = ws.max_row, ws.max_column
     grid = {}
     for row in ws.iter_rows(min_row=FIRST_ROW, max_row=max_row, max_col=max_col):
@@ -472,6 +546,9 @@ def read_material(pkg, wf, wv, title, legend_fallback):
     def is_subtotal(value):
         return isinstance(value, str) and 'SUBTOTAL(' in value.upper()
 
+    averaged = {}  # (row, cell key) -> the refs of an AVERAGE section formula
+    typed = {}     # (row, cell key) -> a value typed on a section row over its average
+
     def numbered_section(value):
         """BP04 MEP Material has no SUBTOTAL rows, so its section rows are the ones numbered 1, 2, 3 (items are 1.1, 2.3)."""
         return empty_pct and re.fullmatch(r'\d+', str(clean(value) if clean(value) is not None else '')) is not None
@@ -493,11 +570,12 @@ def read_material(pkg, wf, wv, title, legend_fallback):
         pct_raw = [at(k) for k in PCT_CELLS]
         has_label = any(clean(at(k)) is not None for k in ('no', 'pic', 'bp02', 'code'))
         pct_sections = all(v in (None, '') or is_subtotal(v) for v in pct_raw)
-        is_section = (clean(at('total')) is None and pct_sections and has_label and
+        is_average = average_refs(at('notYetPo'), get_column_letter(roles['notYetPo'])) is not None
+        is_section = (clean(at('total')) is None and has_label and (is_average or (pct_sections and
                       (any(is_subtotal(v) for v in pct_raw)
                        or (clean(at('code')) is None and clean(at('description')) is None)
                        or (numbered_section(at('no')) and clean(at('description')) is None)
-                       or label_only(at)))
+                       or label_only(at)))))
         kind = 'section' if is_section else 'item'
         data = dict(cols={}, cells={})
         for key in COL_KEYS:
@@ -520,7 +598,10 @@ def read_material(pkg, wf, wv, title, legend_fallback):
             value = raw[c]
             cached = clean(*values[(r, c)])
             if kind == 'section':
-                if is_subtotal(value):
+                refs = average_refs(value, get_column_letter(c))
+                if refs is not None:
+                    averaged[(r, key)] = (coord, refs, cached)
+                elif is_subtotal(value):
                     span = subtotal_range(value, get_column_letter(c))
                     if span:
                         subtotals.append((coord, key, *span, cached, r))
@@ -528,6 +609,7 @@ def read_material(pkg, wf, wv, title, legend_fallback):
                         sheet.unknown.append((coord, value))
                 elif clean(value) is not None:
                     sheet.dropped.append(coord)
+                    typed[(r, key)] = cached
                 continue
             if isinstance(value, str) and value.startswith('='):
                 body = value[1:].replace(' ', '').upper()
@@ -570,7 +652,10 @@ def read_material(pkg, wf, wv, title, legend_fallback):
     for key in PCT_CELLS:
         c = roles[key]
         value = ws.cell(TOTAL_ROW, c).value
-        if is_subtotal(value):
+        refs = average_refs(value, get_column_letter(c))
+        if refs is not None:
+            averaged[(TOTAL_ROW, key)] = (f'{get_column_letter(c)}{TOTAL_ROW}', refs, clean(*values[(TOTAL_ROW, c)]))
+        elif is_subtotal(value):
             coord = f'{get_column_letter(c)}{TOTAL_ROW}'
             span = subtotal_range(value, get_column_letter(c))
             if span:
@@ -593,11 +678,20 @@ def read_material(pkg, wf, wv, title, legend_fallback):
         ends = {last for _, _, _, last, _, at in subtotals if at == section['pos']}
         if len(ends) > 1:
             sheet.unknown.append((f"row {section['pos']}", f'SUBTOTAL ranges end on different rows {sorted(ends)}'))
-        if ends:
+        if averaged:  # AVERAGE sheets nest by numbering: a section runs until the next one at its level or above
+            mine = number_level(section['data']['cols'].get('no'))
+            end = next((s['pos'] - 1 for s in sections[i + 1:] if number_level(s['data']['cols'].get('no')) <= mine), last_row)
+        elif ends:
             end = min(max(ends), last_row)
         else:
             end = sections[i + 1]['pos'] - 1 if i + 1 < len(sections) else last_row
         section['data']['end'] = end
+    computed_sections = {pos for pos, _ in averaged if pos != TOTAL_ROW}
+    for section in sections:
+        named = {first for (pos, _), (_, refs, _) in averaged.items() if pos == section['pos']
+                 for first, last in refs if first == last}
+        if any(first in computed_sections for first in named):
+            section['data']['avg'] = 'children'
     for section in sections:
         level = sum(1 for other in sections if other is not section and other['pos'] < section['pos'] <= other['data']['end'])
         section['data']['level'] = level
@@ -617,6 +711,25 @@ def read_material(pkg, wf, wv, title, legend_fallback):
         sheet.checked += 1
         if not same(computed, cached):
             sheet.mismatches.append(f'{sheet.where(coord)}: average of {len(items)} materials gives {show(computed)}, Excel has {show(cached)}')
+    # AVERAGE formulas, as Excel works them out: the mean of the referenced rows, a referenced section giving its own value.
+    excel = {}
+
+    def excel_value(pos, key):
+        if (pos, key) not in excel:
+            excel[(pos, key)] = None  # a reference loop
+            if (pos, key) in averaged:
+                excel[(pos, key)] = mean([excel_value(r, key) for first, last in averaged[(pos, key)][1] for r in range(first, last + 1)])
+            elif pos in sheet.item_rows:
+                excel[(pos, key)] = effective(sheet.item_rows[pos]['data']['cells'])[key]
+            else:
+                excel[(pos, key)] = typed.get((pos, key))
+        return excel[(pos, key)]
+
+    for (pos, key), (coord, _, cached) in averaged.items():
+        computed = excel_value(pos, key)
+        sheet.checked += 1
+        if not same(computed, cached):
+            sheet.mismatches.append(f'{sheet.where(coord)}: AVERAGE gives {show(computed)}, Excel has {show(cached)}')
     excluded = [
         (s['pos'], s['data']['end'])
         for s in sections
@@ -630,6 +743,19 @@ def read_material(pkg, wf, wv, title, legend_fallback):
     sheet.rows = [row for row in sheet.rows if not row.pop('hidden', False) and not is_excluded(row['pos'])]
     kept = {row['pos'] for row in sheet.rows}
     sheet.item_rows = {r: row for r, row in sheet.item_rows.items() if r in kept}
+    # What the app will show for each AVERAGE section. A difference is only expected where hidden rows fed Excel's average.
+    memo = {}
+    for (pos, key), (coord, _, cached) in averaged.items():
+        section = next((row for row in sheet.rows if row['pos'] == pos and row['kind'] == 'section'), None)
+        if section is None:
+            continue
+        computed = app_average(sheet.rows, section, key, memo)
+        if same(computed, cached):
+            continue
+        if any(pos < r <= section['data']['end'] for r in hidden):
+            sheet.hidden_differs.append(coord)
+        else:
+            sheet.mismatches.append(f'{sheet.where(coord)}: the app would show {show(computed)}, Excel has {show(cached)}')
     # Levels over the rows that remain, so a dropped hidden section does not leave its children one level too deep.
     sections = [row for row in sheet.rows if row['kind'] == 'section']
     sheet.nested = sheet.nested_in = 0
@@ -666,7 +792,7 @@ def read_workbook(pkg, path):
     if not material:
         raise Failure(f'{pkg}: no visible material sheet in {wf.sheetnames}')
     legends = [legend(wf[t]) for t in material]
-    fallback = next((m for m in legends if m), {})
+    fallback = next((m for m in legends if m), DEFAULT_LEGEND)
     for title in visible:
         if title in MATERIAL_SHEETS:
             sheets.append(read_material(pkg, wf, wv, title, fallback))
@@ -866,15 +992,16 @@ def seed(sheets):
 # ---- main ------------------------------------------------------------------------------------------------------------------------
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--bp02', type=Path)
     parser.add_argument('--bp03', type=Path)
     parser.add_argument('--bp04', type=Path)
     parser.add_argument('--sql', type=Path, required=True)
     parser.add_argument('--images', type=Path, default=Path('public/mat'))
     parser.add_argument('--no-images', action='store_true', help='skip pictures (the seed then has no picture names)')
     args = parser.parse_args(argv)
-    sources = [(pkg, path) for pkg, path in (('bp03', args.bp03), ('bp04', args.bp04)) if path]
+    sources = [(pkg, path) for pkg, path in (('bp02', args.bp02), ('bp03', args.bp03), ('bp04', args.bp04)) if path]
     if not sources:
-        parser.error('give --bp03 and/or --bp04')
+        parser.error('give --bp02, --bp03 and/or --bp04')
 
     sheets = []
     try:
@@ -920,6 +1047,9 @@ def main(argv=None):
             print(f'  left out a value on section row {coord}')
         for text in sheet.warnings:
             print('  note:', text)
+        if sheet.hidden_differs:
+            print(f"  note: {len(sheet.hidden_differs)} section averages differ from Excel because hidden rows are left out: "
+                  f"{', '.join(sheet.hidden_differs)}")
         for text in pictures['skipped']:
             print('  picture skipped', text)
         for text in pictures['moved']:

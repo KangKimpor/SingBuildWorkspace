@@ -51,7 +51,7 @@ html[data-nbc] .glass.drawer { background-color: #2a2a2d; }
   color: var(--text-primary);
 }
 .sidebar-header .brand-logo { width: 22px; height: 22px; flex: none; }
-/* Logo and name together are one link to the material list (/admin). */
+/* Logo and name. */
 .sidebar-home {
   display: flex;
   align-items: center;
@@ -60,17 +60,7 @@ html[data-nbc] .glass.drawer { background-color: #2a2a2d; }
   min-width: 0;
   margin: 0;
   padding: 4px 4px 4px 8px;
-  border-radius: 8px;
-  color: inherit;
-  text-decoration: none;
-  transition: background-color 120ms ease, transform 90ms ease-out;
 }
-@media (hover: hover) and (pointer: fine) {
-  .sidebar-home:hover { background: var(--bg-hover); }
-}
-.sidebar-home:active { transform: scale(0.975); background: var(--bg-pressed); }
-.sidebar-home:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 0; }
-.sidebar-home.active .sidebar-brand-name { color: var(--text-primary); }
 .sidebar-brand {
   display: flex;
   flex-direction: column;

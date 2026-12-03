@@ -310,3 +310,8 @@ test('an order date chosen from a batch replaces the recorded one, since every b
   expect(batchStagePatch(split, 'b2', 'ordered', '2026-10-05')).not.toHaveProperty('poActual')
 })
 
+
+test('a section is named by its title, not by the person in charge BP02 puts on the same row', () => {
+  const row: MatItem = { id: 's', package: 'bp02', sheet: 'id', pos: 1, kind: 'section', data: { cols: { no: '1.1', pic: 'Dara', code: 'Stone' }, cells: {}, end: 1, level: 0 }, edits: {}, updatedAt: '2026-12-03T00:00:00Z' }
+  expect(sectionTree([row]).sections[0]!.label).toBe('1.1 Stone')
+})

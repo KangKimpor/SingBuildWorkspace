@@ -6,8 +6,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ChevronsDown, ChevronsUp, FileDown, Maximize2, Minimize2, Plus, Search, X } from '@/components/icons'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { NotFound } from '@/components/NotFound'
-import { Tile } from '@/components/WorkspaceUI'
-import { addDays, weekLabel } from '@/nbc/submissions'
+import { addDays } from '@/nbc/submissions'
 import { usePhone } from '@/shell/usePhone'
 import { fetchAccess } from './api'
 import type { MatResetItemWeekResult, NewMatItemInput, NewMatSectionInput } from './api'
@@ -33,11 +32,12 @@ type Mark = NonNullable<MatItem['data']['mark']>
 type View = 'list' | 'board' | 'sheet'
 /** List and Board are item-centric (D-57); Sheet is the workbook layout for bulk typing. */
 const VIEWS: { id: View; label: string }[] = [{ id: 'list', label: 'List' }, { id: 'board', label: 'Board' }, { id: 'sheet', label: 'Sheet' }]
-const PACKAGES: { id: Pkg; label: string }[] = [{ id: 'bp03', label: 'BP03' }, { id: 'bp04', label: 'BP04' }]
 /** The two material sheets. The workbook's note sheets are not shown. */
 const SHEETS: { id: Tab; label: string }[] = [
   { id: 'id', label: 'ID Material' }, { id: 'mep', label: 'MEP Material' },
 ]
+/** The BP02 workbook has no MEP sheet. */
+const sheetsOf = (pkg: Pkg) => pkg === 'bp02' ? SHEETS.slice(0, 1) : SHEETS
 /** MEP rows carry no Person In Charge: the workbook hides the column and the tracker leaves it out. */
 const MEP_OMIT: ReadonlySet<string> = new Set(['pic'])
 /** The workbook legend (W1:W3): green, beige and yellow rows. */
@@ -47,8 +47,8 @@ function Skeleton() {
   return <div className="page"><div className="skeleton" style={{ height: 48 }}/><span className="sr-only" role="status">Opening the material list…</span></div>
 }
 
-/** /admin: the material list for the people on the access list. Everyone else sees the ordinary Not found page. */
-export default function MaterialTracker() {
+/** A project's Material List tab: signed-in staff. Anyone else sees the ordinary Not found page. */
+export default function MaterialTracker({ pkg }: { pkg: Pkg }) {
   const phone = usePhone()
   const [access, setAccess] = useState<boolean | null>(null)
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function MaterialTracker() {
   if (access === null) return <Skeleton/>
   if (!access) return <NotFound/>
   if (phone) return <div className="page"><p className="quiet-empty">Open the material list on a tablet or computer.</p></div>
-  return <MaterialList/>
+  return <MaterialList pkg={pkg}/>
 }
 
 /** Only a failed save is shown: saving and saved are quiet (each edit already confirms itself in place). */
@@ -70,10 +70,10 @@ function SaveState({ status }: { status: SaveStatus }) {
   </span>
 }
 
-function MaterialList() {
+function MaterialList({ pkg }: { pkg: Pkg }) {
   const [params, setParams] = useSearchParams()
-  const pkg: Pkg = params.get('p') === 'bp04' ? 'bp04' : 'bp03'
-  const tab = SHEETS.find((t) => t.id === params.get('s'))?.id ?? 'id'
+  const sheets = sheetsOf(pkg)
+  const tab = sheets.find((t) => t.id === params.get('s'))?.id ?? 'id'
   const view = VIEWS.find((v) => v.id === params.get('v'))?.id ?? 'list'
   // Defer heavy sheet/view tree swaps so the pressed tab highlights immediately without blocking click feedback (D-94).
   const deferredTab = useDeferredValue(tab)
@@ -82,7 +82,7 @@ function MaterialList() {
   const [expanded, setExpanded] = useState(false)
   const [exportNote, setExportNote] = useState<ExportNote | null>(null)
   const { state, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetItemWeek, addItem, addSection, remove } = useMat(pkg)
-  const go = (nextPkg: Pkg, nextTab: Tab) => setParams((prev) => { prev.set('p', nextPkg); prev.set('s', nextTab); return prev })
+  const go = (nextTab: Tab) => setParams((prev) => { prev.set('s', nextTab); return prev })
   const toggleExpand = useCallback(() => setExpanded((e) => !e), [])
 
   useEffect(() => {
@@ -127,17 +127,14 @@ function MaterialList() {
   }
 
   return <div className="mat-page" data-view={deferredView} data-expanded={expanded || undefined}>
-    <header className="page-heading mat-heading">
-      <div className="mat-heading-main">
-        <Tile name="hard-hat" color="orange"/>
-        <div className="mat-title">
-          <h1>Material list</h1>
-          <p className="mat-meta">
-            <span>{pkg.toUpperCase()}{state && ` · ${weekLabel(state.week)} · This week`}</span>
-            <SaveState status={saveStatus}/>
-          </p>
+    <header className="mat-heading">
+      <h2 className="sr-only">Material list</h2>
+      {sheets.length > 1 && <nav className="mat-tabs" aria-label="Material list">
+        <div className="view-tabs" role="group" aria-label="Sheet">
+          {sheets.map((t) => <button key={t.id} type="button" className="view-tab" aria-current={t.id === tab ? 'page' : undefined} onClick={() => go(t.id)}>{t.label}</button>)}
         </div>
-      </div>
+      </nav>}
+      <SaveState status={saveStatus}/>
       <div className="heading-actions">
         <div className="view-tabs mat-view-tabs" role="group" aria-label="View">
           {VIEWS.map((v) => <button key={v.id} type="button" className="view-tab" aria-pressed={v.id === view} onClick={() => setView(v.id)}>{v.label}</button>)}
@@ -145,15 +142,6 @@ function MaterialList() {
         {state && <WorkbookExport pkg={pkg} state={state} onDone={setExportNote}/>}
       </div>
     </header>
-    <nav className="mat-tabs" aria-label="Material list">
-      <div className="view-tabs" role="group" aria-label="Package">
-        {PACKAGES.map((p) => <button key={p.id} type="button" className="view-tab" aria-current={p.id === pkg ? 'page' : undefined} onClick={() => go(p.id, tab)}>{p.label}</button>)}
-      </div>
-      <span className="mat-tabs-rule" aria-hidden="true"/>
-      <div className="view-tabs" role="group" aria-label="Sheet">
-        {SHEETS.map((t) => <button key={t.id} type="button" className="view-tab" aria-current={t.id === tab ? 'page' : undefined} onClick={() => go(pkg, t.id)}>{t.label}</button>)}
-      </div>
-    </nav>
     {exportNote && <div className="mat-export-note" role="status" data-tone={exportNote.tone}>
       <span>{exportNote.text}</span>
       {exportNote.detail && <details><summary>Show which</summary><ul>{exportNote.detail.map((d) => <li key={d}>{d}</li>)}</ul></details>}

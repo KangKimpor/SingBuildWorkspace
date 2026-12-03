@@ -367,3 +367,37 @@ describe('computeSheetAverages and effective cache', () => {
     expect(effective(updated).placed).toBe(0.8)
   })
 })
+
+describe('BP02 formulas and sections', () => {
+  const bp02 = (cells: Record<string, Source>) => effective(make(cells))
+
+  it('oneMinusPlaced is =1-AG: a blank counts as 0, text gives nothing', () => {
+    const notYet = (placed: Scalar) => bp02({ placed: v(placed), notYetPo: { f: 'oneMinusPlaced' } }).notYetPo
+    expect(notYet(0.25)).toBe(0.75)
+    expect(notYet(null)).toBe(1)
+    expect(notYet('TBC')).toBeNull()
+  })
+
+  it('placedRemainder is what was ordered and is neither in production, shipping nor arrived', () => {
+    const waiting = (arrived: Scalar) =>
+      bp02({ placed: v(1), production: v(0.25), shipping: v(null), arrived: v(arrived), waiting: { f: 'placedRemainder' } }).waiting
+    expect(waiting(0.5)).toBe(0.25)
+    expect(waiting('-/-')).toBeNull()
+  })
+
+  it('a section marked avg children counts each sub-section as one value', () => {
+    const row = (pos: number, kind: 'item' | 'section', data: Partial<MatItem['data']>): MatItem => ({
+      ...make({}), id: `bp02-id-${pos}`, package: 'bp02', pos, kind, data: { cols: {}, cells: {}, ...data },
+    })
+    const items = [
+      row(1, 'section', { end: 5, level: 0, avg: 'children' }),
+      row(2, 'item', { cells: { placed: v(1) } }),
+      row(3, 'section', { end: 5, level: 1 }),
+      row(4, 'item', { cells: { placed: v(0) } }),
+      row(5, 'item', { cells: { placed: v(0.5) } }),
+    ]
+    const sums = computeSheetAverages(items)
+    expect(sums.byId.get('bp02-id-3')!.placed).toBe(0.25)
+    expect(sums.byId.get('bp02-id-1')!.placed).toBe(0.625) // (1 + 0.25) / 2, not the 0.5 of its three materials
+  })
+})

@@ -5,6 +5,7 @@
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import MaterialTracker from './MaterialTracker'
+import type { Pkg } from './types'
 import { DEV_DATASETS, devDataset } from './devData'
 import type { DevDataset } from './devData'
 
@@ -18,7 +19,7 @@ export default function MatLab() {
   }, [dataset, setParams])
   if (!dataset) return null
   return <>
-    <MaterialTracker key={`${dataset}:${params.get('p') ?? ''}`}/>
+    <MaterialTracker key={`${dataset}:${params.get('p') ?? ''}`} pkg={(params.get('p') ?? 'bp03') as Pkg}/>
     <div role="group" aria-label="Fixture data" style={{
       position: 'fixed', left: '50%', bottom: 16, translate: '-50% 0', zIndex: 100, display: 'flex', gap: 2, padding: 2,
       borderRadius: 8, background: '#e5e5ea', font: '12px system-ui, sans-serif', boxShadow: '0 1px 4px rgb(0 0 0 / 0.12)',

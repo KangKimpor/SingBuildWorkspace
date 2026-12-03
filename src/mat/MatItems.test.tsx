@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMatItem, createMatSection, deleteMatItem, fetchAccess, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatPackage } from './api'
 import { deleteMatImages, uploadMatImage } from './images'
 import { cache } from './store'
-import type { MatItem } from './types'
+import type { MatItem, Pkg } from './types'
 import MaterialTracker from './MaterialTracker'
 
 vi.mock('./api', () => ({
@@ -99,9 +99,15 @@ afterEach(() => {
   for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, createMatSection, deleteMatItem, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
 })
 
+/** The package comes from the project the tab belongs to; here from `?p=`. */
+function Tab() {
+  const [params] = useSearchParams()
+  return <MaterialTracker pkg={(params.get('p') ?? 'bp03') as Pkg} />
+}
+
 /** The workbook table is the Sheet view; List and Board have their own tests (MatItems.test.tsx). */
 function open(path = '/admin') {
-  return render(<MemoryRouter initialEntries={[path]}><MaterialTracker /></MemoryRouter>)
+  return render(<MemoryRouter initialEntries={[path]}><Tab /></MemoryRouter>)
 }
 const row = async (code: string) => (await screen.findByText(`Sample panel ${code}`)).closest('[role="row"]') as HTMLElement
 

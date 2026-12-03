@@ -1,5 +1,7 @@
-export type Pkg = 'bp03' | 'bp04'
+export type Pkg = 'bp02' | 'bp03' | 'bp04'
 export type Sheet = 'id' | 'mep' | 'review' | 'changelog'
+/** The material list a progress project has, from its id ("nbc-bp02" -> 'bp02'); null for other projects. */
+export const projectPackage = (projectId: string): Pkg | null => (/(?:^|-)(bp0[234])$/.exec(projectId)?.[1] as Pkg | undefined) ?? null
 export type Team = 'pm' | 'purchase'
 export const QTY_CELLS = ['total', 'po', 'shd', 'onsite', 'remaining'] as const
 export const PCT_CELLS = ['notYetPo', 'placed', 'production', 'waiting', 'shipping', 'arrived'] as const
@@ -7,11 +9,15 @@ export type CellKey = (typeof QTY_CELLS)[number] | (typeof PCT_CELLS)[number]
 export type FormulaKey =
   | 'notYetPo' | 'placedPoOverTotal' | 'shdOverPo' | 'waiting' | 'arrived'
   | 'totalMinusOnsite' | 'shdMinusOnsite' | 'totalMinusShd'
+  /** BP02's own two: =1-AG and =AG-AH-AJ-AK. */
+  | 'oneMinusPlaced' | 'placedRemainder'
 export type Scalar = number | string | null
 export type Source = { f: FormulaKey } | { v: Scalar }
 export type ColKey = 'no' | 'pic' | 'bp02' | 'code' | 'description' | 'location' | 'spec' | 'brand' | 'source'
   | 'msPlan' | 'msActual' | 'msApproved' | 'msStatus' | 'ssPlan' | 'ssActual' | 'ssApproved'
   | 'poPlan' | 'poActual' | 'arrPlan' | 'arrActual' | 'procRemarks' | 'unit' | 'lastUpdated'
+  /** The workbook's PM Team Remarks as imported (BP02 fills it). In the app they are PM notes, so this is not editable. */
+  | 'pmRemarks'
   /** App-only plan dates (D-88, D-89): when production should start and finish and when the goods should ship. The workbook has
    * no column for them. They belong to a material delivered in one batch; split into batches, each batch carries its own. */
   | 'startPlan' | 'prodPlan' | 'shipPlan'
@@ -29,7 +35,7 @@ export const MS_STATUS_OPTIONS = [
   'Not Required',
 ] as const
 
-export type EditableColKey = Exclude<ColKey, 'lastUpdated'>
+export type EditableColKey = Exclude<ColKey, 'lastUpdated' | 'pmRemarks'>
 export type ImageSet = 'image' | 'sample'
 export type MatMark = 'done' | 'tracking' | 'omit'
 export const MARK_LABELS: Record<MatMark, string> = { done: 'Completed', tracking: 'On tracking', omit: 'Omitted' }
@@ -62,6 +68,7 @@ export interface MatData {
   note?: string[]                              // kind 'note' rows: the row's cells, left to right
   end?: number                                 // section rows: pos of the last row the section covers
   level?: number                               // section rows: 0 for a top-level section, +1 per enclosing section
+  avg?: 'children'                             // section rows (BP02): each sub-section counts as one value in the average
 }
 export interface MatItem {
   id: string

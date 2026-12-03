@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Eye,
+  FileText,
   PanelLeft,
   Settings,
   SquarePen,
@@ -8,6 +9,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useProjects } from '@/data'
+import { projectPackage } from '@/mat/types'
 import { useShell } from './store'
 
 const ic = { size: 16, strokeWidth: 1.75 } as const
@@ -184,15 +186,14 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
       <div className="sidebar-header">
-        {/* The brand is the way into the material list (/admin). Everyone else gets the ordinary Not found page there. */}
-        <NavLink to="/admin" className="sidebar-home" aria-label="SingBuild Workspace: open the material list" title="Material list" onClick={onNavigate}>
+        <div className="sidebar-home">
           <img className="brand-logo" src="/brand/favicon.svg" alt="" width={22} height={22} />
           <span className="sidebar-brand">
             <span className="sidebar-brand-name">SingBuild</span>
             {' '}
             <span className="sidebar-brand-sub">Workspace</span>
           </span>
-        </NavLink>
+        </div>
         <div className="sidebar-header-actions">
           {!onNavigate ? (
             <button
@@ -273,6 +274,10 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                             <SquarePen {...popIc} aria-hidden="true" />
                             <span>Update Progress</span>
                           </NavLink>
+                          {projectPackage(project.id) && <NavLink to={`/projects-progress/${project.id}/materials`} end className="nav-rail-pop-link">
+                            <FileText {...popIc} aria-hidden="true" />
+                            <span>Material List</span>
+                          </NavLink>}
                         </div>
                       </div>
                     </>
@@ -283,6 +288,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                       <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />
                       <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Project Progress" onNavigate={onNavigate} />
                       <Item to={`/projects-progress/${project.id}/update`} icon={<SquarePen {...ic} />} label="Update Progress" onNavigate={onNavigate} />
+                      {projectPackage(project.id) && <Item to={`/projects-progress/${project.id}/materials`} icon={<FileText {...ic} />} label="Material List" onNavigate={onNavigate} />}
                     </ul>
                   </div>
                 </li>

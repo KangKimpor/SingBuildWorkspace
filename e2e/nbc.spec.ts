@@ -89,10 +89,10 @@ test('Overview keeps last week and older history read-only', async ({ page }) =>
   await page.getByRole('button', { name: 'Continue as Lychhinh', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Last week', exact: true })).toHaveCount(0)
 })
-test('tabs are Overview, Activities, Update Progress and old Past Updates links land on Overview', async ({ page }) => {
+test('tabs are Overview, Activities, Update Progress, Material List and old Past Updates links land on Overview', async ({ page }) => {
   await setup(page); await page.goto('/projects-progress/nbc-bp03/past')
   await expect(page).toHaveURL(/\/overview/)
-  await expect(page.locator('.nbc-tabs a')).toHaveText(['Overview', 'Project Progress', 'Update Progress'])
+  await expect(page.locator('.nbc-tabs a')).toHaveText(['Overview', 'Project Progress', 'Update Progress', 'Material List'])
   await page.goto('/projects-progress/nbc-bp03/board?wbs=1.6.1.2')
   await expect(page).toHaveURL(/\/activities\?wbs=1\.6\.1\.2$/)
   await expect(page.locator('.nbc-views')).toHaveCount(0)

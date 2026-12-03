@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useWorkspace } from '@/data'
 import { workspaceStart } from '@/shell/landing'
 import { usePhone } from '@/shell/usePhone'
@@ -15,13 +15,19 @@ const Tasks = lazy(() => import('@/pages/Tasks'))
 const PageEditor = lazy(() => import('@/pages/PageEditor'))
 const Trash = lazy(() => import('@/pages/Trash'))
 const Settings = lazy(() => import('@/pages/Settings'))
-const MaterialTracker = lazy(() => import('@/mat/MaterialTracker'))
 // Dev-only stress route for the material list (fixtures, no sign-in). Absent from production builds.
 const MatLab = import.meta.env.DEV ? lazy(() => import('@/mat/MatLab')) : null
 
 function WorkspaceStart() {
   const { scope, projects } = useWorkspace(), phone = usePhone()
   return <Navigate to={workspaceStart(scope, projects, phone)} replace />
+}
+/** The material list used to live at /admin?p=bp03; it is now each project's Material List tab. */
+function MaterialListMoved() {
+  const params = new URLSearchParams(useLocation().search)
+  const pkg = /^bp0[234]$/.exec(params.get('p') ?? '')?.[0] ?? 'bp02'
+  params.delete('p')
+  return <Navigate to={`/projects-progress/nbc-${pkg}/materials${params.size ? `?${params}` : ''}`} replace />
 }
 export function App() {
   if (MatLab && location.pathname === '/__lab/mat') return <Suspense fallback={null}><MatLab /></Suspense>
@@ -66,7 +72,7 @@ function WorkspaceApp() {
               </Suspense>
             }
           />
-          <Route path="admin" element={<MaterialTracker />} />
+          <Route path="admin" element={<MaterialListMoved />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

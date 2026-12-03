@@ -69,14 +69,6 @@ describe('TopBar', () => {
     expect(container.querySelector('.topbar')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open command palette' })).toBeNull()
 
-    // The material list starts its heading at the top of the page instead of under a bar holding only a search icon.
-    rerender(
-      <MemoryRouter>
-        <TopBar crumb={{ label: 'Material list' }} bp="expanded" />
-      </MemoryRouter>,
-    )
-    expect(container.querySelector('.topbar')).toBeNull()
-
     rerender(
       <MemoryRouter>
         <TopBar crumb={{ label: 'Workspace' }} bp="expanded" />
@@ -89,6 +81,20 @@ describe('TopBar', () => {
 })
 
 describe('SidebarContent', () => {
+  test('lists the Material List under Update Progress, and the logo is not a button or a link', () => {
+    useWorkspace.setState({ ...structuredClone(emptyContent), scope: 'guest', projects: [fixtureProject], nbc_activities: fixtureActivities() })
+    render(
+      <MemoryRouter initialEntries={['/projects-progress/nbc-bp03/overview']}>
+        <SidebarContent />
+      </MemoryRouter>,
+    )
+    const views = screen.getAllByRole('link').map((link) => link.getAttribute('href')).filter((href) => href?.includes('/nbc-bp03/'))
+    expect(views.indexOf('/projects-progress/nbc-bp03/materials')).toBe(views.indexOf('/projects-progress/nbc-bp03/update') + 1)
+    const brand = document.querySelector('.sidebar-home')!
+    expect(brand.closest('a, button')).toBeNull()
+    expect(brand.querySelector('a, button')).toBeNull()
+  })
+
   test('omits the needs-attention count badge on the Overview tab', () => {
     useWorkspace.setState({
       ...structuredClone(emptyContent),

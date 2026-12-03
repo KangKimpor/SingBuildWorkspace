@@ -158,15 +158,15 @@ function buildViewConfig(view: ColumnView, omit?: ReadonlySet<string>): ViewConf
   }
 }
 
-/** A section's name is the first five columns joined. */
-const sectionLabel = (item: MatItem) =>
-  (['no', 'pic', 'bp02', 'code', 'description'] as const).map((k) => formatCol(item.data.cols[k])).filter(Boolean).join(' ') || 'Section'
+/** A section's name: its title columns, else the person-in-charge column (BP02 also fills that one beside the title). */
+const sectionName = (item: MatItem) => (['bp02', 'code', 'description'] as const).map((k) => formatCol(item.data.cols[k])).filter(Boolean).join(' ')
+  || formatCol(item.data.cols.pic)
+const sectionLabel = (item: MatItem) => [formatCol(item.data.cols.no), sectionName(item)].filter(Boolean).join(' ') || 'Section'
 
 /** The label split as the pill shows it: a plain number, then the name. A section with nothing but a number keeps it in the pill. */
 const sectionParts = (item: MatItem) => {
-  const no = formatCol(item.data.cols.no)
-  const name = (['pic', 'bp02', 'code', 'description'] as const).map((k) => formatCol(item.data.cols[k])).filter(Boolean).join(' ')
-  return name ? { no, name } : { no: '', name: sectionLabel(item) }
+  const name = sectionName(item)
+  return name ? { no: formatCol(item.data.cols.no), name } : { no: '', name: sectionLabel(item) }
 }
 
 /** The last pos a section covers: `data.end`, else the row before the next section. */
