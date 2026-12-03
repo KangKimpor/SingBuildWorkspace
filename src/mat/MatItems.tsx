@@ -962,8 +962,11 @@ function listEntries(list: MatItem[], group: Group, tree: SectionTree, derived: 
 }
 
 interface ListHandle { reveal: (id: string) => void; revealSection: (sectionId: string) => void }
-/** Above this many rows the List mounts only what is on screen (plus a margin), as the Sheet does past its own threshold. */
-const LIST_VIRTUAL_THRESHOLD = 120
+/**
+ * Above this many rows the List mounts only what is on screen (plus a margin), at the Sheet's own threshold. At 120 a search
+ * that matched about a hundred materials mounted all of them on one keystroke (D-123).
+ */
+const LIST_VIRTUAL_THRESHOLD = 40
 const STICKY_CTX_H = 36
 
 function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onToggleGroup }: {
@@ -1049,7 +1052,9 @@ function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onTogg
     }
     let next: { entry: HeadEntry; index: number }[] = []
     if (isVirt) {
-      const stickyTop = scroller.scrollTop + f.cover
+      // The virtualizer's own offset, not `scroller.scrollTop`: its scroll listener has just re-rendered the rows, and reading
+      // scrollTop here forced a full layout inside every scroll event (D-123).
+      const stickyTop = (vz.scrollOffset ?? scroller.scrollTop) + f.cover
       if (stickyTop > f.margin) {
         const targetY = stickyTop + STICKY_CTX_H
         const v = vz.getVirtualItems().find((it) => it.end > targetY)

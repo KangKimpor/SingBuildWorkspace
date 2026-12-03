@@ -1041,3 +1041,27 @@ Follow-up to D-109 (BP02 Weekly 69 guestroom Door Installation split by door typ
 - Removed single-line ellipsis, `24px` container height, and row `max-height` caps in `src/nbc/update/update.css`, the two-line `-webkit-line-clamp` in `src/nbc/ui/ui.css`, `.nbc-desc { overflow: hidden }` in `src/nbc/ui/room-matrix.css`, and the line-clamp/ellipsis rules on `.ph-update-heading`, `.ph-ucard-name`, and `.ph-row-name` in `src/nbc/mobile/mobile.css`.
 - Short single-line rows keep the existing `--pp-row` / `--pp-row-l1` minimum heights, while longer section pills and activity descriptions wrap cleanly so handlers can always read the full text.
 
+
+## D-123 Material list: scrolling and search no longer restyle the whole page - December 3, 2026
+
+The team reported that the Material list felt laggy. I profiled it on the 1,000-row lab data (`/__lab/mat?data=huge`), using a production build in headless Chromium with the CPU throttled 4× (as in D-68). The table shows main-thread time, before and after:
+
+| | Before | After |
+| --- | --- | --- |
+| List scroll (120 px per frame), p50 / p95 frame | 143 / 188 ms | 46 / 77 ms |
+| Type a search matching ~100 materials, blocked | 780–870 ms | 60–85 ms |
+| Clear the search, blocked | ~130 ms | ~70 ms |
+| Collapse all sections, blocked | ~125 ms | ~55 ms |
+| First rows on screen | 979 ms | 555 ms (unthrottled) |
+
+1. **Universal sibling selectors restyled the page on every inserted node.** Chrome does not key sibling invalidation on tag names or `*`. So `.mi-ov-bar > * + *`, `.mi-confirm-table tbody tr + tr > *` and `.nbc-gate-list button + button::before` each made every node insertion invalidate its parent's whole subtree. That covered every row the virtualized List mounts while scrolling, plus popovers, toasts and hover cards. Each scroll frame re-ran style for about 3,500 elements. The trace showed it as `allDescendantsMightBeInvalid` on `.mi-list-body`; inside container-query containers the cost was booked as Layout. The selectors now name their siblings (`.mi-card + :is(.mi-card, .mi-pipe)`) or use `:not(:first-child)`, which renders identically. The last rule is in the global `apple-controls.css` (and `mobile.css`), so every page of the app gains. A sibling rule must have a class, id or attribute on the left of `+` / `~`.
+2. **The List virtualizes from 40 entries, not 120** (`LIST_VIRTUAL_THRESHOLD`, the Sheet's `VIRTUAL_THRESHOLD`). A search that matched about a hundred materials fell under 120, so the List mounted every match on one keystroke.
+3. **The sticky section trail no longer forces a layout inside the scroll event.** `syncFrozen` read `scroller.scrollTop` right after the virtualizer's synchronous re-render. It now reads `virtualizer.scrollOffset`.
+4. **Uploaded photos are signed in batches** (`images.ts`). Rows that mount within 16 ms share one `createSignedUrls` request (up to 100 paths) instead of one Storage round trip per photo.
+
+Tried and dropped:
+
+- An opaque background on the `.mi` scroller, for composited scrolling: no measurable change.
+- Removing `content-visibility: auto` from Board cards: the Board scrolls at 60 fps but switching to it costs ~1.8 s at 4× on 1,000 cards, with frame spikes. Kept as is.
+
+The Sheet's remaining scroll cost is mounting its ~60-cell rows. An edit re-renders only the edited row (~80 ms of work in dev mode, including JSX overhead).

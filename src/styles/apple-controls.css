@@ -181,7 +181,7 @@ html .nbc-project .nbc-filters .ibtn:hover,
   border: 0; border-radius: 0; background: transparent; box-shadow: none; transform: none; text-align: start; color: var(--ap-label);
   transition: background 120ms ease;
 }
-.nbc-gate .nbc-gate-list button + button::before { content: ''; position: absolute; top: 0; left: 88px; right: 0; height: .5px; background: var(--ap-sep); }
+.nbc-gate .nbc-gate-list > button:not(:first-child)::before { content: ''; position: absolute; top: 0; left: 88px; right: 0; height: .5px; background: var(--ap-sep); }
 .nbc-gate .nbc-gate-list button:hover:not(:disabled) { background: var(--ap-hover); transform: none; box-shadow: none; }
 .nbc-gate .nbc-gate-list button:disabled { opacity: .5; }
 .nbc-gate .nbc-gate-list button[aria-pressed='true'] { box-shadow: none; }

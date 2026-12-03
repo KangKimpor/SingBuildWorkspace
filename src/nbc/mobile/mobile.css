@@ -661,7 +661,7 @@
     padding: var(--space-8) var(--space-16);
     text-align: start;
   }
-  .shell .ph-update-gate .nbc-gate-list button + button::before {
+  .shell .ph-update-gate .nbc-gate-list > button:not(:first-child)::before {
     left: 72px;
   }
   .shell .ph-update-gate .nbc-gate-list strong {

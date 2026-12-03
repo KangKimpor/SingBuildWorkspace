@@ -622,7 +622,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-confirm-table :is(th, td) { padding: 8px 10px; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
 .mi-confirm-table thead th { padding-block: 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); }
 .mi-confirm-table thead th:first-child { width: 34%; }
-.mi-confirm-table tbody tr + tr > * { border-top: 0.5px solid rgb(60 60 67 / 0.12); }
+.mi-confirm-table tbody tr:not(:first-child) > * { border-top: 0.5px solid rgb(60 60 67 / 0.12); }
 .mi-confirm-table tbody th { font-weight: 500; color: rgb(60 60 67 / 0.86); }
 .mi-confirm-table .mi-confirm-arrow, .mi-confirm-table thead th:nth-child(3) { width: 14px; padding-inline: 0; color: var(--mi-ink-3); }
 .mi-confirm-arrow svg { margin-top: 3px; }
@@ -2382,7 +2382,8 @@ div.mi-tlp-row { cursor: default; }
   grid-template-columns: minmax(96px, 0.78fr) minmax(146px, 1.15fr) minmax(142px, 1.1fr) minmax(156px, 1.25fr) minmax(300px, 2.72fr);
   align-items: stretch;
 }
-.mi-ov-bar > * + * { border-left: 1px solid rgb(60 60 67 / 0.09); }
+/* Named siblings, never `* + *`: a universal sibling rule makes every row the virtualized List mounts restyle the whole page (D-123). */
+.mi-ov-bar > .mi-card + :is(.mi-card, .mi-pipe) { border-left: 1px solid rgb(60 60 67 / 0.09); }
 .mi .mi-ov-bar .mi-card {
   display: flex;
   flex-direction: row;
@@ -2563,7 +2564,7 @@ div.mi-tlp-row { cursor: default; }
 .mi .mi-ov-bar .mi-card[data-attn][aria-pressed='true'] :is(.mi-card-k, .mi-card-v) { color: #fff; }
 .mi .mi-ov-bar .mi-card[data-attn][aria-pressed='true'] .mi-dot { background: #fff; }
 /* As in a segmented control, the hairlines beside the chosen segment step back. */
-.mi-ov-bar > .mi-card[aria-pressed='true'], .mi-ov-bar > .mi-card[aria-pressed='true'] + * { border-left-color: transparent; }
+.mi-ov-bar > .mi-card[aria-pressed='true'], .mi-ov-bar > .mi-card[aria-pressed='true'] + :is(.mi-card, .mi-pipe) { border-left-color: transparent; }
 .mi .mi-ov-bar .mi-card:focus-visible { outline: 0; }
 .mi .mi-ov-bar .mi-card:focus-visible::before { outline: 2px solid var(--mi-accent); outline-offset: 1px; }
 

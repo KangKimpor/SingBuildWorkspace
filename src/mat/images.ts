@@ -90,6 +90,37 @@ export async function deleteMatImages(refs: string[]): Promise<void> {
   }
 }
 
+/**
+ * Refs waiting to be signed. Rows that mount together (a scroll, a sheet switch, the panel's gallery) ask within the same
+ * few milliseconds, so they share one `createSignedUrls` request instead of one Storage round trip per photo (D-123).
+ */
+const queue: { ref: string; resolve: (url: string) => void; reject: (e: Error) => void }[] = []
+let flushTimer: ReturnType<typeof setTimeout> | null = null
+const SIGN_BATCH_MS = 16
+const SIGN_BATCH_MAX = 100
+
+async function signQueued() {
+  flushTimer = null
+  const batch = queue.splice(0, SIGN_BATCH_MAX)
+  if (queue.length) flushTimer = setTimeout(() => void signQueued(), 0)
+  try {
+    const client = await initializeSupabase()
+    if (!client) throw new Error('Sign in to continue.')
+    const { data, error } = await client.storage.from(BUCKET).createSignedUrls(batch.map((b) => b.ref.slice(8)), 3600)
+    if (error) throw new Error(error.message)
+    const byPath = new Map((data ?? []).map((d) => [d.path, d]))
+    for (const b of batch) {
+      const hit = byPath.get(b.ref.slice(8))
+      if (!hit?.signedUrl || hit.error) { b.reject(new Error(hit?.error ?? 'Could not load image.')); continue }
+      urlCache.set(b.ref, { url: hit.signedUrl, expiresAt: Date.now() + SIGNED_TTL_MS })
+      b.resolve(hit.signedUrl)
+    }
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error('Could not load image.')
+    for (const b of batch) b.reject(err)
+  }
+}
+
 /** Resolves either a `/mat/` static hash or a private `storage:` ref into a displayable URL. */
 async function resolveMatImage(ref: string): Promise<string> {
   if (!isStorageRef(ref)) return `/mat/${ref}`
@@ -97,14 +128,10 @@ async function resolveMatImage(ref: string): Promise<string> {
   if (cached && cached.expiresAt > Date.now()) return cached.url
   const pending = inflight.get(ref)
   if (pending) return pending
-  const run = (async () => {
-    const client = await initializeSupabase()
-    if (!client) throw new Error('Sign in to continue.')
-    const { data, error } = await client.storage.from(BUCKET).createSignedUrl(ref.slice(8), 3600)
-    if (error || !data?.signedUrl) throw new Error(error?.message ?? 'Could not load image.')
-    urlCache.set(ref, { url: data.signedUrl, expiresAt: Date.now() + SIGNED_TTL_MS })
-    return data.signedUrl
-  })().finally(() => {
+  const run = new Promise<string>((resolve, reject) => {
+    queue.push({ ref, resolve, reject })
+    flushTimer ??= setTimeout(() => void signQueued(), SIGN_BATCH_MS)
+  }).finally(() => {
     inflight.delete(ref)
   })
   inflight.set(ref, run)
