@@ -56,7 +56,7 @@ export function WbsTable({ rows, caption, collapsed, onToggle, previous, current
       {items.map(({ index }) => {
         const row = rows[index]!, a = row.activity, open = !collapsed.has(a.id), attrs = rowAttrs?.(row)
         const prev = previous(a), changed = !row.group && attrs?.['data-changed'] === 'true'
-        return <tr key={a.id} data-index={index} ref={virtual ? virtualizer.measureElement : undefined} data-level={row.level} data-group={row.group} data-wbs={a.wbs} {...attrs} onContextMenu={event => {
+        return <tr key={a.id} data-index={index} ref={virtual ? virtualizer.measureElement : undefined} data-level={row.level} data-group={row.group} data-depth={row.group ? Math.min(row.depth, 3) : undefined} data-wbs={a.wbs} {...attrs} onContextMenu={event => {
           if ((event.target as HTMLElement).closest('input,textarea,[contenteditable=true]')) return
           event.preventDefault()
           setMenu({ id: a.id, title: a.name, projectId: a.projectId, nbcActivityId: a.id, x: event.clientX, y: event.clientY })

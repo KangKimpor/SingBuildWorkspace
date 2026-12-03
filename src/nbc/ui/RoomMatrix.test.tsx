@@ -48,3 +48,10 @@ test('hovering a changed-cell indicator shows the previous value tooltip', () =>
   fireEvent.mouseLeave(dot)
   expect(screen.queryByRole('tooltip')).toBeNull()
 })
+
+test('only group rows carry a level for their name pill, never the task rows', () => {
+  const floor = roomFloors(activities)[0]!, { progress } = calculate(activities)
+  render(<RoomMatrix floor={floor} caption="Floor 9" collapsed={new Set()} onToggle={() => {}} progress={progress} previous={progress} show={() => true} cell={(leaf) => <span>{leaf.room}</span>}/>)
+  expect(screen.getByText('Section').closest('tr')!.getAttribute('data-depth')).toBe('0')
+  expect(screen.getByText('Marble').closest('tr')!.getAttribute('data-depth')).toBeNull()
+})

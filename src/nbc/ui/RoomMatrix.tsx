@@ -55,7 +55,7 @@ interface RowProps extends Pick<RoomMatrixProps, 'cell' | 'cellAttrs' | 'rowAttr
 
 const MatrixRow = memo(function MatrixRow({ row, rooms, open, count, now, before, cell, cellAttrs, extra, rowAttrs, span, onRowClick, marks, handlers }: RowProps) {
   const a = row.activity
-  return <tr data-level={row.level} data-group={!row.task} data-wbs={a.wbs} {...rowAttrs?.(row)}>
+  return <tr data-level={row.level} data-group={!row.task} data-depth={row.task ? undefined : Math.min(row.depth, 3)} data-wbs={a.wbs} {...rowAttrs?.(row)}>
     <td className="nbc-wbs-no nbc-room-item" data-label="Item">{a.item || ''}</td>
     <td className="nbc-room-sticky" style={{ paddingInlineStart: `${row.depth * 14 + 8}px` }} data-label="Description"><div className="nbc-desc">
       {!row.task ? <button className="nbc-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${a.name}`} onClick={(e) => { e.stopPropagation(); handlers.current.onToggle(a.id) }}><ChevronDown size={12} aria-hidden="true"/></button> : <span className="nbc-toggle-gap" aria-hidden="true">{row.depth > 0 && <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M3 1v8a2 2 0 002 2h8" strokeWidth="1.6" strokeLinecap="round"/></svg>}</span>}

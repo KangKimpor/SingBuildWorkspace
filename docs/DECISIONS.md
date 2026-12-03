@@ -1016,3 +1016,9 @@ The team found the Submission and Procurement popovers uneven and asked for no A
 
 - The Pipeline bar and the stage-chip dots use the status capsules' own fills (`--st-fill`) instead of the brighter symbol hues (`--st`).
 - The four filters take status colours for their dot and chosen fill: Late is Revise red, Under Review is the Under review orange (it was purple, which reads as Approved), Quiet is the Not submitted grey. Due in 14 days is the Waiting for shipment amber, so it stays apart from Under review's orange.
+
+## D-119 Project Progress: level-coloured group names - December 3, 2026
+
+- Group rows in Project Progress (the WBS table and the room matrix) take the Material list's section style: the name in a solid pill in its level's colour, the number and arrow in black. The four level colours are the Material list's.
+- Final-level rows are unchanged. Only group rows carry `data-depth`, which is what the style keys on.
+- Scoped to `.nbc-activities`: Update Progress shares both tables and keeps its plain names. The phone Progress cards are a separate view and are unchanged.

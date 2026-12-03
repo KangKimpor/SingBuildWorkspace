@@ -39,3 +39,11 @@ test('extra columns are appended after Remark', () => {
   setup({ extra: [{ header: 'Handler', cell: () => <span>H</span> }] })
   expect(screen.getAllByRole('columnheader').at(-1)!.textContent).toBe('Handler')
 })
+
+test('only group rows carry a level for their name pill, never the final level', () => {
+  setup()
+  const depth = (name: string) => screen.getByText(name).closest('tr')!.getAttribute('data-depth')
+  expect(depth('Name 1.6.1')).toBe('0')
+  expect(depth('Name 1.6.1.1')).toBe('1')
+  expect(depth('Name 1.6.1.1.1')).toBeNull()
+})
