@@ -162,6 +162,13 @@ function buildViewConfig(view: ColumnView, omit?: ReadonlySet<string>): ViewConf
 const sectionLabel = (item: MatItem) =>
   (['no', 'pic', 'bp02', 'code', 'description'] as const).map((k) => formatCol(item.data.cols[k])).filter(Boolean).join(' ') || 'Section'
 
+/** The label split as the pill shows it: a plain number, then the name. A section with nothing but a number keeps it in the pill. */
+const sectionParts = (item: MatItem) => {
+  const no = formatCol(item.data.cols.no)
+  const name = (['pic', 'bp02', 'code', 'description'] as const).map((k) => formatCol(item.data.cols[k])).filter(Boolean).join(' ')
+  return name ? { no, name } : { no: '', name: sectionLabel(item) }
+}
+
 /** The last pos a section covers: `data.end`, else the row before the next section. */
 function sectionEnd(rows: MatItem[], section: MatItem, fromIndex = 0) {
   if (section.data.end !== undefined) return section.data.end
@@ -468,7 +475,12 @@ const ItemRow = memo(function ItemRow({
   && a.remarks['purchase-before'] === b.remarks['purchase-before'] && a.remarks['purchase-last'] === b.remarks['purchase-last']
   && a.remarks['purchase-now'] === b.remarks['purchase-now'])
 
+/** One step of the frozen section trail. */
+interface Crumb { id: string; label: string; no: string; name: string; level: number; index: number }
+
 interface SummaryRowProps {
+  no?: string
+  name?: string
   id?: string
   label: string
   values: Averages
@@ -486,6 +498,8 @@ interface SummaryRowProps {
 const SummaryRow = memo(function SummaryRow({
   id,
   label,
+  no,
+  name,
   values,
   level = 0,
   open,
@@ -496,20 +510,21 @@ const SummaryRow = memo(function SummaryRow({
   measureRef,
   onToggle,
 }: SummaryRowProps) {
-  return <tr ref={measureRef} data-index={dataIndex} data-section={id || undefined} className={onToggle ? 'mat-section' : 'mat-total'} data-level={onToggle ? level : undefined}>
+  return <tr ref={measureRef} data-index={dataIndex} data-section={id || undefined} className={onToggle ? 'mat-section' : 'mat-total'} data-level={onToggle ? level : undefined} data-depth={onToggle ? Math.min(level, 3) : undefined}>
     <th scope="row" colSpan={FROZEN} className="mat-f mat-f-span">
       <div className="mat-section-label" style={onToggle ? { paddingInlineStart: level * 12 } : undefined}>
         {onToggle && id && <button type="button" className="mat-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`} onClick={() => onToggle(id)}>
           <ChevronDown size={12} aria-hidden="true"/>
         </button>}
-        <span className="mat-clamp" title={label}>{label}</span>
+        {no && <span className="mat-lv-no">{no}</span>}{' '}
+        <span className={onToggle ? 'mat-clamp mat-lv-pill' : 'mat-clamp'} title={label}>{name ?? label}</span>
       </div>
     </th>
     {colSpanMiddle > 0 && <td colSpan={colSpanMiddle} aria-hidden="true"/>}
     {hasPct && PCT_CELLS.map((c) => <td key={c} className="mat-avg" {...pctTone(c, values[c])}>{formatCell(c, values[c] ?? null)}</td>)}
     {colSpanAfter > 0 && <td colSpan={colSpanAfter} aria-hidden="true"/>}
   </tr>
-}, (a, b) => a.id === b.id && a.label === b.label && a.level === b.level && a.open === b.open
+}, (a, b) => a.id === b.id && a.label === b.label && a.no === b.no && a.name === b.name && a.level === b.level && a.open === b.open
   && a.hasPct === b.hasPct && a.colSpanMiddle === b.colSpanMiddle && a.colSpanAfter === b.colSpanAfter
   && a.dataIndex === b.dataIndex && a.onToggle === b.onToggle
   && (!a.hasPct || PCT_CELLS.every((c) => a.values[c] === b.values[c])))
@@ -782,15 +797,15 @@ export const MatTable = memo(function MatTable({
   }, [viewConfig])
 
   const ancestorsOf = useMemo(() => {
-    const out: { id: string; label: string; level: number; index: number }[][] = []
-    const stack: { id: string; label: string; level: number; index: number }[] = []
+    const out: Crumb[][] = []
+    const stack: Crumb[] = []
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]!
       if (r.kind === 'section') {
         const level = r.data.level ?? 0
         while (stack.length && stack.at(-1)!.level >= level) stack.pop()
         out.push([...stack])
-        stack.push({ id: r.id, label: sectionLabel(r), level, index: i })
+        stack.push({ id: r.id, label: sectionLabel(r), ...sectionParts(r), level, index: i })
       } else {
         out.push([...stack])
       }
@@ -798,7 +813,7 @@ export const MatTable = memo(function MatTable({
     return out
   }, [rows])
 
-  const [frozenTrail, setFrozenTrail] = useState<{ id: string; label: string; level: number; index: number }[]>([])
+  const [frozenTrail, setFrozenTrail] = useState<Crumb[]>([])
   const frozenKeyRef = useRef('')
   const syncFrozen = useCallback(() => {
     const el = scrollRef.current
@@ -807,7 +822,7 @@ export const MatTable = memo(function MatTable({
       return
     }
     const CTX_H = 32
-    let next: { id: string; label: string; level: number; index: number }[] = []
+    let next: Crumb[] = []
     if (virtual) {
       const targetY = el.scrollTop + CTX_H
       const v = virtualizer.getVirtualItems().find((it) => it.end > targetY)
@@ -877,7 +892,7 @@ export const MatTable = memo(function MatTable({
         <tbody ref={tbodyRef}>
           {padTop > 0 && <tr className="mat-spacer" aria-hidden="true"><td aria-hidden="true" colSpan={viewConfig.columns.length} style={{ height: padTop }}/></tr>}
           {visibleRows.map(({ row, index }) => row.kind === 'section'
-            ? <SummaryRow key={row.id} id={row.id} label={sectionLabel(row)} values={sums.byId.get(row.id)!} level={row.data.level ?? 0}
+            ? <SummaryRow key={row.id} id={row.id} label={sectionLabel(row)} {...sectionParts(row)} values={sums.byId.get(row.id)!} level={row.data.level ?? 0}
                 open={!collapsed.has(row.id)} onToggle={toggle}
                 hasPct={viewConfig.hasPct} colSpanMiddle={viewConfig.colSpanMiddle} colSpanAfter={viewConfig.colSpanAfter}
                 dataIndex={virtual ? index : undefined} measureRef={measureRef}/>
@@ -905,9 +920,9 @@ export const MatTable = memo(function MatTable({
           const isLeaf = i === frozenTrail.length - 1
           return <span key={s.id} className="mat-sticky-item">
             {i > 0 && <ChevronRight size={12} className="mat-sticky-sep" aria-hidden="true"/>}
-            <button type="button" className="mat-sticky-seg" data-leaf={isLeaf || undefined}
+            <button type="button" className="mat-sticky-seg" data-depth={Math.min(s.level, 3)} data-leaf={isLeaf || undefined}
               title={s.label} onClick={() => jumpToSection(s.id, s.index)}>
-              {s.label}
+              {s.no && <span className="mat-lv-no">{s.no}</span>}{' '}<span className="mat-lv-pill">{s.name}</span>
             </button>
           </span>
         })}

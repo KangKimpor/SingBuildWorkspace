@@ -454,3 +454,18 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mi-add-more > summary { align-self: flex-start; width: fit-content; border-radius: 6px; color: #0071e3; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .mi-add-more > .mat-field { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .mi-add-picks button { transition: none; } .mi-add-picks button:active { scale: 1; } }
+
+/* D-120: Sheet view sections and its frozen trail wear the same level pill as the List view. */
+.mat-table tr.mat-section[data-depth='0'], .mat-sticky-seg[data-depth='0'] { --lv: #0a4a9e; }
+.mat-table tr.mat-section[data-depth='1'], .mat-sticky-seg[data-depth='1'] { --lv: #57269f; }
+.mat-table tr.mat-section[data-depth='2'], .mat-sticky-seg[data-depth='2'] { --lv: #0a603f; }
+.mat-table tr.mat-section[data-depth='3'], .mat-sticky-seg[data-depth='3'] { --lv: #854600; }
+.mat-lv-no { flex: none; color: #000; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.mat-table tr.mat-section .mat-toggle, .mat-sticky-ctx .mat-sticky-sep { color: #000; }
+.mat-table tr.mat-section .mat-lv-pill, .mat-sticky-seg .mat-lv-pill { box-sizing: border-box; min-width: 0; padding: 2px 8px; border-radius: 6px; background: var(--lv); color: #fff; font-size: 12px; font-weight: 650; line-height: 16px; }
+.mat-sticky-seg { display: inline-flex; align-items: center; gap: 6px; }
+.mat-sticky-seg[data-leaf] { background: transparent; }
+.mat-sticky-seg .mat-lv-pill { overflow: hidden; text-overflow: ellipsis; }
+/* A long parent name gives way first, so the section being read keeps its own. */
+.mat-sticky-seg:not([data-leaf]) .mat-lv-pill { max-width: 32ch; }
+@media (forced-colors: active) { .mat-table tr.mat-section .mat-lv-pill, .mat-sticky-seg .mat-lv-pill { border: 1px solid CanvasText; } }

@@ -18,7 +18,7 @@ import { activityTags } from '../tags'
 import { projectHandlers } from '../types'
 import { activityHandlers } from '../handlers'
 import type { NbcActivity } from '../types'
-import { Avatar } from '../ui/Avatar'
+import { Avatar, HandlerMark } from '../ui/Avatar'
 import { Issues } from './Issues'
 
 /** Handlers are shown in full; reassigning is not offered from this screen. */
@@ -104,7 +104,7 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
       <label className="search-field"><Search size={16}/><input ref={search} aria-label="Search activity" placeholder="Search activity" value={query} onChange={(e) => { setQuery(e.target.value); setCollapsed(new Set()) }}/></label>
       <button className="nbc-chip nbc-filters-toggle" aria-expanded={filtersOpen} aria-controls="nbc-filter-selects" onClick={() => setFiltersOpen(!filtersOpen)}>Filters{selectFilters > 0 && <span className="nbc-filters-count">{selectFilters}</span>}</button>
       <div id="nbc-filter-selects" className="nbc-filter-selects" data-open={filtersOpen || undefined}>
-      <GlassSelect aria-label="Assigned handler" value={handler} onChange={(e) => filter('handler', e.target.value)}><option value="">All handlers</option>{[...new Set([...projectHandlers(projectId), ...activities.filter((a) => a.editable).map((a) => a.handler || 'Unassigned')])].map((h) => <option key={h}>{h}</option>)}</GlassSelect>
+      <GlassSelect aria-label="Assigned handler" adornment={(name) => <HandlerMark name={name}/>} value={handler} onChange={(e) => filter('handler', e.target.value)}><option value="">All handlers</option>{[...new Set([...projectHandlers(projectId), ...activities.filter((a) => a.editable).map((a) => a.handler || 'Unassigned')])].map((h) => <option key={h}>{h}</option>)}</GlassSelect>
       </div>
       <button className="nbc-chip" aria-pressed={changed} onClick={() => setChanged(!changed)}>Changed this week</button>
       {chips.map((c) => <button key={c.key} className="nbc-chip" aria-label={`Remove ${c.label} filter`} onClick={() => filter(c.key, '')}>{c.label}<X size={12}/></button>)}

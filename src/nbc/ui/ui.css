@@ -151,3 +151,22 @@
 .nbc-peek-body { padding: var(--space-16); overflow: auto; }
 .nbc-name-button { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
 .nbc-name-button:hover { text-decoration: underline; }
+
+/* D-119, D-120: as on the Material list (D-116, D-117), a group name sits in a solid pill in its level's colour, with its
+   number and arrow in black, on Project Progress and Update Progress alike. Only group rows carry data-depth, so the
+   final level stays plain. data-level and data-wbs add the weight needed over the room-matrix tiers. */
+.nbc-wbs tr[data-depth='0'] { --lv: #0a4a9e; }
+.nbc-wbs tr[data-depth='1'] { --lv: #57269f; }
+.nbc-wbs tr[data-depth='2'] { --lv: #0a603f; }
+.nbc-wbs tr[data-depth='3'] { --lv: #854600; }
+.nbc-wbs tbody tr[data-level][data-wbs][data-depth] .nbc-wbs-no { color: #000; font-weight: 600; }
+.nbc-wbs tbody tr[data-level][data-wbs][data-depth] .nbc-toggle { color: #000; }
+.nbc-wbs tbody tr[data-level][data-wbs][data-depth] .nbc-name { box-sizing: border-box; padding: 2px 8px; border-radius: 6px; background: var(--lv); color: #fff; font-size: 12px; font-weight: 650; line-height: 16px; }
+@media (forced-colors: active) { .nbc-wbs tbody tr[data-level][data-wbs][data-depth] .nbc-name { border: 1px solid CanvasText; } }
+
+/* D-120: handler filters show who is who. The menu is portaled out of the table scopes, so the white initial is set here. */
+.glass-select-value { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; vertical-align: middle; }
+.nbc-pick { display: inline-flex; flex: none; }
+.nbc-pick .nbc-av { color: #fff; }
+.nbc-pick .nbc-av[data-all] { background: #8e8e93; }
+.nbc-pick .nbc-av[data-all]::before { content: none; }

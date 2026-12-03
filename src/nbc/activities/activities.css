@@ -59,14 +59,3 @@
 }
 .nbc-group-handlers { display:block; max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nbc-group-handlers { color: var(--row-ink-2); }
-
-/* D-119: as on the Material list (D-116, D-117), a Project Progress group name sits in a solid pill in its level's colour,
-   with its number and arrow in black. Only group rows carry data-depth, so the final level stays plain. */
-.nbc-activities tr[data-depth='0'] { --lv: #0a4a9e; }
-.nbc-activities tr[data-depth='1'] { --lv: #57269f; }
-.nbc-activities tr[data-depth='2'] { --lv: #0a603f; }
-.nbc-activities tr[data-depth='3'] { --lv: #854600; }
-.nbc-activities .nbc-wbs tbody tr[data-wbs][data-depth] .nbc-wbs-no { color: #000; font-weight: 600; }
-.nbc-activities .nbc-wbs tbody tr[data-wbs][data-depth] .nbc-toggle { color: #000; }
-.nbc-activities .nbc-wbs tbody tr[data-wbs][data-depth] .nbc-name { box-sizing: border-box; padding: 2px 8px; border-radius: 6px; background: var(--lv); color: #fff; font-size: 12px; font-weight: 650; line-height: 16px; }
-@media (forced-colors: active) { .nbc-activities .nbc-wbs tbody tr[data-wbs][data-depth] .nbc-name { border: 1px solid CanvasText; } }

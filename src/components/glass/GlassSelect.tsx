@@ -15,8 +15,13 @@ function choices(children: ReactNode, group?: string): Choice[] {
   })
 }
 
+type Props = SelectHTMLAttributes<HTMLSelectElement> & {
+  /** A mark drawn before a choice, in the menu and on the closed control. A native <option> can only hold text. */
+  adornment?: (value: string) => ReactNode
+}
+
 /** Native select remains the form value; the floating menu provides the visual control. */
-export function GlassSelect({ children, value, defaultValue, onChange, className = '', ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function GlassSelect({ children, value, defaultValue, onChange, className = '', adornment, ...props }: Props) {
   const [open, setOpen] = useState(false)
   const [uncontrolled, setUncontrolled] = useState(defaultValue)
   const select = useRef<HTMLSelectElement>(null)
@@ -35,6 +40,7 @@ export function GlassSelect({ children, value, defaultValue, onChange, className
     const color = statusColor[value as TaskStatus] ?? ({ Low: 'green', Medium: 'yellow', High: 'red', Urgent: 'red' } as const)[value as Priority]
     return color ? <span className="status-badge" style={tint(color)}>{label}</span> : label
   }
+  const content = (value: string, label: ReactNode) => adornment ? <span className="glass-select-value">{adornment(value)}{pill(value, label)}</span> : pill(value, label)
   const selected = options.find((option) => option.value === current)
   const choose = (next: string) => {
     if (!select.current) return
@@ -49,7 +55,7 @@ export function GlassSelect({ children, value, defaultValue, onChange, className
       <Popover.Trigger asChild>
         <button type="button" ref={control} id={props.id} className={`glass-select ${className}`} role="combobox" aria-label={ariaLabel ?? label} aria-labelledby={props['aria-labelledby']} aria-expanded={open} aria-controls={id} aria-haspopup="listbox" disabled={props.disabled} onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true) }
-        }}><span>{pill(current, selected?.label)}</span><ChevronDown size={13} aria-hidden="true" /></button>
+        }}><span>{content(current, selected?.label)}</span><ChevronDown size={13} aria-hidden="true" /></button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content className="glass glass-select-menu" data-material="thick" align="start" sideOffset={8} collisionPadding={12} onOpenAutoFocus={(e) => {
@@ -65,7 +71,7 @@ export function GlassSelect({ children, value, defaultValue, onChange, className
           }}>
             {options.map((option, index) => <div key={`${option.group || ''}:${option.value}`} role="presentation">
               {option.group && option.group !== options[index - 1]?.group && <p className="glass-select-group">{option.group}</p>}
-              <button type="button" className="glass-select-option" role="option" aria-selected={current === option.value} disabled={option.disabled} tabIndex={-1} onClick={() => choose(option.value)}><span>{pill(option.value, option.label)}</span>{current === option.value && <Check size={14} aria-hidden="true" />}</button>
+              <button type="button" className="glass-select-option" role="option" aria-selected={current === option.value} disabled={option.disabled} tabIndex={-1} onClick={() => choose(option.value)}><span>{content(option.value, option.label)}</span>{current === option.value && <Check size={14} aria-hidden="true" />}</button>
             </div>)}
           </div>
         </Popover.Content>

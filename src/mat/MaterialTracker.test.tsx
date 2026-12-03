@@ -562,3 +562,14 @@ test('Material Source panel edits all source fields and photos via saveFields, a
   await waitFor(() => expect(deleteMatImages).toHaveBeenCalledWith(['storage:x1/sample/temp.webp']))
   expect(saveFields).not.toHaveBeenCalled()
 })
+
+test('a Sheet view section shows a plain number and its name in a level pill, and materials stay plain', async () => {
+  const heading: MatItem = { ...section('s1', 1, 'Wall Finishing', { level: 1 }), data: { cols: { no: 'A', description: 'Wall Finishing' }, cells: {}, level: 1 } }
+  vi.mocked(fetchPackage).mockResolvedValue(load([heading, material('x1', 2, 'XX-01', 4)]))
+  await openList()
+  const row = screen.getByRole('button', { name: 'Collapse A Wall Finishing' }).closest('tr')!
+  expect(row.getAttribute('data-depth')).toBe('1')
+  expect(row.querySelector('.mat-lv-no')!.textContent).toBe('A')
+  expect(row.querySelector('.mat-lv-pill')!.textContent).toBe('Wall Finishing')
+  expect(screen.getByText('Sample panel XX-01').closest('tr')!.hasAttribute('data-depth')).toBe(false)
+})

@@ -140,3 +140,14 @@ test('with Changed this week on, the floor picker marks the floors that changed'
   expect(screen.getByRole('button', { name: 'Level 23, changed this week' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Level 22' })).toBeInTheDocument()
 })
+
+test('the handler filter shows each handler profile icon, in the menu and on the closed control', () => {
+  setup()
+  const control = screen.getByRole('combobox', { name: 'Assigned handler' })
+  fireEvent.click(control)
+  const option = screen.getByRole('option', { name: 'Tola' })
+  expect(option.querySelector('.nbc-av')).toHaveAttribute('data-initials', 'T')
+  expect(screen.getByRole('option', { name: 'All handlers' }).querySelector('.nbc-av[data-all]')).not.toBeNull()
+  fireEvent.click(option)
+  expect(screen.getByRole('combobox', { name: 'Assigned handler' }).querySelector('.nbc-av')).toHaveAttribute('data-initials', 'T')
+})

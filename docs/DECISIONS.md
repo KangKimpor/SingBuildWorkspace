@@ -1022,3 +1022,9 @@ The team found the Submission and Procurement popovers uneven and asked for no A
 - Group rows in Project Progress (the WBS table and the room matrix) take the Material list's section style: the name in a solid pill in its level's colour, the number and arrow in black. The four level colours are the Material list's.
 - Final-level rows are unchanged. Only group rows carry `data-depth`, which is what the style keys on.
 - Scoped to `.nbc-activities`: Update Progress shares both tables and keeps its plain names. The phone Progress cards are a separate view and are unchanged.
+
+## D-120 Level pills on every sectioned table, handler icons in the filters - December 3, 2026
+
+- Supersedes D-119's scope: the pill rules moved to `nbc/ui/ui.css`, so Update Progress takes them too. The Material list's Sheet view sections and frozen trail match as well. Final-level rows stay plain everywhere.
+- The handler filters (Project Progress, Issues, phone Progress) show each handler's avatar, and a neutral group mark for All handlers. `GlassSelect` gained an `adornment` prop because a native `<option>` can only hold text.
+- Flat lists of final-level rows (confirm sheet, submission peek) and the phone cards are unchanged.

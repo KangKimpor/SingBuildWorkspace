@@ -9,6 +9,7 @@ import { percent } from '../format'
 import type { calculate } from '../progress'
 import { activityTags } from '../tags'
 import { projectHandlers } from '../types'
+import { HandlerMark } from '../ui/Avatar'
 import type { NbcActivity } from '../types'
 import { ActivitySheet } from './ActivitySheet'
 import { drillRows, drillSearch, drillTrail } from './drill'
@@ -280,6 +281,7 @@ export default function PhoneProgress({ projectId, activities, rollups }: { proj
             <GlassSelect
               id="ph-handler-filter"
               aria-label="Assigned handler"
+              adornment={(name) => <HandlerMark name={name}/>}
               value={handler}
               onChange={(e) => setFilter('handler', e.target.value)}
             >
