@@ -1,5 +1,9 @@
 # NBC BP02 progress tracker
 
+## 3 December 2026 - Door Installation D5 and D5A under Chhorvaon (D-121)
+
+Guestroom **Door Installation** tasks **D5** (`Install Door D5`, 6 cells across Floors 13, 14, 19, 20) and **D5A** (`Install Door D5A`, 14 cells across Floors 13–18 and 23) move from Kheng to **Chhorvaon** (20 cells total; Door Installation handler counts become Chhorvaon 298, Kheng 439). **Handlers: D2, D3, D5 and D5A are Chhorvaon's, every other door is Kheng's.** No weights or percentages change. Migration `20261203034000_nbc_bp02_door_d5_d5a_chhorvaon` (applied to production on 3 December 2026; also clears reassigned cells from any non-Chhorvaon open drafts and refreshes the two editable weeks' summary contributions); `scripts/nbc-bp02-report-extract.py` updated to match.
+
 ## 2 December 2026 - Weekly 69: Door Installation by door type (D-109)
 
 `2. & 5. BP-02 Weekly 69 - 29 Nov - 05 Dec 2026.xlsx` replaces the guestroom Door Installation tasks of Floors 13-23 (Door Frame, Swing Door, Glass Sliding Door, Glass Shower Screen) with one task per door type: **D1, D1A, D2, D3, D4, D5, D5A, D6, D7, D8, D9**, each on the rooms that have it. **Handlers: D2 and D3 are Chhorvaon's, every other door is Kheng's.** 74 cells were added at 0% (D1A, D5, D5A, D6, D7, D8, D9) and 70 removed (Swing Door in 67 rooms, Glass Shower Screen in 2, Glass Sliding Door in 1); every other task, weight and percentage already matched. 15,287 editable leaves; the 22 November week recomputes to 87.07525%, the report's figure. Migration `20261202020000_nbc_bp02_weekly69_doors` (applied to production on 2 December 2026; backups `kw_private.nbc_bp02_bk_20261202_wk69_*`). Rebuild the dataset with `python scripts/nbc-bp02-report-extract.py REPORT.xlsx`.

@@ -1028,3 +1028,11 @@ The team found the Submission and Procurement popovers uneven and asked for no A
 - Supersedes D-119's scope: the pill rules moved to `nbc/ui/ui.css`, so Update Progress takes them too. The Material list's Sheet view sections and frozen trail match as well. Final-level rows stay plain everywhere.
 - The handler filters (Project Progress, Issues, phone Progress) show each handler's avatar, and a neutral group mark for All handlers. `GlassSelect` gained an `adornment` prop because a native `<option>` can only hold text.
 - Flat lists of final-level rows (confirm sheet, submission peek) and the phone cards are unchanged.
+
+## D-121 BP02 Door Installation: D5 and D5A under Chhorvaon - December 3, 2026
+
+Follow-up to D-109 (BP02 Weekly 69 guestroom Door Installation split by door type): **D5** and **D5A** move from Kheng to **Chhorvaon**, so Chhorvaon now owns **D2, D3, D5 and D5A** (298 cells) and Kheng owns every other guestroom door type (D1, D1A, D4, D6, D7, D8, D9 — 439 cells).
+
+- **Migration (`supabase/migrations/20261203034000_nbc_bp02_door_d5_d5a_chhorvaon.sql`, applied to production on December 3, 2026 via `supabase db push`).** Forward-only and idempotent: updates `handler` to `'Chhorvaon'` on the 20 editable leaf cells under `Install Door D5` (`.5`, 6 cells on Floors 13, 14, 19, 20) and `Install Door D5A` (`.6`, 14 cells on Floors 13–18 and 23), drops those cell IDs from any non-Chhorvaon open `draft` submissions so Kheng is not blocked on confirmation, and recomputes the two editable weeks' `kw_nbc_summaries` so `contributions` reflects the new split. No weights or percentages move.
+- **Extractor (`scripts/nbc-bp02-report-extract.py`).** Updated the guestroom Door Installation handler rule from `\(D[23]\)` to `\bD(?:[23]|5A?)\b` so future extracts match production.
+
