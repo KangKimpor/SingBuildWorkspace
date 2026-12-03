@@ -1202,3 +1202,67 @@ test('the Submission selector lists Not required first without changing the trac
   const pop = await screen.findByRole('dialog', { name: 'Change submission stage' })
   expect([...pop.querySelectorAll('.mi-stagerow[data-stage]')].map((el) => el.getAttribute('data-stage'))).toEqual(['notreq', 'notsub', 'review', 'revise', 'approved'])
 })
+
+test('selecting text or copying a past week note keeps the note popover open', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  open()
+  const x1 = await row('XX-01')
+  fireEvent.click(within(x1).getByRole('button', { name: /^Purchase notes:/ }))
+  const pop = await screen.findByRole('dialog', { name: "This week's note" })
+  const past = within(pop).getByRole('list', { name: 'Earlier Purchase notes' })
+  const noteText = within(past).getByText('Lead time 3 weeks')
+
+  // Background scroll while dragging to select inside the popover must not close it.
+  fireEvent.pointerDown(noteText)
+  fireEvent.scroll(document.querySelector('.mi')!)
+  expect(screen.getByRole('dialog', { name: "This week's note" })).toBeInTheDocument()
+  fireEvent.pointerUp(document.body)
+
+  // Copy button on past note copies its text and leaves the popover open.
+  fireEvent.click(within(past).getByRole('button', { name: 'Copy Last week note' }))
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('Lead time 3 weeks'))
+  expect(screen.getByRole('dialog', { name: "This week's note" })).toBeInTheDocument()
+  expect(within(past).getByRole('button', { name: 'Copied' })).toBeInTheDocument()
+})
+
+test('switching owner asks for confirmation before saving', async () => {
+  const pic = (id: string, pos: number, code: string, name: string) => {
+    const m = material(id, pos, code, 4)
+    return { ...m, data: { ...m.data, cols: { ...m.data.cols, pic: name } } }
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    section('s1', 1, 'Wall Finishing'),
+    pic('x1', 2, 'XX-01', 'Sitha'), pic('x2', 3, 'XX-02', 'EangKheng'),
+  ]))
+  open()
+  fireEvent.click(within(await row('XX-01')).getByRole('button', { name: /Sample panel XX-01$/ }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Owner: Sitha. Change' }))
+  const pop = await screen.findByRole('dialog', { name: 'Change owner' })
+
+  // Picking a different owner asks to confirm instead of saving immediately.
+  fireEvent.click(within(pop).getByRole('button', { name: 'EangKheng' }))
+  expect(saveFields).not.toHaveBeenCalled()
+  const confirm = within(pop).getByRole('group', { name: 'Switch owner?' })
+  expect(confirm).toHaveTextContent('Sitha')
+  expect(confirm).toHaveTextContent('EangKheng')
+
+  // Cancel returns to the owner list without saving.
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+  expect(saveFields).not.toHaveBeenCalled()
+  expect(within(pop).getByRole('button', { name: 'EangKheng' })).toBeInTheDocument()
+
+  // Clicking the current owner closes without saving or confirming.
+  fireEvent.click(within(pop).getByRole('button', { name: 'Sitha' }))
+  expect(saveFields).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog', { name: 'Change owner' })).toBeNull()
+
+  // Confirming switches the owner.
+  fireEvent.click(within(panel).getByRole('button', { name: 'Owner: Sitha. Change' }))
+  const pop2 = await screen.findByRole('dialog', { name: 'Change owner' })
+  fireEvent.click(within(pop2).getByRole('button', { name: 'EangKheng' }))
+  fireEvent.click(within(pop2).getByRole('button', { name: 'Switch owner' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { pic: 'EangKheng' }))
+  expect(screen.queryByRole('dialog', { name: 'Change owner' })).toBeNull()
+})

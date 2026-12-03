@@ -314,7 +314,7 @@
 
 /* Popover: a translucent material that grows from its trigger. */
 .mi-pop {
-  position: fixed; z-index: 60; max-height: min(520px, calc(100dvh - 16px)); overflow: auto; padding: 6px; border-radius: 14px;
+  position: fixed; z-index: 60; max-height: min(520px, calc(100dvh - 16px)); overflow: auto; overscroll-behavior: contain; padding: 6px; border-radius: 14px;
   background: rgb(252 252 253 / 0.9); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
   box-shadow: var(--mi-shadow-pop); color: var(--mi-ink); font-size: 13px;
   opacity: 0; transform: scale(0.94); transition: opacity 140ms ease, transform 220ms var(--mi-ease);
@@ -724,11 +724,24 @@ div.mi-tlp-row { cursor: default; }
 .mi-np-foot .mi-btn:disabled { opacity: 1; background: var(--mi-fill); color: rgb(60 60 67 / 0.35); }
 @media (hover: none) { .mi-np-keys { visibility: hidden; } }
 /* Note history (D-80): the two latest notes before this week, oldest first, then this week's note to write. */
-.mi-np-hist { display: grid; gap: 8px; max-height: 260px; margin: 0; padding: 0; overflow: auto; list-style: none; }
-.mi-np-hist li { padding: 8px 11px 9px; border-radius: 10px; background: rgb(118 118 128 / 0.08); }
+.mi-np-hist { display: grid; gap: 8px; max-height: 260px; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; list-style: none; user-select: text; }
+.mi-np-hist li { position: relative; padding: 8px 11px 9px; border-radius: 10px; background: rgb(118 118 128 / 0.08); }
 .mi-np-hist .mi-wk { margin: 0 0 2px; font-size: 11.5px; font-weight: 650; color: var(--mi-ink-2); }
 .mi-np-by { font-weight: 500; color: var(--mi-ink-3); }
-.mi-np-hist .mi-b { font-size: 13px; line-height: 1.45; color: var(--mi-ink); }
+.mi-np-hist .mi-b { min-height: 22px; padding-inline-end: 28px; font-size: 13px; line-height: 1.45; color: var(--mi-ink); }
+.mi .mi-np-copy {
+  position: absolute; right: 6px; bottom: 6px;
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--mi-ink-3);
+  transition: background-color 120ms, color 120ms, transform 90ms ease-out;
+}
+.mi .mi-np-copy:hover { background: rgb(118 118 128 / 0.14); color: var(--mi-ink); }
+.mi .mi-np-copy:active { transform: scale(0.94); }
+.mi .mi-np-copy[data-copied] { background: rgb(52 199 89 / 0.14); color: var(--mi-green); }
+@media (prefers-reduced-motion: reduce) {
+  .mi .mi-np-copy { transition: none; }
+  .mi .mi-np-copy:active { transform: none; }
+}
 .mi-np-none { margin: 0; padding: 0 2px; font-size: 12px; color: var(--mi-ink-3); }
 .mi-np-now { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 2px -4px; font-size: 12px; font-weight: 650; color: var(--mi-ink); }
 
@@ -1010,6 +1023,8 @@ div.mi-tlp-row { cursor: default; }
 .mi-nh-list li:not(:last-child)::after { content: ''; position: absolute; left: 4px; top: 15px; bottom: 1px; width: 1px; background: var(--mi-sep-2); }
 .mi-nh-list li:last-child { padding-bottom: 0; }
 .mi-nh-list .mi-wk { margin: 0 0 3px; line-height: 15px; }
+.mi-nh-body { position: relative; min-height: 22px; padding-inline-end: 30px; }
+.mi-nh-body .mi-np-copy { right: 0; bottom: 0; }
 .mi-nh-list .mi-b { line-height: 1.45; }
 .mi-nh-none { margin: 0; padding: 12px; border: 1px dashed rgb(60 60 67 / 0.18); border-radius: 12px; font-size: 12.5px; color: var(--mi-ink-3); text-align: center; }
 
@@ -2275,6 +2290,9 @@ div.mi-tlp-row { cursor: default; }
 .mi-sd-custom { padding-top: 8px; }
 .mi-sd-row .mi-field, .mi-sd-row .mi-btn { height: 30px; }
 .mi-pop:is([data-type='proc'], [data-type='sub']):has(> .mi-sd) { width: min(308px, calc(100vw - 16px)) !important; }
+.mi-pop[data-type='owner']:has(> .mi-sd) { width: min(296px, calc(100vw - 16px)) !important; }
+.mi-owner-flow { gap: 8px; }
+.mi-owner-flow .mi-who { font-weight: 600; color: var(--mi-ink); }
 
 /* D-116: a section's name sits in a solid pill in its level's colour, and its number is plain grey text beside it. The
    pill is the 20 px, 6 px-corner shape the numbers had. */

@@ -5,7 +5,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import * as Dialog from '@radix-ui/react-dialog'
 import { animate, motion, useMotionValue } from 'motion/react'
 import type { AnimationPlaybackControls } from 'motion/react'
-import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, FileText, ImageIcon, ImagePlus, Lock, Maximize2, Minimize2, Plus, RotateCcw, Search, ShoppingCart, SwatchBook, Trash2, Truck, Undo2, X } from '@/components/icons'
+import { Activity, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, ChevronUp, Copy, FileText, ImageIcon, ImagePlus, Lock, Maximize2, Minimize2, Plus, RotateCcw, Search, ShoppingCart, SwatchBook, Trash2, Truck, Undo2, X } from '@/components/icons'
 import { useMotionReduced } from '@/motion/hooks'
 import { describeLog, logCategory, logDiffs, revertDiffs } from './activity'
 import { AddMaterialDialog } from './AddMaterialDialog'
@@ -575,7 +575,8 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   }), [openPop, onPicture, onResetItemWeek, hoverInfo])
   const canRevert = useCallback((l: MatLog) => !!l.before && byId.has(l.itemId)
     && (l.kind === 'fields' || (l.before as { week?: string }).week === state.week), [byId, state.week])
-  const ctx: RowCtx = { today, week: state.week, changed, notes, people, activity, hasOwner, flash, open, pop, derived, actions, openPop, openPanel: setOpen, canRevert, askRevert: setReverting, ownerOf }
+  const notifyCopied = useCallback(() => { say('Note copied') }, [say])
+  const ctx: RowCtx = { today, week: state.week, changed, notes, people, activity, hasOwner, flash, open, pop, derived, actions, openPop, openPanel: setOpen, canRevert, askRevert: setReverting, ownerOf, onCopyNote: notifyCopied }
   const openItem = open ? byId.get(open) ?? null : null
   const popItem = pop?.id ? byId.get(pop.id) ?? null : null
   const resettingItem = resettingItemId ? byId.get(resettingItemId) ?? null : null
@@ -682,6 +683,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
         onNote={(team, body) => { closePop(); void saveNote(pop.id!, team, body) }}
         onFilterOwner={(name) => { closePop(); setOwner(name) }}
         onGroup={(g) => { closePop(); setGroup(g) }}
+        onClose={closePop} ownerOf={ownerOf} onCopyNote={notifyCopied}
         activity={activity} people={people} byId={byId} onOpenItem={(id) => { closePop(); setOpen(id) }}
         canRevert={canRevert} onRevert={(l) => { closePop(); setReverting(l) }}/>
     </Popover>}
@@ -896,6 +898,7 @@ interface RowCtx {
   askRevert: (entry: MatLog) => void
   /** A typed owner's display name, so every spelling of one person shows and groups as one (D-104). */
   ownerOf: (name: string) => string
+  onCopyNote?: () => void
 }
 
 type Entry =
@@ -1471,16 +1474,44 @@ function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; ch
     const first = ref.current?.querySelector<HTMLElement>('[data-planfocus]') ?? ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('button,input,textarea')
     first?.focus({ preventScroll: true })
   }, [pos, pop])
+  const pointerInside = useRef(false)
+  const dragGrace = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(dragGrace.current), [])
   useEffect(() => {
     // The Undo toast belongs to whatever is open: using it leaves the popover in place (D-113).
-    const outside = (t: Node) => !ref.current?.contains(t) && (!pop.anchor.isConnected || !pop.anchor.contains(t)) && !(t instanceof Element && t.closest('.mi-toast'))
-    const down = (e: PointerEvent) => { if (outside(e.target as Node)) onClose() }
-    const scroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
+    const outside = (t: Node | null) => !!t && !ref.current?.contains(t) && (!pop.anchor.isConnected || !pop.anchor.contains(t)) && !(t instanceof Element && t.closest('.mi-toast'))
+    const hasSelectionInside = () => {
+      const sel = getSelection()
+      return !!sel && !sel.isCollapsed && !!sel.anchorNode && !!ref.current?.contains(sel.anchorNode)
+    }
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node | null
+      if (t && ref.current?.contains(t)) {
+        clearTimeout(dragGrace.current)
+        pointerInside.current = true
+        return
+      }
+      pointerInside.current = false
+      if (outside(t)) onClose()
+    }
+    const up = () => {
+      if (!pointerInside.current) return
+      clearTimeout(dragGrace.current)
+      dragGrace.current = setTimeout(() => { pointerInside.current = false }, 150)
+    }
+    const scroll = (e: Event) => {
+      if (ref.current?.contains(e.target as Node) || pointerInside.current || hasSelectionInside()) return
+      onClose()
+    }
     // Tabbing out of the popover (to another row's cell, say) closes it, as a click outside does.
     const blur = (e: FocusEvent) => { const t = e.relatedTarget as Node | null; if (t && outside(t)) onClose() }
     const el = ref.current
-    addEventListener('pointerdown', down, true); addEventListener('scroll', scroll, true); addEventListener('resize', onClose); el?.addEventListener('focusout', blur)
-    return () => { removeEventListener('pointerdown', down, true); removeEventListener('scroll', scroll, true); removeEventListener('resize', onClose); el?.removeEventListener('focusout', blur) }
+    addEventListener('pointerdown', down, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true)
+    addEventListener('scroll', scroll, true); addEventListener('resize', onClose); el?.addEventListener('focusout', blur)
+    return () => {
+      removeEventListener('pointerdown', down, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true)
+      removeEventListener('scroll', scroll, true); removeEventListener('resize', onClose); el?.removeEventListener('focusout', blur)
+    }
   }, [pop, onClose])
   useEffect(() => () => { if (pop.anchor.isConnected && (document.activeElement === document.body || ref.current?.contains(document.activeElement))) pop.anchor.focus?.({ preventScroll: true }) }, [pop])
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -1514,6 +1545,7 @@ interface PopBodyProps {
   onTimelineBatches: (change: (list: Batch[]) => Batch[], message: string) => void; onSkipSample: (skip: boolean) => void
   onSetQty: (field: QtyField, v: number) => void; onOwner: (name: string) => void; onNote: (team: Team, body: string) => void
   onFilterOwner: (name: string) => void; onGroup: (g: Group) => void
+  onClose: () => void; ownerOf: (name: string) => string; onCopyNote: () => void
   activity: MatLog[]; people: Record<string, string>; byId: Map<string, MatItem>; onOpenItem: (id: string) => void
   canRevert: (entry: MatLog) => boolean; onRevert: (entry: MatLog) => void
 }
@@ -1553,12 +1585,7 @@ function PopBody(p: PopBodyProps) {
     </div>
   }
   if (pop.type === 'owner' && item) {
-    const current = ownerKey(text(item, 'pic'))
-    return <>
-      <div className="mi-pop-t">Owner</div>
-      {p.owners.map((o) => <Opt key={o} on={ownerKey(o) === current} autoFocus={ownerKey(o) === current} onClick={() => p.onOwner(o)}><Avatar name={o}/><span>{o}</span></Opt>)}
-      {!p.owners.length && <p className="mi-pad mi-faint">No owners on this sheet yet.</p>}
-    </>
+    return <OwnerPop key={item.id} current={p.ownerOf(text(item, 'pic'))} owners={p.owners} onOwner={p.onOwner} onClose={p.onClose}/>
   }
   if (pop.type === 'note' && item) {
     // The team is the column the note was opened from (D-78), so the popover has no team switch.
@@ -1574,7 +1601,11 @@ function PopBody(p: PopBodyProps) {
         <span className="mi-np-m" title={name}>{name}</span>
       </div>
       {earlier.length ? <ol className="mi-np-hist" aria-label={`Earlier ${TEAM_LABEL[team]} notes`}>
-        {earlier.map((n) => <li key={n.week}><div className="mi-wk">{weekName(n.week, p.week)}{n.by && <span className="mi-np-by"> · {n.by}</span>}</div><div className="mi-b">{n.body}</div></li>)}
+        {earlier.map((n) => <li key={n.week}>
+          <div className="mi-wk">{weekName(n.week, p.week)}{n.by && <span className="mi-np-by"> · {n.by}</span>}</div>
+          <div className="mi-b">{n.body}</div>
+          <CopyNoteButton text={n.body} label={`Copy ${weekName(n.week, p.week)} note`} onCopied={p.onCopyNote}/>
+        </li>)}
       </ol> : <p className="mi-np-none">No earlier notes.</p>}
       <div className="mi-np-now"><span>This week</span><span className="mi-np-wk">Week of {shortDate(p.week)}</span></div>
       <textarea className="mi-compose" aria-label={`${TEAM_LABEL[team]} note for this week`} placeholder="What happened this week?" value={body} maxLength={2000} data-autofocus
@@ -1659,6 +1690,85 @@ function StageBackConfirm({ from, to, badge, warning, onBack, onConfirm }: {
       <button type="button" className="mi-btn" data-danger data-autofocus onClick={onConfirm}>Move back</button>
     </div>
   </div>
+}
+
+async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+      return true
+    }
+  } catch {
+    // Fall back to execCommand when Clipboard API is unavailable or blocked.
+  }
+  const ta = document.createElement('textarea')
+  ta.value = value
+  ta.setAttribute('readonly', '')
+  ta.style.position = 'fixed'
+  ta.style.opacity = '0'
+  document.body.appendChild(ta)
+  ta.select()
+  let ok = false
+  try { ok = document.execCommand('copy') } catch { ok = false }
+  ta.remove()
+  return ok
+}
+
+function CopyNoteButton({ text: noteBody, label, onCopied }: { text: string; label: string; onCopied?: () => void }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const onCopy = async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation()
+    if (!(await copyText(noteBody))) return
+    setCopied(true)
+    onCopied?.()
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), 1500)
+  }
+  return <button type="button" className="mi-np-copy" data-copied={copied || undefined}
+    aria-label={copied ? 'Copied' : label} title={copied ? 'Copied' : 'Copy note'} onClick={(e) => void onCopy(e)}>
+    {copied ? <Check size={13} aria-hidden="true"/> : <Copy size={13} aria-hidden="true"/>}
+  </button>
+}
+
+function OwnerPop({ current, owners, onOwner, onClose }: {
+  current: string; owners: string[]; onOwner: (name: string) => void; onClose: () => void
+}) {
+  const [pending, setPending] = useState<string | null>(null)
+  const confirmBtn = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (pending) confirmBtn.current?.focus({ preventScroll: true })
+  }, [pending])
+  const currentKey = ownerKey(current)
+  if (pending) {
+    const switching = !!currentKey
+    return <div className="mi-sd mi-sb" role="group" aria-label={switching ? 'Switch owner?' : 'Assign owner?'}>
+      <div className="mi-sd-top">
+        <button type="button" className="mi-sd-back" onClick={() => setPending(null)} aria-label="Back to owners"><ArrowLeft size={13} aria-hidden="true"/>Back</button>
+      </div>
+      <p className="mi-sd-q">{switching ? 'Switch owner?' : 'Assign owner?'}</p>
+      <div className="mi-sb-flow mi-owner-flow">
+        {switching ? <span className="mi-who"><Avatar name={current}/><span>{current}</span></span> : <span className="mi-faint">Unassigned</span>}
+        <ArrowRight size={13} className="mi-sb-arrow" aria-label="to"/>
+        <span className="mi-who"><Avatar name={pending}/><span>{pending}</span></span>
+      </div>
+      <div className="mi-sb-acts">
+        <button type="button" className="mi-btn" onClick={() => setPending(null)}>Cancel</button>
+        <button ref={confirmBtn} type="button" className="mi-btn" data-primary onClick={() => onOwner(pending)}>
+          {switching ? 'Switch owner' : 'Assign owner'}
+        </button>
+      </div>
+    </div>
+  }
+  return <>
+    <div className="mi-pop-t">Owner</div>
+    {owners.map((o) => <Opt key={o} on={ownerKey(o) === currentKey} autoFocus={ownerKey(o) === currentKey} onClick={() => {
+      if (ownerKey(o) === currentKey) onClose()
+      else setPending(o)
+    }}><Avatar name={o}/><span>{o}</span></Opt>)}
+    {!owners.length && <p className="mi-pad mi-faint">No owners on this sheet yet.</p>}
+  </>
 }
 
 /** The step due now, or the next one in each batch once ordered: the steps whose missing plan date is flagged in red. */
@@ -2261,7 +2371,13 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
         <div className="mi-nh">
           <div className="mi-nh-t">Earlier weeks<span className="mi-faint">Kept as they were written</span></div>
           {thread.length ? <ol className="mi-nh-list" aria-label={`Earlier ${TEAM_LABEL[team]} notes`}>
-            {thread.map((n) => <li key={n.week}><div className="mi-wk">{weekName(n.week, week)}{n.by && <span className="mi-faint"> · {n.by}</span>}</div><div className="mi-b">{n.body}</div></li>)}
+            {thread.map((n) => <li key={n.week}>
+              <div className="mi-wk">{weekName(n.week, week)}{n.by && <span className="mi-faint"> · {n.by}</span>}</div>
+              <div className="mi-nh-body">
+                <div className="mi-b">{n.body}</div>
+                <CopyNoteButton text={n.body} label={`Copy ${weekName(n.week, week)} note`} onCopied={ctx.onCopyNote}/>
+              </div>
+            </li>)}
           </ol> : <p className="mi-nh-none">No earlier {TEAM_LABEL[team]} notes.</p>}
         </div>
       </div>
