@@ -101,7 +101,6 @@
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs :is(td, th)[data-label]:not([data-delta])::before { content: none; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs :is(td, th).nbc-room-item { width: var(--pp-w-item); min-width: var(--pp-w-item); padding: 0 6px; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td.nbc-room-sticky, :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs th.nbc-room-sticky { width: var(--pp-w-desc); min-width: var(--pp-w-desc); }
-:is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td { padding: 4px 10px; background-clip: padding-box; }
+:is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td { padding: 5px 10px; background-clip: padding-box; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td.nbc-room-cell { padding: 0 6px; width: var(--pp-w-room); }
-:is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td[data-label=Description] .nbc-desc { overflow: hidden; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td.nbc-room-sticky { padding-inline-end: 8px; }

@@ -103,7 +103,7 @@
 .nbc-gate-list small { color: var(--text-secondary); font-size: 13px; }
 .nbc-gate-go { padding: 12px 32px; font-size: 16px; border-radius: var(--radius-pill); }
 
-/* Table inside the update screen — uniform row height (--pp-row), fixed table layout to prevent shifting on input, and no blue outline on updated rows */
+/* Table inside the update screen — minimum row height (--pp-row), fixed table layout to prevent shifting on input, wrapped full descriptions, and no blue outline on updated rows */
 .nbc-update .nbc-wbs {
   table-layout: fixed;
   width: 100%;
@@ -116,22 +116,18 @@
 
 .nbc-update .nbc-wbs tr {
   height: var(--pp-row);
-  max-height: var(--pp-row);
 }
 .nbc-update .nbc-wbs tr[data-level='1'] {
   height: var(--pp-row-l1);
-  max-height: var(--pp-row-l1);
 }
 .nbc-update .nbc-wbs td {
   height: var(--pp-row);
-  max-height: var(--pp-row);
-  padding: 0 10px;
+  padding: 5px 10px;
   vertical-align: middle;
   box-sizing: border-box;
 }
 .nbc-update .nbc-wbs tr[data-level='1'] td {
   height: var(--pp-row-l1);
-  max-height: var(--pp-row-l1);
 }
 
 /* Remove blue outline on the row being updated */
@@ -145,13 +141,10 @@
 
 .nbc-update .nbc-desc {
   min-width: 0;
-  overflow: hidden;
-  height: 24px;
 }
 .nbc-update .nbc-wbs .nbc-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .nbc-cell {

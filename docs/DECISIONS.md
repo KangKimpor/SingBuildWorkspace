@@ -1036,3 +1036,8 @@ Follow-up to D-109 (BP02 Weekly 69 guestroom Door Installation split by door typ
 - **Migration (`supabase/migrations/20261203034000_nbc_bp02_door_d5_d5a_chhorvaon.sql`, applied to production on December 3, 2026 via `supabase db push`).** Forward-only and idempotent: updates `handler` to `'Chhorvaon'` on the 20 editable leaf cells under `Install Door D5` (`.5`, 6 cells on Floors 13, 14, 19, 20) and `Install Door D5A` (`.6`, 14 cells on Floors 13–18 and 23), drops those cell IDs from any non-Chhorvaon open `draft` submissions so Kheng is not blocked on confirmation, and recomputes the two editable weeks' `kw_nbc_summaries` so `contributions` reflects the new split. No weights or percentages move.
 - **Extractor (`scripts/nbc-bp02-report-extract.py`).** Updated the guestroom Door Installation handler rule from `\(D[23]\)` to `\bD(?:[23]|5A?)\b` so future extracts match production.
 
+## D-122 NBC descriptions wrap in full instead of truncating - December 3, 2026
+
+- Removed single-line ellipsis, `24px` container height, and row `max-height` caps in `src/nbc/update/update.css`, the two-line `-webkit-line-clamp` in `src/nbc/ui/ui.css`, `.nbc-desc { overflow: hidden }` in `src/nbc/ui/room-matrix.css`, and the line-clamp/ellipsis rules on `.ph-update-heading`, `.ph-ucard-name`, and `.ph-row-name` in `src/nbc/mobile/mobile.css`.
+- Short single-line rows keep the existing `--pp-row` / `--pp-row-l1` minimum heights, while longer section pills and activity descriptions wrap cleanly so handlers can always read the full text.
+

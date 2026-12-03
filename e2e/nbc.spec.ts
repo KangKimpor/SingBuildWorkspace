@@ -277,3 +277,52 @@ test('real BOQ keeps all seven handler groups usable without shared GR&P', async
   }
   await page.locator('.nbc-tabs').getByRole('link', { name: 'Project Progress', exact: true }).click(); await expect(page.getByRole('table', { name: 'Activities by WBS', exact: true })).toBeVisible()
 })
+
+test('long descriptions wrap in full without clipping on Update Progress and Project Progress', async ({ page }) => {
+  const base = fixtureActivities()[1]!
+  const node = (wbs: string, parent: string | null, patch: Partial<typeof base>) => ({
+    ...base, id: `rm:${wbs}`, wbs, name: `N ${wbs}`, parentId: parent ? `rm:${parent}` : null,
+    editable: false, relativeWeight: 1, globalWeight: 0, baseline: 0, progress: 0, history: [], ...patch,
+  })
+  const longSection = 'CORRIDOR AND LOBBY - INTERIOR DESIGN (ID) FULL PACKAGE'
+  const longTask = 'Install Motorised Sheer Drapery and Manual Blackout Drapery with Pelmet Box, Curtain Track, and Tiebacks'
+  const rooms = Array.from({ length: 16 }, (_, i) => `R${i + 1}`)
+  const roomActivities = [
+    node('1', null, { name: 'Floor 9', order: 1, roomList: rooms }),
+    node('1.1', '1', { name: longSection, order: 2, item: 'B' }),
+    node('1.1.1', '1.1', { name: 'Wall Finishes and Drapery Installation Package', order: 3, item: 'XI' }),
+    node('1.1.1.1', '1.1.1', { name: longTask, order: 4 }),
+    ...rooms.map((room, i) => node(`1.1.1.1.${i + 1}`, '1.1.1.1', { name: `${longTask} — ${room}`, order: 5 + i, editable: true, room, handler: 'Tola', progress: 0.25, globalWeight: 1 / rooms.length })),
+  ]
+  await setup(page, { activities: roomActivities, submissions: [], summaries: [] })
+  await page.setViewportSize({ width: 1280, height: 900 })
+
+  for (const url of ['/projects-progress/nbc-bp03/update?handler=Tola', '/projects-progress/nbc-bp03/activities']) {
+    await page.goto(url)
+    for (const text of [longSection, longTask]) {
+      const nameEl = page.locator('.nbc-rooms .nbc-name', { hasText: text }).first()
+      await expect(nameEl).toBeVisible()
+      const metrics = await nameEl.evaluate((el) => {
+        const s = getComputedStyle(el)
+        const desc = el.closest('.nbc-desc') as HTMLElement
+        const tr = el.closest('tr') as HTMLElement
+        return {
+          whiteSpace: s.whiteSpace,
+          textOverflow: s.textOverflow,
+          lineClamp: s.webkitLineClamp,
+          noHorizontalClip: el.scrollWidth <= el.clientWidth + 1,
+          noVerticalClip: el.scrollHeight <= el.clientHeight + 1,
+          descNoClip: desc.scrollHeight <= desc.clientHeight + 1,
+          rowHeight: tr.getBoundingClientRect().height,
+        }
+      })
+      expect(metrics.whiteSpace).toBe('normal')
+      expect(metrics.textOverflow).not.toBe('ellipsis')
+      expect(metrics.lineClamp).toBe('none')
+      expect(metrics.noHorizontalClip).toBe(true)
+      expect(metrics.noVerticalClip).toBe(true)
+      expect(metrics.descNoClip).toBe(true)
+      expect(metrics.rowHeight).toBeGreaterThan(40)
+    }
+  }
+})
