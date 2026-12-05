@@ -1,4 +1,4 @@
-.nbc-overview { display: grid; gap: 24px; min-width: 0; }
+.nbc-overview { display: grid; gap: 16px; min-width: 0; container: nbc-overview / inline-size; }
 .nbc-overview { --nbc-progress-fill: #0067d6; --nbc-progress-track: color-mix(in srgb, var(--text-primary) 10%, var(--bg-raised)); }
 .nbc-overview progress { display: block; appearance: none; width: 100%; height: 6px; border: 0; border-radius: 99px; overflow: hidden; background: var(--nbc-progress-track); color: var(--nbc-progress-fill); }
 .nbc-overview progress::-webkit-progress-bar { background: var(--nbc-progress-track); border-radius: 99px; }
@@ -68,14 +68,70 @@
   .nbc-trend, .nbc-execution { padding: 16px; }
 }
 
-/* Overview: Apple-style polish. Same tokens, so light and dark follow the theme. */
-.nbc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.nbc-kpi { display: grid; gap: 2px; align-content: start; padding: 16px 18px; border-radius: 20px; background: var(--bg-raised); box-shadow: 0 0 0 .5px var(--border-subtle), 0 2px 12px rgb(0 0 0 / .05); min-width: 0; }
-.nbc-kpi-label { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
-.nbc-kpi-value { font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.nbc-kpi [data-tone=bad], .nbc-kpi [data-tone=bad] + span { color: var(--danger-text); }
-.nbc-kpi [data-tone=warn] { color: color-mix(in srgb, var(--status-warning) 60%, var(--text-primary)); }
+/* Overview: compact solid Apple-style summary strip (opaque surface, inset hairlines, optical type). */
+.nbc-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .03);
+  overflow: hidden;
+}
+.nbc-kpi {
+  position: relative;
+  display: grid;
+  gap: 0.125rem;
+  align-content: start;
+  padding: 0.5625rem 0.9375rem;
+  min-width: 0;
+}
+/* Inset vertical hairlines; named sibling selector keeps style invalidation scoped (D-123). */
+.nbc-kpi + .nbc-kpi::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.5625rem;
+  bottom: 0.5625rem;
+  width: 1px;
+  background: var(--border-subtle);
+}
+.nbc-kpi-label {
+  font-size: 0.75rem;
+  line-height: 1.25;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  color: var(--text-secondary);
+}
+.nbc-kpi-value {
+  font-size: 1.25rem;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  font-optical-sizing: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--pp-ink, var(--text-primary));
+}
+.nbc-kpi-note {
+  font-size: 0.75rem;
+  line-height: 1.25;
+  letter-spacing: 0.005em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.nbc-kpi [data-tone=bad] { color: var(--danger-text); }
+.nbc-kpi [data-tone=warn] { color: var(--ap-orange, color-mix(in srgb, var(--status-warning) 60%, var(--text-primary))); }
 .nbc-kpi [data-tone=ok] { color: var(--success-text); }
+@container nbc-overview (max-width: 820px) {
+  .nbc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nbc-kpi:nth-child(3)::before { display: none; }
+  .nbc-kpi:nth-child(n + 3) { border-top: 1px solid var(--border-subtle); }
+}
+@media (prefers-contrast: more) {
+  .nbc-kpis { border-color: var(--border-strong); box-shadow: none; }
+  .nbc-kpi + .nbc-kpi::before { background: var(--border-strong); }
+  .nbc-kpi:nth-child(n + 3) { border-top-color: var(--border-strong); }
+}
 .nbc-trend, .nbc-execution { padding: 20px 22px; border-radius: 20px; background: var(--bg-raised); box-shadow: 0 0 0 .5px var(--border-subtle), 0 2px 12px rgb(0 0 0 / .05); min-width: 0; }
 .nbc-trend h2, .nbc-execution h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
 .nbc-trend { border: 0; }
@@ -126,8 +182,6 @@
 .nbc-execution .nbc-seg button { border: 0; background: transparent; padding: 5px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-primary); }
 .nbc-execution .nbc-seg button[aria-pressed=true] { background: var(--bg-raised); box-shadow: 0 1px 3px rgb(0 0 0 / .14), 0 0 0 .5px rgb(0 0 0 / .05); font-weight: 600; }
 @media (max-width: 767px) {
-  .nbc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .nbc-kpi-value { font-size: 20px; }
   .nbc-trend, .nbc-execution { padding: 16px; }
 }
 

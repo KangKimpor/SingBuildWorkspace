@@ -150,37 +150,53 @@
     color: var(--text-tertiary);
   }
 
-  /* Overview: KPIs on the first screen, the rest folded into one grouped list. */
+  /* Overview: compact solid grouped snapshot on the first screen, the rest folded into one grouped list. */
   .shell .nbc-overview {
-    gap: var(--space-16);
+    gap: var(--space-12);
   }
   .shell .nbc-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-12);
-  }
-  .shell .nbc-kpi {
-    gap: 2px;
-    padding: var(--space-12);
+    gap: 0;
     border: 1px solid var(--border-subtle);
     border-radius: 12px;
+    background: var(--bg-raised);
     box-shadow: none;
   }
+  .shell .nbc-kpi {
+    gap: 0.125rem;
+    padding: 0.5625rem 0.75rem;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .shell .nbc-kpi + .nbc-kpi::before {
+    top: 0.5625rem;
+    bottom: 0.5625rem;
+  }
+  .shell .nbc-kpi:nth-child(3)::before {
+    display: none;
+  }
+  .shell .nbc-kpi:nth-child(n + 3) {
+    border-top: 1px solid var(--border-subtle);
+  }
   .shell .nbc-kpi-label {
-    font-size: 13px;
-    line-height: 18px;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    letter-spacing: 0.005em;
   }
   .shell .nbc-kpi-value {
-    font-size: 20px;
-    line-height: 26px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 1.125rem;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.025em;
   }
   .shell .nbc-kpi > .small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
-    line-height: 18px;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    letter-spacing: 0.005em;
     font-variant-numeric: tabular-nums;
   }
 
