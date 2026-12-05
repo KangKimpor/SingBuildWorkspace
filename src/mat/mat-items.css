@@ -833,7 +833,7 @@ div.mi-tlp-row { cursor: default; }
 .mi-row .mi-qbox small { flex: none; font-size: 10.5px; line-height: 24px; }
 .mi-row .mi-qbox b { min-width: 0; font-size: 12.5px; line-height: 24px; text-align: end; }
 .mi-row .mi-qbox[data-text] b { display: block; font-size: 11.5px; line-height: 24px; white-space: nowrap; -webkit-line-clamp: none; }
-@container mi (min-width: 761px) and (max-width: 1379px) {
+@container mi (min-width: 761px) and (max-width: 1535px) {
   .mi-row .mi-qbox { gap: 4px; padding: 0 6px; }
   .mi-row .mi-qbox small { font-size: 10px; }
   .mi-row .mi-qbox b { font-size: 12px; }
@@ -863,10 +863,9 @@ div.mi-tlp-row { cursor: default; }
 
 /* Wider notes (D-80): the narrower timeline gives the two notes columns its room. */
 
-/* Notes cell (D-80): the latest note in full ink (older than this week: quieter), up to three lines. */
+/* Notes cell (D-80, D-129): the latest note in full, wrapped, with the line breaks it was typed with; the row grows to fit. */
 .mi .mi-row .mi-cell.mi-note:not([data-empty]) { padding-block: 3px; text-align: center; }
-.mi-nl-one { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 12.5px; line-height: 16px; color: var(--mi-ink); overflow-wrap: anywhere; }
-.mi-nl-one[data-old] { color: var(--mi-ink-3); }
+.mi-nl-one { display: block; font-size: 12.5px; line-height: 15.5px; color: #000; white-space: pre-line; overflow-wrap: anywhere; }
 
 /* Total by BOQ (D-80): the contract quantity. Outlined rather than filled, so it reads as fixed; changing it asks first. */
 .mi .mi-row .mi-qbox[data-k='total'] { background: transparent; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.16); }
@@ -1921,16 +1920,20 @@ div.mi-tlp-row { cursor: default; }
   padding: 4px 4px 8px 26px;
 }
 
-/* One column template (D-102), replacing the eight overrides stacked by D-80…D-98. The name is the widest flexible column
-   because it is what people read first; the notes columns flex after it; stage, timeline and quantity columns are fixed so
-   capsules, bars and numbers line up row to row. Procurement keeps room for a batch capsule ("B1 Waiting for shipment"). */
+/* One column template (D-102), replacing the eight overrides stacked by D-80…D-98. The notes columns are the widest because
+   notes are shown in full (D-129); the name flexes after them; stage, timeline and quantity columns are fixed so capsules,
+   bars and numbers line up row to row. Procurement keeps room for a batch capsule ("B1 Waiting for shipment"). Each
+   --mi-min is the column minimums plus the gaps and row padding, so the narrower template fits a 1,536 px screen beside
+   the sidebar without scrolling sideways. */
 .mi-list {
-  --mi-cols: var(--mi-lead) minmax(200px, 1.25fr) 118px 170px 236px 236px minmax(180px, 1.35fr) minmax(180px, 1.35fr);
-  --mi-min: 1396px;
+  --mi-cols: var(--mi-lead) minmax(200px, 1.25fr) 118px 164px 232px 216px minmax(220px, 1.7fr) minmax(220px, 1.7fr);
+  --mi-min: 1536px;
 }
-@container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-list .mi-grid { --mi-cols: var(--mi-lead) minmax(150px, 1.2fr) 112px 156px 224px 208px minmax(136px, 1.2fr) minmax(136px, 1.2fr); --mi-min: 1250px; }
-  .mi-list .mi-gh { --mi-min: 1250px; }
+@container mi (min-width: 761px) and (max-width: 1535px) {
+  .mi-list .mi-grid { --mi-cols: var(--mi-lead) minmax(150px, 1.25fr) 112px 156px 208px 180px minmax(150px, 1.7fr) minmax(150px, 1.7fr); --mi-min: 1254px; }
+  .mi-list .mi-gh { --mi-min: 1254px; }
+  /* The one-segment "Order" label runs a few pixels into the gap beside it rather than ellipsizing. */
+  .mi-row .mi-tm-gl { overflow: visible; }
 }
 /* Numbers are never truncated (D-102): in a quantity box the figure keeps its full width and the label gives way first.
    Free text ("As per BOQ") still ellipsizes and shows in full in its popover. */
@@ -1961,11 +1964,7 @@ div.mi-tlp-row { cursor: default; }
 /* ---------------- D-103: approved-sample column, code-first name cell, hover details, one timeline, panel byline ---------------- */
 
 /* Photo column shows the approved sample; a larger square so the finish reads, and a tag where none is approved yet. */
-.mi-list { --mi-lead: 56px; --mi-min: 1430px; }
-@container mi (min-width: 761px) and (max-width: 1379px) {
-  .mi-list { --mi-lead: 52px; }
-  .mi-list .mi-grid, .mi-list .mi-gh { --mi-min: 1262px; }
-}
+.mi-list { --mi-lead: 56px; }
 @container mi (max-width: 760px) { .mi-list { --mi-lead: 48px; } }
 .mi-nosample {
   display: grid; place-items: center; width: 100%; height: 100%; box-sizing: border-box; padding: 3px;
@@ -2313,10 +2312,6 @@ div.mi-tlp-row { cursor: default; }
    place in the cell, so both take the same metrics. */
 .mi-tm-d[data-plan] { color: #000; font-weight: 700; }
 .mi .mi-tm-chip:is([data-tone='missing'], [data-ghost]) { padding: 0; border-radius: 3px; background: none; box-shadow: none; color: #c4000f; font-size: 11.5px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2.5px; }
-
-/* Notes: black, and up to five lines in a wider column. */
-.mi-nl-one, .mi-nl-one[data-old] { color: #000; }
-.mi-nl-one { -webkit-line-clamp: 5; line-height: 15.5px; }
 
 /* Delete is always red with white lettering. */
 .mi-panel .mi-ph-act[data-tone='delete'], .mi-confirm .mi-btn.mi-delete-go { background: #d70015; color: #fff; }
