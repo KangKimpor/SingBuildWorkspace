@@ -1480,10 +1480,6 @@ function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; ch
   useEffect(() => {
     // The Undo toast belongs to whatever is open: using it leaves the popover in place (D-113).
     const outside = (t: Node | null) => !!t && !ref.current?.contains(t) && (!pop.anchor.isConnected || !pop.anchor.contains(t)) && !(t instanceof Element && t.closest('.mi-toast'))
-    const hasSelectionInside = () => {
-      const sel = getSelection()
-      return !!sel && !sel.isCollapsed && !!sel.anchorNode && !!ref.current?.contains(sel.anchorNode)
-    }
     const down = (e: PointerEvent) => {
       const t = e.target as Node | null
       if (t && ref.current?.contains(t)) {
@@ -1500,7 +1496,7 @@ function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; ch
       dragGrace.current = setTimeout(() => { pointerInside.current = false }, 150)
     }
     const scroll = (e: Event) => {
-      if (ref.current?.contains(e.target as Node) || pointerInside.current || hasSelectionInside()) return
+      if (ref.current?.contains(e.target as Node) || pointerInside.current) return
       onClose()
     }
     // Tabbing out of the popover (to another row's cell, say) closes it, as a click outside does.
@@ -1522,8 +1518,9 @@ function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; ch
     const i = opts.indexOf(document.activeElement as HTMLElement)
     opts[(i + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length]!.focus()
   }
+  // Focusable, so a press on its text leaves focus here. Otherwise it goes to the page's focusable <main>, which reads as tabbing out.
   // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Arrow keys move between the menu options inside this dialog.
-  return <div ref={ref} className="mi-pop" role="dialog" aria-label={POP_LABEL[pop.type]} data-type={pop.type} data-on={pos ? '' : undefined} onKeyDown={onKey}
+  return <div ref={ref} className="mi-pop" role="dialog" tabIndex={-1} aria-label={POP_LABEL[pop.type]} data-type={pop.type} data-on={pos ? '' : undefined} onKeyDown={onKey}
     style={{ width, left: pos?.left ?? -9999, top: pos?.top ?? 0, transformOrigin: pos?.origin }}>{children}</div>
 }
 function Opt({ on, onClick, children, autoFocus }: { on?: boolean; onClick: () => void; children: ReactNode; autoFocus?: boolean }) {
