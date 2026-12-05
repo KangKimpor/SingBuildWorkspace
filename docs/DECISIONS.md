@@ -1106,3 +1106,10 @@ That week is due Sunday 6 December 11:59 PM (Phnom Penh) instead of Friday. Late
 - **The extended week stays the reporting week.** The calendar rolls over on Sunday 6 December, so `openWeek()` keeps Update Progress, Overview, workbook export and the phone screens on the week of 29 November until its deadline passes. The progress writer already accepts changes to last week.
 - **Material list too.** `kw_private.mat_week()` returns the week of 29 November until its deadline passes, so notes and changes entered on Sunday are filed under that week.
 - **No data change.** All 18 submissions for the week were already confirmed on time when the extension was made.
+
+## D-129 Material list: notes shown in full - December 5, 2026
+
+The List cut each Purchase and PM note off after five lines (D-113) and ran typed line breaks together.
+
+- **Full text.** `.mi-nl-one` has no line clamp and keeps line breaks (`white-space: pre-line`). A row grows to fit its longest note; the virtualized List already measures each row.
+- **Wider notes.** The notes columns take a larger share than the name. The full template now starts at a 1,536 px list (was 1,380) with 220 px notes minimums. Below that, Timeline (224 to 208 px) and Quantity (208 to 180 px) give the notes their room (136 to 150 px minimum), and the table still fits a list of about 1,254 px without scrolling sideways. Narrower lists scroll sideways as before, and under 761 px the notes columns stay hidden and notes are read in the panel.
