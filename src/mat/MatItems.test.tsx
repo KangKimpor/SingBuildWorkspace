@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMatItem, createMatSection, deleteMatItem, fetchAccess, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
@@ -1224,6 +1224,43 @@ test('selecting text or copying a past week note keeps the note popover open', a
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('Lead time 3 weeks'))
   expect(screen.getByRole('dialog', { name: "This week's note" })).toBeInTheDocument()
   expect(within(past).getByRole('button', { name: 'Copied' })).toBeInTheDocument()
+})
+
+test('pressing on the note card keeps it open; pressing outside or scrolling the page closes it', async () => {
+  const { container } = open()
+  // The app's <main> is focusable (the skip link's target), so it is where focus lands from anything that cannot hold it.
+  container.tabIndex = -1
+  const x1 = await row('XX-01')
+  const openNote = async () => {
+    fireEvent.click(within(x1).getByRole('button', { name: /^Purchase notes:/ }))
+    const pop = await screen.findByRole('dialog', { name: "This week's note" })
+    await waitFor(() => expect(within(pop).getByRole('textbox')).toHaveFocus())
+    return pop
+  }
+  // jsdom moves no focus on a press; a browser gives it to the nearest focusable ancestor.
+  const press = (el: Element) => {
+    fireEvent.pointerDown(el)
+    act(() => el.closest<HTMLElement>('button,input,textarea,[tabindex]')?.focus())
+    fireEvent.pointerUp(el)
+  }
+
+  const pop = await openNote()
+  const past = within(pop).getByRole('list', { name: 'Earlier Purchase notes' })
+  press(within(past).getByText('Lead time 3 weeks'))
+  press(within(pop).getByText('Purchase notes'))
+  expect(pop).toBeInTheDocument()
+
+  press(container)
+  expect(screen.queryByRole('dialog', { name: "This week's note" })).toBeNull()
+
+  // Text left selected in the card does not pin it open once the page is scrolled.
+  const again = await openNote()
+  const noteText = within(again).getByText('Lead time 3 weeks')
+  press(noteText)
+  getSelection()!.selectAllChildren(noteText)
+  await new Promise((done) => setTimeout(done, 200))
+  fireEvent.scroll(document.querySelector('.mi')!)
+  expect(screen.queryByRole('dialog', { name: "This week's note" })).toBeNull()
 })
 
 test('switching owner asks for confirmation before saving', async () => {

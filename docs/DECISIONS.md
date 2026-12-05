@@ -1113,3 +1113,11 @@ The List cut each Purchase and PM note off after five lines (D-113) and ran type
 
 - **Full text.** `.mi-nl-one` has no line clamp and keeps line breaks (`white-space: pre-line`). A row grows to fit its longest note; the virtualized List already measures each row.
 - **Wider notes.** The notes columns take a larger share than the name. The full template now starts at a 1,536 px list (was 1,380) with 220 px notes minimums. Below that, Timeline (224 to 208 px) and Quantity (208 to 180 px) give the notes their room (136 to 150 px minimum), and the table still fits a list of about 1,254 px without scrolling sideways. Narrower lists scroll sideways as before, and under 761 px the notes columns stay hidden and notes are read in the panel.
+
+## D-130 Material list: the note card closes only on an outside press or a page scroll - December 5, 2026
+
+Pressing on a past note or any other text in the note popover closed it, so text could not be selected.
+
+- **Cause.** The popover could not hold focus, so a press on its text moved focus from the compose box to the nearest focusable ancestor, the app's `<main tabindex="-1">`. The popover's `focusout` check (Tab out closes it) read that as leaving. The D-125 test did not see it because jsdom moves no focus on a press.
+- **Fix (`src/mat/MatItems.tsx`, `src/mat/mat-items.css`).** `.mi-pop` has `tabindex="-1"` and no focus ring, so focus stays inside it. This covers every popover in the Material list.
+- **Scrolling.** The D-125 rule that ignored page scrolls while text was selected in the popover is removed: it would leave the popover open, detached from its row, after the page scrolled. Scrolls during a drag that started inside the popover are still ignored. Escape, tabbing out and resizing the window close it as before.
