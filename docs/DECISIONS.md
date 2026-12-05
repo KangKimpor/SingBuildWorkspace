@@ -1107,9 +1107,9 @@ That week is due Sunday 6 December 11:59 PM (Phnom Penh) instead of Friday. Late
 - **Material list too.** `kw_private.mat_week()` returns the week of 29 November until its deadline passes, so notes and changes entered on Sunday are filed under that week.
 - **No data change.** All 18 submissions for the week were already confirmed on time when the extension was made.
 
-## D-129 Material list: notes shown in full - December 5, 2026
+## D-129 Material list: wider notes columns, four-line notes - December 5, 2026
 
 The List cut each Purchase and PM note off after five lines (D-113) and ran typed line breaks together.
 
-- **Full text.** `.mi-nl-one` has no line clamp and keeps line breaks (`white-space: pre-line`). A row grows to fit its longest note; the virtualized List already measures each row.
+- **Four lines.** `.mi-nl-one` keeps line breaks (`white-space: pre-line`) and clamps at four lines. Showing every note in full was tried first and made rows far too tall. Of the 270 notes in the BP02 backup, four lines show 91% in full at the 152 px column of a 1,536 px screen and 95% at 279 px. A longer note ends in an ellipsis; hovering or opening it shows all of it.
 - **Wider notes.** The notes columns take a larger share than the name. The full template now starts at a 1,536 px list (was 1,380) with 220 px notes minimums. Below that, Timeline (224 to 208 px) and Quantity (208 to 180 px) give the notes their room (136 to 150 px minimum), and the table still fits a list of about 1,254 px without scrolling sideways. Narrower lists scroll sideways as before, and under 761 px the notes columns stay hidden and notes are read in the panel.

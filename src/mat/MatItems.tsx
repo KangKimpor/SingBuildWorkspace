@@ -2042,7 +2042,7 @@ const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSig
 const boxNumber = (v: number) => Math.abs(v) >= 1e6 ? COMPACT.format(v) : NUM.format(v)
 const QTY_LABEL: Record<QtyField, string> = { total: 'Total by BOQ', po: 'Ordered', shd: 'Approved SHD', onsite: 'On site' }
 /**
- * One team's note for its List column (D-80): the latest note, in full (D-129). It stays until a newer note replaces it;
+ * One team's note for its List column (D-80): the latest note, up to four lines (D-129). It stays until a newer note replaces it;
  * the popover shows the two before it.
  */
 function LatestNote({ note, week }: { note: Note; week: string }) {
