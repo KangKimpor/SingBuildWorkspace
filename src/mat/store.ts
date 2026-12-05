@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { reportingDate, weekStart } from '@/nbc/submissions'
+import { openWeek } from '@/nbc/submissions'
 import { createMatItem, createMatSection, deleteMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput, NewMatSectionInput } from './api'
 import { devDataset } from './devData'
@@ -294,7 +294,7 @@ export function useMat(pkg: Pkg) {
       const base = current.current
       const since = base ? overlapSince(base.syncedAt) : null
       const seq = ++fetches.current
-      const loaded = await fetchPackage(pkg, since, base?.week === weekStart(reportingDate()) ? since : null)
+      const loaded = await fetchPackage(pkg, since, base?.week === openWeek() ? since : null)
       if (stale()) return
       let next = applyLoad(current.current, loaded)
       for (const [key, entry] of pending.current) {
@@ -525,7 +525,7 @@ export function useMat(pkg: Pkg) {
     const cached = memory.current[pkg] ?? null
     current.current = cached
     const lastSync = syncedAtMs.current[pkg] ?? 0
-    if (cached && Date.now() - lastSync < FRESH_SWITCH_MS && cached.week === weekStart(reportingDate())) {
+    if (cached && Date.now() - lastSync < FRESH_SWITCH_MS && cached.week === openWeek()) {
       setError(null)
       if (loads.current === 0) setLoading(false)
       return

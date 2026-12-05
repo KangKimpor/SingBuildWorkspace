@@ -5,7 +5,7 @@ import { GlassSelect } from '@/components/glass/GlassSelect'
 import { useWorkspace } from '@/data'
 import { db } from '@/data/persistence'
 import { useWorkspaceUI } from '@/shell/workspace'
-import { addDays, weekStart } from '../submissions'
+import { addDays, openWeek } from '../submissions'
 import { projectHandlers } from '../types'
 import type { NbcActivity, NbcSubmission } from '../types'
 import { isAreaProject, isRoomProject } from '../rooms'
@@ -17,7 +17,7 @@ import { hasReportPatch, patchWeeklyReport } from './reportPatch'
 import './export.css'
 
 export default function ExportWorkbook({ projectId, activities, submissions, onClose }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[]; onClose: () => void }) {
-  const scope = useWorkspace(s => s.scope), current = weekStart()
+  const scope = useWorkspace(s => s.scope), current = openWeek()
   const owners = projectHandlers(projectId)
   // v2 invalidates the six-handler template cached before Vuth was added.
   const key = `nbc-report-template:v2:${scope}:${projectId}`

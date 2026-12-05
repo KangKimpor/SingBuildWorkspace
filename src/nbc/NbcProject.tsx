@@ -14,7 +14,7 @@ import { issuesEnabled } from './features'
 import Overview from './overview/Overview'
 import Activities from './activities/Activities'
 import UpdateProgress from './update/UpdateProgress'
-import { appliedEntries, weekLabel, weekStart } from './submissions'
+import { appliedEntries, openWeek, weekLabel } from './submissions'
 import type { NbcActivity, NbcSubmission, NbcWeekSummary } from './types'
 import { aliases } from './views'
 import { usePhone } from '@/shell/usePhone'
@@ -45,7 +45,7 @@ export default function NbcProject({ project, view }: { project: ProjectSummary;
   const activities = useMemo(() => allActivities.filter((a) => a.projectId === project.id), [allActivities, project.id])
   const submissions = useMemo(() => allSubmissions.filter((s) => s.projectId === project.id), [allSubmissions, project.id])
   const summaries = useMemo(() => allSummaries.filter((s) => s.projectId === project.id), [allSummaries, project.id])
-  const current = weekStart(new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Phnom_Penh' }))
+  const current = openWeek(new Date(now))
   const calculation = useMemo(() => { try { return calculate(activities) } catch { return null } }, [activities])
   const baseline = useMemo(() => {
     const values = new Map(activities.map((a) => [a.id, a.progress]))

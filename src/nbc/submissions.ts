@@ -8,6 +8,8 @@ const REPORTING_TIMEZONE = 'Asia/Phnom_Penh'
 const WEEK_DEADLINE = 'T00:00:00+07:00'
 const DEADLINE_DAY = 6
 const UNDO_SECONDS = 10
+// One-off extensions: week key to its exclusive deadline. Mirrored in kw_private.nbc_deadline.
+const EXTENDED_DEADLINES: Record<string, string> = { '2026-11-29': '2026-12-07T00:00:00+07:00' }
 export function reportingDate(now = new Date()) {
   const formatted = now.toLocaleDateString('en-CA', { timeZone: REPORTING_TIMEZONE })
   return /^\d{4}-\d{2}-\d{2}$/.test(formatted) ? formatted : new Date(+now + 7 * 3600000).toISOString().slice(0, 10)
@@ -19,7 +21,12 @@ export function weekStart(date = reportingDate()) {
   return day.toISOString().slice(0, 10)
 }
 export function addDays(date: string, days: number) { return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10) }
-export const weekDeadline = (week: string) => Date.parse(`${addDays(week, DEADLINE_DAY)}${WEEK_DEADLINE}`)
+export const weekDeadline = (week: string) => Date.parse(EXTENDED_DEADLINES[week] ?? `${addDays(week, DEADLINE_DAY)}${WEEK_DEADLINE}`)
+/** The week being reported: the calendar week, except that an extended week stays open until its deadline. */
+export function openWeek(now = new Date()) {
+  const current = weekStart(reportingDate(now)), last = addDays(current, -7)
+  return +now < weekDeadline(last) ? last : current
+}
 export function assertEditableWeek(week: string, now = new Date()) {
   const current = weekStart(reportingDate(now))
   if (weekStart(week) !== week || ![current, addDays(current, -7)].includes(week)) throw new Error('Only this week and last week can be changed.')

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ProjectSummary } from '@/data'
 import { calculate } from '../progress'
 import { handlerComplete } from '../handlers'
-import { addDays, weekStart } from '../submissions'
+import { addDays, openWeek } from '../submissions'
 import { percent } from '../format'
 import { daysToCompletion, projectPlan, planDate, plannedProgress } from '../plan'
 import { projectHandlers } from '../types'
@@ -32,7 +32,7 @@ export default function Overview({ project, activities, submissions, summaries, 
   }, [activities, tags])
   const shown = groups.some(([key]) => key === group) ? group : groups[0]?.[0] ?? 'location'
   const overall = useMemo(() => { if (known !== undefined) return known; try { return calculate(activities).overall } catch { return 0 } }, [known, activities])
-  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Phnom_Penh' }), current = weekStart(today)
+  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Phnom_Penh' }), current = openWeek(new Date(now))
   const owners = projectHandlers(project.id)
   const active = owners.filter((h) => !handlerComplete(activities, h))
   const updated = active.filter((h) => submissions.some((s) => s.handler === h && s.weekStart === current && s.status === 'confirmed'))

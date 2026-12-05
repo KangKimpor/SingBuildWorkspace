@@ -4,7 +4,7 @@ import { Maximize2, Minimize2 } from '@/components/icons'
 import { useSearchParams } from 'react-router-dom'
 import { useWorkspace } from '@/data'
 import { handlerComplete } from '../handlers'
-import { submissionId, weekStart } from '../submissions'
+import { openWeek, submissionId } from '../submissions'
 import { projectHandlers } from '../types'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
 import { deadlineNote, useNow } from './deadline'
@@ -16,7 +16,7 @@ interface Props { projectId: string; activities: NbcActivity[]; submissions: Nbc
 function UpdateScreen({ projectId, activities, submissions, handler, onChange }: Props & { handler: Handler; onChange: () => void }) {
   const scope = useWorkspace((s) => s.scope), now = useNow()
   const [expanded, setExpanded] = useState(false)
-  const week = weekStart()
+  const week = openWeek(new Date(now))
   const selected = submissions.find((s) => s.id === submissionId(projectId, week, handler))
   const deadline = deadlineNote(week, now)
   if (handlerComplete(activities, handler)) return <div className="nbc-gate" data-complete="true">
@@ -50,6 +50,6 @@ export default function UpdateProgress({ projectId, activities, submissions }: P
     if (value) next.set('handler', value); else next.delete('handler')
     setParams(next, { replace: true })
   }
-  if (!handler) return <section className="nbc-update nbc-update-gate" aria-label="Choose your handler"><HandlerGate projectId={projectId} week={weekStart()} activities={activities} submissions={submissions} onChoose={choose}/></section>
+  if (!handler) return <section className="nbc-update nbc-update-gate" aria-label="Choose your handler"><HandlerGate projectId={projectId} week={openWeek()} activities={activities} submissions={submissions} onChoose={choose}/></section>
   return <UpdateScreen projectId={projectId} activities={activities} submissions={submissions} handler={handler} onChange={() => choose(null)}/>
 }

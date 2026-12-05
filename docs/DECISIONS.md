@@ -1089,3 +1089,20 @@ The list is ready for daily use, so it moved out of the hidden `/admin` page.
 - **Unified opaque summary strip (`src/nbc/overview/Overview.tsx`, `src/nbc/overview/overview.css`, `src/nbc/mobile/mobile.css`).** Replaced the four separate `20px`-radius floating KPI cards on project Overview tabs with a single solid `#ffffff` (`var(--bg-raised)`, no translucency) grouped strip (`border: 1px solid var(--border-subtle)`, `14px` desktop / `12px` phone radius) separated by inset `1px` hairlines using named sibling selectors (`.nbc-kpi + .nbc-kpi::before`, following D-123).
 - **Compact optical typography and spacing.** Reduced cell padding (`9px 15px` desktop, `9px 12px` phone) and set size-specific Apple tracking and leading (`.nbc-kpi-value` at `1.25rem` / `1.1` line-height / `-0.025em` tracking with `font-optical-sizing: auto` and tabular figures; `.nbc-kpi-label` and `.nbc-kpi-note` at `0.75rem` / `+0.005em` tracking) and tightened `.nbc-overview` row gap from `24px` to `16px` (`12px` on phone).
 - **Restrained status tones and responsive layout.** Removed the `.nbc-kpi [data-tone=bad] + span` rule so reference context (`Plan: 100.00% by now`) stays muted secondary ink while status values (`behind`, `days overdue`, missed `Deadline passed`) retain `var(--danger-text)`. Container queries on `.nbc-overview` (`max-width: 820px`) cleanly switch the strip to a 2×2 hairline-divided grid on narrower containers and tablets, and `@media (prefers-contrast: more)` raises border and divider contrast.
+
+## D-127 Material list: the BP02 workbook follows the app - December 5, 2026
+
+The app is the source for BP02, not the workbook in Downloads/Procurement.
+
+- **Workbook.** A new copy, `SB_SCC_TPMCD_BP02_MAT_LIST_SUBMISSION_PROCUREMENT_05_12_26.xlsx`, was made from the 28 November file in Excel (the original is untouched): the 21 rows the app does not show are hidden, numbers and owners follow the app, the app's submission statuses, this week's PM notes and the omit mark are written in, and section and Summary formulas skip the hidden rows. The importer reads it back as exactly the app's 190 rows with no mismatch.
+- **Production data.** The workbook was first imported into the app by mistake and restored the same day from `.private/mat-bp02-backup-20261205.json` (324 kB, taken once). The 190 rows, their edits and all 291 notes match the backup. The 21 rows that import added remain in `kw_mat_items` as hidden rows so cached lists drop them.
+- **BP03 and BP04.** Their rows and numbers already matched the app. New `_05_12_26` copies carry what the team typed in the app, written by the app's own Export to workbook code: 56 and 14 PM notes, 4 edited materials and Last updated on those rows. The yellow omit mark removed in the app was cleared by hand on BP03 row 136, which the export does not do. The importer reads both copies back as the app's rows. The originals are untouched.
+
+## D-128 One-off cut-off extension for the week of 29 November - December 5, 2026
+
+That week is due Sunday 6 December 11:59 PM (Phnom Penh) instead of Friday. Later weeks are unchanged.
+
+- **One entry in two places.** `EXTENDED_DEADLINES` in `src/nbc/submissions.ts` and `kw_private.nbc_deadline` (`20261205041923_nbc_extend_week_29_nov_deadline.sql`). A permanent change to the weekly deadline, or an admin setting for extensions, was not asked for.
+- **The extended week stays the reporting week.** The calendar rolls over on Sunday 6 December, so `openWeek()` keeps Update Progress, Overview, workbook export and the phone screens on the week of 29 November until its deadline passes. The progress writer already accepts changes to last week.
+- **Material list too.** `kw_private.mat_week()` returns the week of 29 November until its deadline passes, so notes and changes entered on Sunday are filed under that week.
+- **No data change.** All 18 submissions for the week were already confirmed on time when the extension was made.

@@ -3,7 +3,7 @@
  * Loaded only through `devDataset()` (see devData.ts) and never in a production build.
  * Keep the worst case: it is the regression test for the next change to the table.
  */
-import { reportingDate, weekStart, addDays } from '@/nbc/submissions'
+import { addDays, openWeek } from '@/nbc/submissions'
 import { addDaysIso, todayIso } from './stage'
 import type { MatPackage, MatRemark } from './api'
 import type { DevDataset } from './devData'
@@ -173,7 +173,7 @@ function huge(pkg: Pkg, week: string): MatPackage {
 
 export function fixturePackage(dataset: DevDataset, pkg: Pkg): MatPackage {
   seq = 0
-  const week = weekStart(reportingDate())
+  const week = openWeek()
   if (dataset === 'empty') return { week, now: new Date().toISOString(), items: [], remarks: [], log: [], people: {} }
   return { demo, worst, one, huge }[dataset](pkg, week)
 }

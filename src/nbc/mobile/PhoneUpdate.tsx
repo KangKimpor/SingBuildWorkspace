@@ -8,7 +8,7 @@ import { usePhoneHeaderPatch } from '@/shell/phoneHeader'
 import { confirmationTime, percent } from '../format'
 import { handlerComplete } from '../handlers'
 import { floorPickerLabel, floorTabName, isRoomProject, roomFloors } from '../rooms'
-import { canUpdate, submissionId, weekLabel, weekStart } from '../submissions'
+import { canUpdate, openWeek, submissionId, weekLabel } from '../submissions'
 import { projectHandlers } from '../types'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
 import { ConfirmSheet } from '../update/ConfirmSheet'
@@ -500,7 +500,7 @@ export default function PhoneUpdate({ projectId, activities, submissions }: { pr
     setParams(next, { replace: true })
   }
 
-  const week = weekStart()
+  const week = openWeek(new Date(now))
 
   if (!handler) {
     return (

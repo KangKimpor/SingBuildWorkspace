@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { fixtureActivities } from './test-fixture'
-import { addDays, assertEditableWeek, canUpdate, sameDraftIntent, submissionId, submissionStatus, transitionSubmission, weekDeadline, weekStart } from './submissions'
+import { addDays, assertEditableWeek, canUpdate, openWeek, sameDraftIntent, submissionId, submissionStatus, transitionSubmission, weekDeadline, weekStart } from './submissions'
 import type { SubmissionState } from './submissions'
 import type { Handler, NbcSubmission } from './types'
 
@@ -130,4 +130,16 @@ test('a compacted frozen week keeps the review state stored when it was compacte
   expect(submissionStatus(confirmed, week, activities, +now)).toBe('Updated')
   expect(submissionStatus({ ...confirmed, late: true }, week, activities, +now)).toBe('Updated late')
   expect(submissionStatus({ ...confirmed, needsReview: true }, week, activities, +now)).toBe('Needs review')
+})
+test('the week of 29 November runs to the end of Sunday 6 December, then Friday deadlines resume', () => {
+  const extended = '2026-11-29', next = '2026-12-06'
+  expect(weekDeadline(extended)).toBe(Date.parse('2026-12-07T00:00:00+07:00'))
+  expect(weekDeadline(next)).toBe(Date.parse('2026-12-12T00:00:00+07:00'))
+  expect(weekDeadline(addDays(extended, -7))).toBe(Date.parse('2026-11-28T00:00:00+07:00'))
+  const open = (iso: string) => openWeek(new Date(iso))
+  expect(open('2026-12-05T11:00:00+07:00')).toBe(extended)
+  expect(open('2026-12-06T00:00:00+07:00')).toBe(extended)
+  expect(open('2026-12-06T23:59:59.999+07:00')).toBe(extended)
+  expect(open('2026-12-07T00:00:00+07:00')).toBe(next)
+  expect(open('2026-12-13T12:00:00+07:00')).toBe('2026-12-13')
 })

@@ -6,15 +6,16 @@ import { MoreMenu } from '../ui/MoreMenu'
 import { StatusPill } from '../ui/StatusPill'
 import { reopenUpdate } from '../actions'
 import { handlerComplete } from '../handlers'
+import { deadlineDay } from '../update/deadline'
 import { summarize } from '../progress'
-import { addDays, changedEntries, submissionStatus, weekLabel, weekStart } from '../submissions'
+import { addDays, changedEntries, openWeek, submissionStatus, weekLabel } from '../submissions'
 import { delta, exportSubmission, percent } from '../format'
 import { projectHandlers } from '../types'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
 import { SubmissionPeek } from './SubmissionPeek'
 
 export function HandlerTable({ projectId, activities, submissions, now }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[]; now: number }) {
-  const navigate = useNavigate(), current = weekStart(new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Phnom_Penh' })), last = addDays(current, -7)
+  const navigate = useNavigate(), current = openWeek(new Date(now)), last = addDays(current, -7)
   const owners = projectHandlers(projectId)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [older, setOlder] = useState<ReadonlySet<string>>(new Set())
   const [peek, setPeek] = useState<NbcSubmission | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
@@ -55,7 +56,7 @@ export function HandlerTable({ projectId, activities, submissions, now }: { proj
   return <section className="nbc-handler-panel" aria-label="Handler updates">
     <header className="nbc-section-heading"><h2>Handler contributions</h2><p>How far each handler is through their own work, and what that adds to the project.</p></header>
     <div className="table-scroll">
-    <table className="nbc-handlers"><caption className="sr-only">Handler updates · due Friday 11:59 PM · Phnom Penh</caption>
+    <table className="nbc-handlers"><caption className="sr-only">Handler updates · due {deadlineDay(current, 'long')} 11:59 PM · Phnom Penh</caption>
       <thead className="sr-only"><tr><th scope="col">Handler</th><th scope="col">This week</th><th scope="col">Last week</th><th scope="col" className="nbc-num">Changed</th><th scope="col" className="nbc-num">Contribution</th></tr></thead>
       <tbody>{owners.flatMap((handler) => {
         const now_ = find(handler, current), prev = find(handler, last), expanded = open.has(handler)
