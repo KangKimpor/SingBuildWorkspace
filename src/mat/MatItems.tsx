@@ -11,6 +11,7 @@ import { describeLog, logCategory, logDiffs, revertDiffs } from './activity'
 import { AddMaterialDialog } from './AddMaterialDialog'
 import { DeleteDialog } from './DeleteDialog'
 import type { MatResetItemWeekResult, NewMatItemInput, NewMatSectionInput } from './api'
+import { ChangedChip } from '@/components/ChangedChip'
 import { HandlerSelect } from './HandlerSelect'
 import { deleteMatImages, MAX_IMAGES_PER_SET, uploadMatImage, useMatImageSrc } from './images'
 import { canonicalOwners, ownerKey, ownerList, ownerName } from './owners'
@@ -594,9 +595,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       </label>
       {hasOwner && <HandlerSelect value={ownerOf(owner)} handlers={owners} items={items} changed={changedOnly ? changed : null} onChange={setOwner}/>}
       {view === 'list' && <MenuButton label="Group" value={GROUPS.find((g) => g[0] === group)![1]} active={pop?.type === 'group'} onOpen={(el) => openPop('group', null, el)}/>}
-      <button type="button" className="mi-chip" aria-pressed={changedOnly} onClick={() => setChangedOnly((v) => !v)}>
-        <span className="mi-chg" aria-hidden="true"/>Changed this week<span className="mi-chip-n">{changed.size}</span>
-      </button>
+      <ChangedChip pressed={changedOnly} count={changed.size} onToggle={() => setChangedOnly((v) => !v)}/>
       {attn && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setAttn('')}>{ATTENTION.find((a) => a.id === attn)!.label}<X size={12} aria-label="Clear"/></button>}
       {stage && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setStage('')}>{STAGE[stage].label}<X size={12} aria-label="Clear"/></button>}
       {filtering && <button type="button" className="mi-link" onClick={clearFilters}>Clear filters</button>}

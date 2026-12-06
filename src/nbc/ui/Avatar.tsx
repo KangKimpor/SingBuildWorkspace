@@ -8,6 +8,11 @@ export function HandlerMark({ name }: { name: string }) {
   </span>}</span>
 }
 
+/** The blue dot after a handler's name when they changed something this week (D-132); the words are for screen readers. */
+export function HandlerChanged() {
+  return <span className="nbc-handler-chg"><span className="sr-only">, changed this week</span></span>
+}
+
 /** The handler's initial on their own color. A shared label such as "Kheng, Sitha" shows the first handler. */
 export function Avatar({ name, size }: { name: string; size?: 'md' | 'lg' }) {
   const first = name.split(',')[0]!.trim()

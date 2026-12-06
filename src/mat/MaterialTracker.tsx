@@ -4,6 +4,7 @@ import '@/styles/apple-controls.css'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronsDown, ChevronsUp, FileDown, Maximize2, Minimize2, Plus, Search, X } from '@/components/icons'
+import { ChangedChip } from '@/components/ChangedChip'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { NotFound } from '@/components/NotFound'
 import { addDays } from '@/nbc/submissions'
@@ -130,11 +131,11 @@ function MaterialList({ pkg }: { pkg: Pkg }) {
   return <div className="mat-page" data-view={deferredView} data-expanded={expanded || undefined}>
     <header className="mat-heading">
       <h2 className="sr-only">Material list</h2>
-      {sheets.length > 1 && <nav className="mat-tabs" aria-label="Material list">
+      <nav className="mat-tabs" aria-label="Material list">
         <div className="view-tabs" role="group" aria-label="Sheet">
           {sheets.map((t) => <button key={t.id} type="button" className="view-tab" aria-current={t.id === tab ? 'page' : undefined} onClick={() => go(t.id)}>{t.label}</button>)}
         </div>
-      </nav>}
+      </nav>
       <SaveState status={saveStatus}/>
       <div className="heading-actions">
         <div className="view-tabs mat-view-tabs" role="group" aria-label="View">
@@ -332,11 +333,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
         {options.marks.map((m) => <option key={m} value={m}>{MARKS[m]}</option>)}
         {options.unmarked && <option value="none">No mark</option>}
       </GlassSelect>
-      <button type="button" className="mat-chip" aria-pressed={changedOnly} onClick={() => setChangedOnly((v) => !v)}
-        disabled={!changedOnly && changed.size === 0} aria-describedby="mat-changed-count">
-        <span className="mat-chip-dot" aria-hidden="true"/>Changed this week
-        <span className="mat-chip-count" id="mat-changed-count" aria-hidden="true">{changed.size}</span>
-      </button>
+      <ChangedChip pressed={changedOnly} count={changed.size} disabled={!changedOnly && changed.size === 0} onToggle={() => setChangedOnly((v) => !v)}/>
       {active && shownCount > 0 && <button type="button" className="text-link small mat-clear" onClick={clear}>Clear filters</button>}
       <div className="view-tabs mat-col-tabs" role="group" aria-label="Columns">
         {COLUMN_VIEWS.map((v) => (

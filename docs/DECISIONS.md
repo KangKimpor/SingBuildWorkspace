@@ -1127,3 +1127,10 @@ Pressing on a past note or any other text in the note popover closed it, so text
 - **One handler filter.** List and Board (was `Owner: Everyone`) and Sheet (was `All people`) use `HandlerSelect` (`src/mat/HandlerSelect.tsx`): the D-120 popup with each handler's avatar and the group mark for All handlers.
 - **Changed dot.** While "Changed this week" is on, a handler with at least one changed material on the sheet has a blue dot after their name, in the menu and on the closed control. "Changed" is the same test as the filter and goes by the material's handler, not by the account that made the edit, so a PM note marks the material's handler too.
 - **Colors.** `handlerColor` ignores case and spacing, so "LyChhinh" gets Lychhinh's color (D-104). The row avatars in the List keep their own colors.
+
+## D-132 One "Changed this week" chip, Clear filters everywhere, handler dots on Project Progress and Update Progress - December 6, 2026
+
+- **One chip (`src/components/ChangedChip.tsx`).** Project Progress and the Material list's List and Sheet views use the List's chip: blue dot, the label, how many changed, dark while on. It replaces the blue chip on Project Progress and Sheet and the List's own copy. On Project Progress the count is the activities that moved since the start of the week.
+- **Clear filters.** Project Progress said "Clear all"; it now says "Clear filters", as the Material list does. The phone Progress screen keeps "Clear all filters".
+- **Handler dots.** While "Changed this week" is on, Project Progress's handler filter puts the blue dot after a handler who moved a cell this week. The "Who is updating?" list on Update Progress does the same for a handler whose draft or confirmed update changed something. Both use `HandlerChanged` (`src/nbc/ui/Avatar.tsx`), as does the Material list's from D-131.
+- **BP02 sheet picker.** BP02 has no MEP sheet, but its Material list now shows the ID Material picker like the other projects.

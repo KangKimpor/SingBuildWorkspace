@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { GlassSelect } from '@/components/glass/GlassSelect'
-import { HandlerMark } from '@/nbc/ui/Avatar'
+import { HandlerChanged, HandlerMark } from '@/nbc/ui/Avatar'
 import { effectiveCol, formatCol } from './formulas'
 import { ownerKey } from './owners'
 import type { MatItem } from './types'
@@ -19,8 +19,7 @@ export function HandlerSelect({ value, handlers, items, changed, onChange }: {
   const names = value && !handlers.includes(value) ? [...handlers, value] : handlers
   return <GlassSelect aria-label="Assigned handler" className={value ? 'is-on' : ''} value={value} onChange={(e) => onChange(e.target.value)}
     adornment={(name) => <HandlerMark name={name}/>}
-    suffix={(name) => name && moved.has(ownerKey(name))
-      ? <span className="mat-handler-chg"><span className="sr-only">, changed this week</span></span> : null}>
+    suffix={(name) => name && moved.has(ownerKey(name)) ? <HandlerChanged/> : null}>
     <option value="">All handlers</option>{names.map((h) => <option key={h} value={h}>{h}</option>)}
   </GlassSelect>
 }

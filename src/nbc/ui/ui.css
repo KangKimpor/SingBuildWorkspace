@@ -164,6 +164,7 @@
 /* D-120: handler filters show who is who. The menu is portaled out of the table scopes, so the white initial is set here. */
 .glass-select-value { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; vertical-align: middle; }
 .nbc-pick { display: inline-flex; flex: none; }
+.nbc-handler-chg { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #0071e3; }
 .nbc-pick .nbc-av { color: #fff; }
 .nbc-pick .nbc-av[data-all] { background: #8e8e93; }
 .nbc-pick .nbc-av[data-all]::before { content: none; }

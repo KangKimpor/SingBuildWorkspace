@@ -3,6 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronsDown, ChevronsUp, Maximize2, Minimize2, Search, X } from '@/components/icons'
+import { ChangedChip } from '@/components/ChangedChip'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { useWorkspace } from '@/data'
 import { pendingCollectionIds, syncWorkspace } from '@/data/sync'
@@ -18,7 +19,7 @@ import { activityTags } from '../tags'
 import { projectHandlers } from '../types'
 import { activityHandlers } from '../handlers'
 import type { NbcActivity } from '../types'
-import { Avatar, HandlerMark } from '../ui/Avatar'
+import { Avatar, HandlerChanged, HandlerMark } from '../ui/Avatar'
 import { Issues } from './Issues'
 
 /** Handlers are shown in full; reassigning is not offered from this screen. */
@@ -89,6 +90,9 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
   // Floors with a cell that moved this week: marked on the floor picker while "Changed this week" is on.
   const changedFloors = useMemo(() => new Set(floors.filter((f) => f.rows.some((r) => r.leaves.some((l) =>
     Math.abs((live.progress.get(l.id) ?? 0) - (before.progress.get(l.id) ?? 0)) > 1e-12))).map((f) => f.root.id)), [floors, live, before])
+  // The activities that moved since the start of the week: the chip's count, and the handlers marked while it is on.
+  const moved = useMemo(() => activities.filter((a) => a.editable && Math.abs((live.progress.get(a.id) ?? 0) - (before.progress.get(a.id) ?? 0)) > 1e-12), [activities, live, before])
+  const movedHandlers = useMemo(() => new Set(moved.map((a) => a.handler || 'Unassigned')), [moved])
   const active = !!(q || handler || area || location || trade || wbs || changed)
   function filter(key: string, value: string) { setCollapsed(new Set()); const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next) }
   function clear() { setParams({}); setQuery(''); setChanged(false) }
@@ -104,11 +108,11 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
       <label className="search-field"><Search size={16}/><input ref={search} aria-label="Search activity" placeholder="Search activity" value={query} onChange={(e) => { setQuery(e.target.value); setCollapsed(new Set()) }}/></label>
       <button className="nbc-chip nbc-filters-toggle" aria-expanded={filtersOpen} aria-controls="nbc-filter-selects" onClick={() => setFiltersOpen(!filtersOpen)}>Filters{selectFilters > 0 && <span className="nbc-filters-count">{selectFilters}</span>}</button>
       <div id="nbc-filter-selects" className="nbc-filter-selects" data-open={filtersOpen || undefined}>
-      <GlassSelect aria-label="Assigned handler" adornment={(name) => <HandlerMark name={name}/>} value={handler} onChange={(e) => filter('handler', e.target.value)}><option value="">All handlers</option>{[...new Set([...projectHandlers(projectId), ...activities.filter((a) => a.editable).map((a) => a.handler || 'Unassigned')])].map((h) => <option key={h}>{h}</option>)}</GlassSelect>
+      <GlassSelect aria-label="Assigned handler" adornment={(name) => <HandlerMark name={name}/>} suffix={(name) => changed && name && movedHandlers.has(name) ? <HandlerChanged/> : null} value={handler} onChange={(e) => filter('handler', e.target.value)}><option value="">All handlers</option>{[...new Set([...projectHandlers(projectId), ...activities.filter((a) => a.editable).map((a) => a.handler || 'Unassigned')])].map((h) => <option key={h}>{h}</option>)}</GlassSelect>
       </div>
-      <button className="nbc-chip" aria-pressed={changed} onClick={() => setChanged(!changed)}>Changed this week</button>
+      <ChangedChip pressed={changed} count={moved.length} onToggle={() => setChanged(!changed)}/>
       {chips.map((c) => <button key={c.key} className="nbc-chip" aria-label={`Remove ${c.label} filter`} onClick={() => filter(c.key, '')}>{c.label}<X size={12}/></button>)}
-      {active && <button className="text-link small" onClick={clear}>Clear all</button>}
+      {active && <button className="text-link small" onClick={clear}>Clear filters</button>}
       <div className="nbc-toolbar-actions">
         {controls}
         <button className="ibtn" title="Expand all" aria-label="Expand all" onClick={() => setCollapsed(new Set())}><ChevronsDown size={16}/></button>

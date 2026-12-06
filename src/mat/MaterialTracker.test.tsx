@@ -153,12 +153,12 @@ test('the package comes from the project and the sheet from the query string', a
   expect(screen.queryByRole('button', { name: 'Change Log' })).toBeNull()
 })
 
-test('BP02 has no MEP sheet, so no sheet picker', async () => {
+test('BP02 has no MEP sheet, so its picker holds ID Material alone, as on the other projects (D-132)', async () => {
   vi.mocked(fetchPackage).mockResolvedValue(load([{ ...material('m2', 1, 'ST-01', 4), package: 'bp02' }]))
   open('/admin?v=sheet&p=bp02&s=mep')
   expect(await screen.findByText('Sample panel ST-01')).toBeInTheDocument()
   expect(fetchPackage).toHaveBeenCalledWith('bp02', null, null)
-  expect(screen.queryByRole('button', { name: 'ID Material' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'ID Material' })).toHaveAttribute('aria-current', 'page')
   expect(screen.queryByRole('button', { name: 'MEP Material' })).toBeNull()
 })
 
@@ -415,6 +415,7 @@ test('the Sheet view has the same handler filter and marks who changed this week
   fireEvent.click(control)
   expect(screen.getByRole('option', { name: 'All handlers' }).querySelector('.nbc-av[data-all]')).not.toBeNull()
   expect(screen.getByRole('option', { name: 'Sitha, changed this week' }).querySelector('.nbc-av')).toHaveAttribute('data-initials', 'S')
+  expect(screen.getByRole('button', { name: 'Changed this week' })).toHaveClass('chg-chip')
   fireEvent.click(screen.getByRole('option', { name: 'Tola' }))
   expect(screen.getByText('No materials match these filters.', { exact: false })).toBeInTheDocument()
 })

@@ -1,0 +1,14 @@
+/* Doubled class: out-ranks the toolbars' own button rules (`.mi button { color: inherit }` and the like). */
+.chg-chip.chg-chip {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 999px;
+  background: rgb(118 118 128 / 0.08); color: #1d1d1f; font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: transform 90ms ease-out, background-color 120ms, color 120ms;
+}
+.chg-chip.chg-chip:hover:not(:disabled):not([aria-pressed='true']) { background: rgb(118 118 128 / 0.14); }
+.chg-chip.chg-chip[aria-pressed='true'] { background: #1d1d1f; color: #fff; }
+.chg-chip.chg-chip:active:not(:disabled) { transform: scale(0.97); }
+.chg-chip.chg-chip:disabled { opacity: 0.5; cursor: default; }
+.chg-chip-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #0071e3; }
+.chg-chip-n { color: rgb(60 60 67 / 0.72); font-weight: 500; font-variant-numeric: tabular-nums; }
+.chg-chip[aria-pressed='true'] .chg-chip-n { color: rgb(255 255 255 / 0.7); }
+@media (prefers-reduced-motion: reduce) { .chg-chip.chg-chip { transition: none; } }

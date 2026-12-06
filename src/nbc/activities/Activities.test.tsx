@@ -151,3 +151,30 @@ test('the handler filter shows each handler profile icon, in the menu and on the
   fireEvent.click(option)
   expect(screen.getByRole('combobox', { name: 'Assigned handler' }).querySelector('.nbc-av')).toHaveAttribute('data-initials', 'T')
 })
+
+test('Changed this week is the Material list chip with a count, and clearing says Clear filters (D-132)', () => {
+  setup('?handler=Tola')
+  const chip = screen.getByRole('button', { name: 'Changed this week' })
+  expect(chip).toHaveClass('chg-chip')
+  expect(chip).toHaveTextContent('0')
+  expect(screen.queryByRole('button', { name: 'Clear all' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  expect(wbsOrder().length).toBeGreaterThan(2)
+})
+
+test('with Changed this week on, the handler filter marks the handlers who moved a cell this week (D-132)', () => {
+  const activities = fixtureActivities(), tola = activities.find((a) => a.editable && a.handler === 'Tola')!
+  // Only Tola's activity differs from the start of the week.
+  const baseline = new Map(activities.map((a) => [a.id, a.id === tola.id ? (a.progress === 0 ? .25 : 0) : a.progress]))
+  render(<MemoryRouter><Activities projectId={fixtureProject.id} activities={activities} baseline={baseline} view="activities"/></MemoryRouter>)
+  const control = screen.getByRole('combobox', { name: 'Assigned handler' })
+  fireEvent.click(control)
+  expect(document.querySelector('.nbc-handler-chg')).toBeNull()
+  fireEvent.click(screen.getByRole('option', { name: 'All handlers' }))
+  const chip = screen.getByRole('button', { name: 'Changed this week' })
+  expect(chip).toHaveTextContent('1')
+  fireEvent.click(chip)
+  fireEvent.click(control)
+  expect(screen.getByRole('option', { name: 'Tola, changed this week' }).querySelector('.nbc-handler-chg')).not.toBeNull()
+  expect(screen.getByRole('option', { name: 'Sitha' }).querySelector('.nbc-handler-chg')).toBeNull()
+})

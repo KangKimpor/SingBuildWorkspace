@@ -95,18 +95,14 @@ html .mat-tabs .view-tabs .view-tab:focus-visible { outline: 0; box-shadow: var(
   html .nbc-project .nbc-tabs .view-tab, html .mat-tabs .view-tabs .view-tab { transition: none; }
 }
 
-/* ── Chips: "Changed this week" and removable filters ── */
-html .nbc-project .nbc-filters .nbc-chip:not(.nbc-expand-editor):not(.nbc-filters-toggle),
-.mat-toolbar.mat-toolbar .mat-chip {
+/* ── Chips: removable filters ("Changed this week" is components/ChangedChip) ── */
+html .nbc-project .nbc-filters .nbc-chip:not(.nbc-expand-editor):not(.nbc-filters-toggle) {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 14px;
   border: 0; border-radius: 999px; background: var(--ap-fill-2); color: var(--ap-label); font-size: 13px; font-weight: 600; white-space: nowrap;
 }
-html .nbc-project .nbc-filters .nbc-chip:not(.nbc-expand-editor):not(.nbc-filters-toggle):not([aria-pressed='true']):hover,
-.mat-toolbar.mat-toolbar .mat-chip:not([aria-pressed='true']):hover { background: var(--ap-fill); color: var(--ap-label); }
-html .nbc-project .nbc-filters .nbc-chip[aria-pressed='true']:not(.nbc-expand-editor):not(.nbc-filters-toggle),
-.mat-toolbar.mat-toolbar .mat-chip[aria-pressed='true'] { background: var(--ap-blue); color: #fff; }
-html .nbc-project .nbc-filters .nbc-chip[aria-pressed='true']:not(.nbc-expand-editor):not(.nbc-filters-toggle):hover,
-.mat-toolbar.mat-toolbar .mat-chip[aria-pressed='true']:hover { background: var(--ap-blue-hover); color: #fff; }
+html .nbc-project .nbc-filters .nbc-chip:not(.nbc-expand-editor):not(.nbc-filters-toggle):not([aria-pressed='true']):hover { background: var(--ap-fill); color: var(--ap-label); }
+html .nbc-project .nbc-filters .nbc-chip[aria-pressed='true']:not(.nbc-expand-editor):not(.nbc-filters-toggle) { background: var(--ap-blue); color: #fff; }
+html .nbc-project .nbc-filters .nbc-chip[aria-pressed='true']:not(.nbc-expand-editor):not(.nbc-filters-toggle):hover { background: var(--ap-blue-hover); color: #fff; }
 html .nbc-project .nbc-filters .nbc-chip[aria-label^='Remove'] { background: var(--ap-blue-fill); color: var(--ap-blue-text); }
 html .nbc-project .nbc-filters .nbc-chip[aria-label^='Remove']:hover { background: color-mix(in srgb, var(--ap-blue) 16%, transparent); color: var(--ap-blue-text); }
 

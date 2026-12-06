@@ -151,10 +151,6 @@
 .mi-chip:hover { background: var(--mi-fill-2); }
 .mi-chip[aria-pressed='true'] { background: var(--mi-ink); color: #fff; }
 .mi-chip[aria-pressed='true'] svg { opacity: 0.7; }
-.mi-chip-n { color: var(--mi-ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-.mi-chip[aria-pressed='true'] .mi-chip-n { color: rgb(255 255 255 / 0.7); }
-.mi-chg { display: inline-block; flex: none; width: 6px; height: 6px; margin-inline-end: 6px; border-radius: 50%; background: var(--mi-accent); vertical-align: 2px; }
-.mi-chip .mi-chg { margin: 0; vertical-align: 0; }
 /* Changed this week: a small labelled tag leading the subtitle, so the name keeps its left edge and the mark says what it means. */
 /* The tag's own line box is its height (line-height 1), so the word and the dot sit on its vertical centre whatever line
    height the surrounding text uses. */

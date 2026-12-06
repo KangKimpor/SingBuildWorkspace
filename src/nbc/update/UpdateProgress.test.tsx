@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { emptyContent, useWorkspace } from '@/data'
 import { fixtureActivities, fixtureProject } from '../test-fixture'
+import { openWeek, submissionId } from '../submissions'
 import UpdateProgress from './UpdateProgress'
 
 function load(patch?: (a: ReturnType<typeof fixtureActivities>) => void) {
@@ -172,4 +173,19 @@ test('past-week links always open the current week', () => {
   expect(screen.queryByText(/editing last week/)).toBeNull()
   expect(screen.getAllByText(/25 Oct – 31 Oct/)).toBeTruthy()
   expect(value('1.6.1.2')).toBeTruthy()
+})
+
+test('the handler list marks the handlers whose update changed something this week (D-132)', () => {
+  const week = openWeek(new Date('2026-10-27T07:05:00Z'))
+  const draft = (handler: 'Tola' | 'Sitha', progress: number) => ({
+    id: submissionId(fixtureProject.id, week, handler), projectId: fixtureProject.id, weekStart: week, handler, status: 'draft' as const,
+    confirmedAt: null, confirmedBy: null, late: false, note: '', updatedAt: '2026-10-27T07:00:00Z',
+    entries: [{ activityId: 'nbc:1.6.1.2', previous: 0, progress, remark: '' }],
+  })
+  useWorkspace.setState({ nbc_submissions: [draft('Tola', .5), draft('Sitha', 0)] })
+  render(<Screen handler={null}/>)
+  expect(within(screen.getByRole('button', { name: /^Tola/ })).getByText(/changed this week/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Tola/ }).querySelector('.nbc-handler-chg')).not.toBeNull()
+  expect(screen.getByRole('button', { name: /^Sitha/ }).querySelector('.nbc-handler-chg')).toBeNull()
+  expect(screen.getByRole('button', { name: /^Kheng/ }).querySelector('.nbc-handler-chg')).toBeNull()
 })

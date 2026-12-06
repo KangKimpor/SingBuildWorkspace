@@ -37,8 +37,6 @@ html[data-mat] .canvas { padding-block: 0; }
 .mat-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); min-width: 0; }
 .mat-search { flex: 0 1 240px; min-width: 180px; }
 :is(.mat-toolbar, .mi-toolbar) .glass-select { max-width: 180px; }
-/* After a handler's name while "Changed this week" is on (D-131): the same blue dot as that filter's own. */
-.mat-handler-chg { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--pp-accent, #0071e3); }
 .mat-clear { border: 0; padding: 0; background: none; cursor: pointer; }
 .mat-col-tabs { flex: none; }
 :where(.mat-col-tabs) .view-tab { border: 0; background: transparent; cursor: pointer; }
@@ -55,15 +53,6 @@ html[data-mat] .canvas { padding-block: 0; }
 .mat-swatch { background: var(--mat-mark); }
 .mat-swatch:is([data-mark='done'], [data-mark='tracking'], [data-mark='omit']) { width: 8px; height: 8px; border: 0; border-radius: 50%; }
 .mat-swatch[data-mark='changed'] { width: 6px; height: 6px; border: 0; border-radius: 50%; background: var(--pp-accent); }
-.mat-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid var(--pp-line-strong); border-radius: 999px; background: var(--pp-l3); color: var(--pp-ink-2); font: inherit; font-size: var(--fs-small); cursor: pointer; }
-.mat-chip:hover:not(:disabled) { border-color: var(--pp-accent); color: var(--pp-ink); }
-.mat-chip:disabled { opacity: 0.5; cursor: default; }
-.mat-chip[aria-pressed='true'] { border-color: var(--pp-accent); background: var(--pp-wash); color: var(--pp-accent-ink); }
-.mat-chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pp-accent); }
-.mat-chip-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--pp-l3); color: var(--pp-ink-2); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
-/* The pressed chip is solid blue (apple-controls.css): the dot and count turn white on it. */
-.mat-chip[aria-pressed='true'] .mat-chip-dot { background: #ffffff; }
-.mat-chip[aria-pressed='true'] .mat-chip-count { background: rgb(255 255 255 / 0.24); color: #ffffff; }
 
 .mat-error { margin: 0; padding-block: var(--space-12); font-size: var(--fs-small); color: var(--danger-text); }
 .mat-empty-scroll { display: grid; place-items: center; }
@@ -384,9 +373,9 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
    The sticky header stays solid: a blurred material behind dense labels costs a repaint of
    every header cell on each scroll frame and adds nothing a reader of numbers needs. */
 :root { --mat-ease-sheet: var(--ease-drawer); }
-.mat-chip, .mat-thumb { transition: scale 100ms ease-out; }
+.mat-thumb { transition: scale 100ms ease-out; }
 .mat-toggle { transition: scale 100ms ease-out, background-color 150ms ease, color 150ms ease; }
-.mat-chip:active:not(:disabled), .mat-thumb:active, .mat-toggle:active { scale: 0.96; }
+.mat-thumb:active, .mat-toggle:active { scale: 0.96; }
 
 /* Material Source: slides in from the right and leaves the same way (iOS sheet curve). */
 .mat-source-panel[data-state='open'] { animation: mat-panel-in var(--duration-page) var(--mat-ease-sheet); }
@@ -407,9 +396,9 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 @keyframes mat-pop-out { to { opacity: 0; scale: 0.97; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mat-chip, .mat-thumb { transition: none; }
+  .mat-thumb { transition: none; }
   .mat-toggle { transition: background-color 150ms ease, color 150ms ease; }
-  .mat-chip:active, .mat-thumb:active, .mat-toggle:active { scale: none; }
+  .mat-thumb:active, .mat-toggle:active { scale: none; }
   .mat-source-panel[data-state='open'], .mat-picture[data-state='open'] { animation: mat-fade-in 160ms ease-out; }
   .mat-source-panel[data-state='closed'], .mat-picture[data-state='closed'] { animation: mat-fade-out 140ms ease-out forwards; }
   .mat-picture img { transition: none; }
