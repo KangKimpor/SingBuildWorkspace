@@ -274,14 +274,54 @@ test('one person typed two ways is one owner in the filter, groups and panel (D-
   ]))
   open()
   await row('XX-01')
-  fireEvent.click(screen.getByRole('button', { name: /^Owner/ }))
-  const pop = await screen.findByRole('dialog', { name: 'Filter by owner' })
-  expect(within(pop).getAllByRole('button', { name: /chhinh/i })).toHaveLength(1)
-  fireEvent.click(within(pop).getByRole('button', { name: 'Lychhinh' }))
+  fireEvent.click(screen.getByRole('combobox', { name: 'Assigned handler' }))
+  expect(screen.getAllByRole('option', { name: /chhinh/i })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('option', { name: 'Lychhinh' }))
   await waitFor(() => expect(document.querySelectorAll('[data-mi-row]')).toHaveLength(3))
   fireEvent.click(within(document.querySelector<HTMLElement>('[data-mi-row="x2"]')!).getByRole('button', { name: /Sample panel XX-02$/ }))
   const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-02 details' })
   expect(within(panel).getByRole('button', { name: 'Owner: Lychhinh. Change' })).toBeInTheDocument()
+})
+
+/** x1 (Sitha) carries this week's PM note, so it changed this week; x2 (Tola) did not. */
+function twoHandlers() {
+  const pic = (id: string, pos: number, code: string, name: string) => {
+    const m = material(id, pos, code, 4)
+    return { ...m, data: { ...m.data, cols: { ...m.data.cols, pic: name } } }
+  }
+  return load([section('s1', 1, 'Wall Finishing'), pic('x1', 2, 'XX-01', 'Sitha'), pic('x2', 3, 'XX-02', 'Tola')])
+}
+
+test('the handler filter shows each handler with their avatar and filters the List (D-131)', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue(twoHandlers())
+  open()
+  await row('XX-01')
+  const control = screen.getByRole('combobox', { name: 'Assigned handler' })
+  expect(control).toHaveTextContent('All handlers')
+  fireEvent.click(control)
+  expect(screen.getByRole('option', { name: 'All handlers' }).querySelector('.nbc-av[data-all]')).not.toBeNull()
+  const tola = screen.getByRole('option', { name: 'Tola' })
+  expect(tola.querySelector('.nbc-av')).toHaveAttribute('data-initials', 'T')
+  fireEvent.click(tola)
+  await waitFor(() => expect(document.querySelectorAll('[data-mi-row]')).toHaveLength(1))
+  expect(control.querySelector('.nbc-av')).toHaveAttribute('data-initials', 'T')
+})
+
+test('Changed this week marks the handlers whose materials changed, and only while it is on (D-131)', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue(twoHandlers())
+  open()
+  await row('XX-01')
+  const control = screen.getByRole('combobox', { name: 'Assigned handler' })
+  fireEvent.click(control)
+  expect(screen.getByRole('option', { name: 'Sitha' }).querySelector('.mat-handler-chg')).toBeNull()
+  fireEvent.click(screen.getByRole('option', { name: 'Sitha' }))
+  expect(control.querySelector('.mat-handler-chg')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^Changed this week/ }))
+  expect(control.querySelector('.mat-handler-chg')).not.toBeNull()
+  fireEvent.click(control)
+  expect(screen.getByRole('option', { name: 'Sitha, changed this week' }).querySelector('.mat-handler-chg')).not.toBeNull()
+  expect(screen.getByRole('option', { name: 'Tola' }).querySelector('.mat-handler-chg')).toBeNull()
+  expect(screen.getByRole('option', { name: 'All handlers' }).querySelector('.mat-handler-chg')).toBeNull()
 })
 
 test('Purchase and PM notes live in separate columns and each opens its own team tab', async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { activityHandlers } from './handlers'
+import { activityHandlers, handlerColor } from './handlers'
 import { fixtureActivities } from './test-fixture'
 
 test('shows each group’s descendant handlers without assigning its rollup', () => {
@@ -12,4 +12,9 @@ test('shows each group’s descendant handlers without assigning its rollup', ()
   activities[2]!.handler = ''
   expect(activityHandlers(group, activities)).toBe('Sitha, Unassigned')
   expect(activityHandlers(group, [{ ...activities[2]!, wbs: '1.6.10.2' }])).toBe('Unassigned')
+})
+
+test('a handler keeps their color however the workbook spells the name', () => {
+  expect(handlerColor('LyChhinh')).toBe(handlerColor('Lychhinh'))
+  expect(handlerColor('Ly Chhinh')).toBe('#ff9f0a')
 })

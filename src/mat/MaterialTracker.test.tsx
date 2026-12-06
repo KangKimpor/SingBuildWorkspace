@@ -402,6 +402,23 @@ test('on a focused cell the arrows move between cells and typing starts editing 
   await waitFor(() => expect(saveCell).toHaveBeenCalledExactlyOnceWith('x2', 'po', 9))
 })
 
+test('the Sheet view has the same handler filter and marks who changed this week (D-131)', async () => {
+  const pic = (id: string, pos: number, code: string, name: string) => {
+    const m = material(id, pos, code, 4)
+    return { ...m, data: { ...m.data, cols: { ...m.data.cols, pic: name } } }
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), pic('x1', 2, 'XX-01', 'Sitha'), pic('x2', 3, 'XX-02', 'Tola')]))
+  await openList()
+  const control = screen.getByRole('combobox', { name: 'Assigned handler' })
+  expect(control).toHaveTextContent('All handlers')
+  fireEvent.click(screen.getByRole('button', { name: /^Changed this week/ }))
+  fireEvent.click(control)
+  expect(screen.getByRole('option', { name: 'All handlers' }).querySelector('.nbc-av[data-all]')).not.toBeNull()
+  expect(screen.getByRole('option', { name: 'Sitha, changed this week' }).querySelector('.nbc-av')).toHaveAttribute('data-initials', 'S')
+  fireEvent.click(screen.getByRole('option', { name: 'Tola' }))
+  expect(screen.getByText('No materials match these filters.', { exact: false })).toBeInTheDocument()
+})
+
 test('MEP keeps no Person In Charge column, filter or source field', async () => {
   vi.mocked(fetchPackage).mockResolvedValue(load([{
     ...material('m1', 1, 'MP-01', 4), sheet: 'mep',
@@ -409,7 +426,7 @@ test('MEP keeps no Person In Charge column, filter or source field', async () =>
   open('/admin?v=sheet&p=bp03&s=mep')
   expect(await screen.findByText('Sample panel MP-01')).toBeInTheDocument()
   expect(screen.queryByRole('columnheader', { name: 'Person In Charge' })).toBeNull()
-  expect(screen.queryByRole('combobox', { name: 'Person in charge' })).toBeNull()
+  expect(screen.queryByRole('combobox', { name: 'Assigned handler' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'MP-01 — Edit material source' }))
   const dialog = await screen.findByRole('dialog', { name: 'Material Source' })
   expect(within(dialog).queryByLabelText('Person In Charge')).toBeNull()

@@ -36,7 +36,9 @@ html[data-mat] .canvas { padding-block: 0; }
 /* Toolbar: search, three glass filters, column-group view pills, and expand controls. */
 .mat-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); min-width: 0; }
 .mat-search { flex: 0 1 240px; min-width: 180px; }
-.mat-toolbar .glass-select { max-width: 180px; }
+:is(.mat-toolbar, .mi-toolbar) .glass-select { max-width: 180px; }
+/* After a handler's name while "Changed this week" is on (D-131): the same blue dot as that filter's own. */
+.mat-handler-chg { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--pp-accent, #0071e3); }
 .mat-clear { border: 0; padding: 0; background: none; cursor: pointer; }
 .mat-col-tabs { flex: none; }
 :where(.mat-col-tabs) .view-tab { border: 0; background: transparent; cursor: pointer; }

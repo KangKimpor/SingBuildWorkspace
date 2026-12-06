@@ -118,23 +118,30 @@ html .nbc-project .nbc-filters .text-link:hover,
 
 /* ── Filter popups ("All people", "All statuses", "All marks", "All handlers") ── */
 html .nbc-project .nbc-filters .glass-select,
+.mi-toolbar.mi-toolbar .glass-select,
 .mat-toolbar.mat-toolbar .glass-select {
   position: relative; height: 32px; min-height: 32px; padding: 0 28px 0 12px;
   border: 0; border-radius: 9px; background: var(--ap-fill-2); color: var(--ap-label); font-size: 13px; font-weight: 600;
 }
 html .nbc-project .nbc-filters .glass-select:hover,
 html .nbc-project .nbc-filters .glass-select[aria-expanded='true'],
+.mi-toolbar.mi-toolbar .glass-select:hover,
 .mat-toolbar.mat-toolbar .glass-select:hover,
+.mi-toolbar.mi-toolbar .glass-select[aria-expanded='true'],
 .mat-toolbar.mat-toolbar .glass-select[aria-expanded='true'] { background: var(--ap-fill); }
 html .nbc-project .nbc-filters .glass-select > svg,
+.mi-toolbar.mi-toolbar .glass-select > svg,
 .mat-toolbar.mat-toolbar .glass-select > svg { display: none; }
 html .nbc-project .nbc-filters .glass-select::after,
+.mi-toolbar.mi-toolbar .glass-select::after,
 .mat-toolbar.mat-toolbar .glass-select::after {
   content: ''; position: absolute; top: 50%; right: 10px; width: 10px; height: 14px; margin-top: -7px; background: var(--ap-label-3);
   -webkit-mask: var(--ap-chevrons) no-repeat center / contain; mask: var(--ap-chevrons) no-repeat center / contain;
 }
 /* A filter that is set turns blue, like the prototype's popups. */
+.mi-toolbar.mi-toolbar .glass-select.is-on,
 .mat-toolbar.mat-toolbar .glass-select.is-on { background: var(--ap-blue-fill); color: var(--ap-blue-text); font-weight: 600; }
+.mi-toolbar.mi-toolbar .glass-select.is-on::after,
 .mat-toolbar.mat-toolbar .glass-select.is-on::after { background: var(--ap-blue-text); }
 
 /* ── Pill buttons: Expand, Export XLSX, Refresh ── */

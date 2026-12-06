@@ -11,6 +11,7 @@ import { describeLog, logCategory, logDiffs, revertDiffs } from './activity'
 import { AddMaterialDialog } from './AddMaterialDialog'
 import { DeleteDialog } from './DeleteDialog'
 import type { MatResetItemWeekResult, NewMatItemInput, NewMatSectionInput } from './api'
+import { HandlerSelect } from './HandlerSelect'
 import { deleteMatImages, MAX_IMAGES_PER_SET, uploadMatImage, useMatImageSrc } from './images'
 import { canonicalOwners, ownerKey, ownerList, ownerName } from './owners'
 import type { MatPicture } from './MatSourcePanel'
@@ -31,7 +32,7 @@ export { describeLog }
 
 type Patch = Partial<Record<FieldKey, FieldValue>>
 type Group = 'section' | 'stage' | 'owner' | 'none'
-type PopType = 'sub' | 'proc' | 'stage-date' | 'next' | 'qty' | 'owner' | 'note' | 'filter-owner' | 'group' | 'activity'
+type PopType = 'sub' | 'proc' | 'stage-date' | 'next' | 'qty' | 'owner' | 'note' | 'group' | 'activity'
 /** `field`: which quantity a `qty` popover edits. `team`: which team's note a `note` popover opens on. `batchId`: which batch a `proc` popover opens on. `targetStage`: target stage for a Board drop completion-date popover. */
 interface PopOpts { field?: QtyField; team?: Team; batchId?: string; targetStage?: MoveStage; focus?: StepFocus }
 /** The date box a status popover opens on: a step's plan date, or the actual date its plan is worked out from. */
@@ -591,7 +592,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
           onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}/>
         <kbd aria-hidden="true">/</kbd>
       </label>
-      {hasOwner && <MenuButton label="Owner" value={owner || 'Everyone'} active={pop?.type === 'filter-owner'} onOpen={(el) => openPop('filter-owner', null, el)}/>}
+      {hasOwner && <HandlerSelect value={ownerOf(owner)} handlers={owners} items={items} changed={changedOnly ? changed : null} onChange={setOwner}/>}
       {view === 'list' && <MenuButton label="Group" value={GROUPS.find((g) => g[0] === group)![1]} active={pop?.type === 'group'} onOpen={(el) => openPop('group', null, el)}/>}
       <button type="button" className="mi-chip" aria-pressed={changedOnly} onClick={() => setChangedOnly((v) => !v)}>
         <span className="mi-chg" aria-hidden="true"/>Changed this week<span className="mi-chip-n">{changed.size}</span>
@@ -662,7 +663,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       onClose={() => setAdding(false)} onAdd={handleAddItem} onAddSection={onAddSection ? handleAddSection : undefined}/>}
 
     {pop && <Popover pop={pop} onClose={closePop}>
-      <PopBody key={`${pop.type}:${pop.id ?? ''}:${pop.team ?? ''}:${pop.targetStage ?? ''}`} pop={pop} item={popItem} today={today} owners={owners} owner={owner} group={group} hasOwner={hasOwner}
+      <PopBody key={`${pop.type}:${pop.id ?? ''}:${pop.team ?? ''}:${pop.targetStage ?? ''}`} pop={pop} item={popItem} today={today} owners={owners} group={group} hasOwner={hasOwner}
         week={state.week} remarks={state.remarks} notes={pop.id ? notes.get(pop.id) : undefined}
         onSub={(to, on, explicit) => { closePop(); if (popItem) moveSub(popItem, to, on, explicit) }}
         onProc={(to, on, explicit) => {
@@ -681,7 +682,6 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
         onSetQty={(field, v) => { closePop(); if (popItem) { if (field === 'onsite') setOnsite(popItem, v, 'On site updated'); else setQty(popItem, field, v) } }}
         onOwner={(name) => { closePop(); assign([pop.id!], name) }}
         onNote={(team, body) => { closePop(); void saveNote(pop.id!, team, body) }}
-        onFilterOwner={(name) => { closePop(); setOwner(name) }}
         onGroup={(g) => { closePop(); setGroup(g) }}
         onClose={closePop} ownerOf={ownerOf} onCopyNote={notifyCopied}
         activity={activity} people={people} byId={byId} onOpenItem={(id) => { closePop(); setOpen(id) }}
@@ -1430,7 +1430,7 @@ function InfoCard({ item, d, anchor, section, ownerOf, onEnter, onLeave }: {
 const POP_WIDTH: Partial<Record<PopType, number>> = { note: 380, qty: 280, sub: 456, proc: 456, 'stage-date': 300, activity: 520, next: 444 }
 const POP_LABEL: Record<PopType, string> = {
   sub: 'Change submission stage', proc: 'Change procurement stage', 'stage-date': 'Stage completion date', next: 'Timeline', qty: 'Change quantity', owner: 'Change owner', note: 'This week\'s note',
-  'filter-owner': 'Filter by owner', group: 'Group by', activity: 'Recent activity',
+  group: 'Group by', activity: 'Recent activity',
 }
 function Popover({ pop, onClose, children }: { pop: Pop; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -1528,7 +1528,7 @@ function Opt({ on, onClick, children, autoFocus }: { on?: boolean; onClick: () =
 }
 
 interface PopBodyProps {
-  pop: Pop; item: MatItem | null; today: string; owners: string[]; owner: string; group: Group; week: string; remarks: Record<string, string>; hasOwner: boolean
+  pop: Pop; item: MatItem | null; today: string; owners: string[]; group: Group; week: string; remarks: Record<string, string>; hasOwner: boolean
   /** The popover's material's notes, every team and week, for the note popover's "Past notes". */
   notes: Note[] | undefined
   onSub: (to: SubStage, on?: string, explicit?: boolean) => void
@@ -1541,7 +1541,7 @@ interface PopBodyProps {
   onTimelineDate: (key: EditableColKey, value: string) => void; onTimelinePlan: (at: DateTarget, value: string) => void
   onTimelineBatches: (change: (list: Batch[]) => Batch[], message: string) => void; onSkipSample: (skip: boolean) => void
   onSetQty: (field: QtyField, v: number) => void; onOwner: (name: string) => void; onNote: (team: Team, body: string) => void
-  onFilterOwner: (name: string) => void; onGroup: (g: Group) => void
+  onGroup: (g: Group) => void
   onClose: () => void; ownerOf: (name: string) => string; onCopyNote: () => void
   activity: MatLog[]; people: Record<string, string>; byId: Map<string, MatItem>; onOpenItem: (id: string) => void
   canRevert: (entry: MatLog) => boolean; onRevert: (entry: MatLog) => void
@@ -1613,11 +1613,6 @@ function PopBody(p: PopBodyProps) {
       </div>
     </div>
   }
-  if (pop.type === 'filter-owner') return <>
-    <div className="mi-pop-t">Owner</div>
-    <Opt on={!p.owner} autoFocus={!p.owner} onClick={() => p.onFilterOwner('')}><span>Everyone</span></Opt>
-    {p.owners.map((o) => <Opt key={o} on={p.owner === o} autoFocus={p.owner === o} onClick={() => p.onFilterOwner(o)}><Avatar name={o}/><span>{o}</span></Opt>)}
-  </>
   if (pop.type === 'group') return <><div className="mi-pop-t">Group by</div>{GROUPS.filter(([g]) => p.hasOwner || g !== 'owner').map(([g, l]) => <Opt key={g} on={p.group === g} autoFocus={p.group === g} onClick={() => p.onGroup(g)}><span>{l}</span></Opt>)}</>
   if (pop.type === 'activity') return <>
     <div className="mi-pop-t mi-af-title">

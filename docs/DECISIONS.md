@@ -1121,3 +1121,9 @@ Pressing on a past note or any other text in the note popover closed it, so text
 - **Cause.** The popover could not hold focus, so a press on its text moved focus from the compose box to the nearest focusable ancestor, the app's `<main tabindex="-1">`. The popover's `focusout` check (Tab out closes it) read that as leaving. The D-125 test did not see it because jsdom moves no focus on a press.
 - **Fix (`src/mat/MatItems.tsx`, `src/mat/mat-items.css`).** `.mi-pop` has `tabindex="-1"` and no focus ring, so focus stays inside it. This covers every popover in the Material list.
 - **Scrolling.** The D-125 rule that ignored page scrolls while text was selected in the popover is removed: it would leave the popover open, detached from its row, after the page scrolled. Scrolls during a drag that started inside the popover are still ignored. Escape, tabbing out and resizing the window close it as before.
+
+## D-131 Material list: Project Progress's handler filter, with a changed dot - December 6, 2026
+
+- **One handler filter.** List and Board (was `Owner: Everyone`) and Sheet (was `All people`) use `HandlerSelect` (`src/mat/HandlerSelect.tsx`): the D-120 popup with each handler's avatar and the group mark for All handlers.
+- **Changed dot.** While "Changed this week" is on, a handler with at least one changed material on the sheet has a blue dot after their name, in the menu and on the closed control. "Changed" is the same test as the filter and goes by the material's handler, not by the account that made the edit, so a PM note marks the material's handler too.
+- **Colors.** `handlerColor` ignores case and spacing, so "LyChhinh" gets Lychhinh's color (D-104). The row avatars in the List keep their own colors.

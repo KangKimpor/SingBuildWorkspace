@@ -32,10 +32,14 @@ const HANDLER_COLORS: Readonly<Record<string, string>> = {
 }
 const FALLBACK_COLORS = ['#5e5ce6', '#30b0c7', '#ff375f', '#0a84ff', '#bf5af2', '#32a852', '#ff9f0a'] as const
 
+const spelled = (name: string) => name.replace(/\s+/g, '').toLowerCase()
+const KNOWN_COLORS = new Map(Object.entries(HANDLER_COLORS).map(([name, color]) => [spelled(name), color]))
+
 /** One color per handler, so the same person reads the same on every screen. A shared task ("Kheng, Sitha") takes the first name's color. */
 export function handlerColor(name: string) {
   const first = name.split(',')[0]!.trim()
-  const known = HANDLER_COLORS[first]
+  // The material workbooks also type "LyChhinh" and "Ly Chhinh" (D-104).
+  const known = KNOWN_COLORS.get(spelled(first))
   if (known) return known
   let hash = 0
   for (const ch of first) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0

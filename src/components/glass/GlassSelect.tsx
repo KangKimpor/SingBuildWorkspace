@@ -18,10 +18,12 @@ function choices(children: ReactNode, group?: string): Choice[] {
 type Props = SelectHTMLAttributes<HTMLSelectElement> & {
   /** A mark drawn before a choice, in the menu and on the closed control. A native <option> can only hold text. */
   adornment?: (value: string) => ReactNode
+  /** A mark drawn after a choice's text, in the same two places. */
+  suffix?: (value: string) => ReactNode
 }
 
 /** Native select remains the form value; the floating menu provides the visual control. */
-export function GlassSelect({ children, value, defaultValue, onChange, className = '', adornment, ...props }: Props) {
+export function GlassSelect({ children, value, defaultValue, onChange, className = '', adornment, suffix, ...props }: Props) {
   const [open, setOpen] = useState(false)
   const [uncontrolled, setUncontrolled] = useState(defaultValue)
   const select = useRef<HTMLSelectElement>(null)
@@ -40,7 +42,7 @@ export function GlassSelect({ children, value, defaultValue, onChange, className
     const color = statusColor[value as TaskStatus] ?? ({ Low: 'green', Medium: 'yellow', High: 'red', Urgent: 'red' } as const)[value as Priority]
     return color ? <span className="status-badge" style={tint(color)}>{label}</span> : label
   }
-  const content = (value: string, label: ReactNode) => adornment ? <span className="glass-select-value">{adornment(value)}{pill(value, label)}</span> : pill(value, label)
+  const content = (value: string, label: ReactNode) => adornment || suffix ? <span className="glass-select-value">{adornment?.(value)}{pill(value, label)}{suffix?.(value)}</span> : pill(value, label)
   const selected = options.find((option) => option.value === current)
   const choose = (next: string) => {
     if (!select.current) return

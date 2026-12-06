@@ -14,6 +14,7 @@ import { canonicalOwners, ownerKey, ownerList } from './owners'
 import { AddMaterialDialog } from './AddMaterialDialog'
 import { changedCells } from './changes'
 import { codeOf, effectiveCol, effectiveMark, formatCol } from './formulas'
+import { HandlerSelect } from './HandlerSelect'
 import type { OnCell, OnFields, OnRemark } from './MatCells'
 import { MatItems } from './MatItems'
 import { MatSourcePanel } from './MatSourcePanel'
@@ -322,9 +323,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}/>
       </label>
-      {sheet !== 'mep' && <GlassSelect aria-label="Person in charge" className={pic ? 'is-on' : ''} value={pic} onChange={(e) => setPic(e.target.value)}>
-        <option value="">All people</option>{options.pics.map((v) => <option key={v}>{v}</option>)}
-      </GlassSelect>}
+      {sheet !== 'mep' && <HandlerSelect value={pic} handlers={options.pics} items={rows} changed={changedOnly ? changed : null} onChange={setPic}/>}
       <GlassSelect aria-label="Status" className={status ? 'is-on' : ''} value={status} onChange={(e) => setStatus(e.target.value)}>
         <option value="">All statuses</option>{options.statuses.map((v) => <option key={v}>{v}</option>)}
       </GlassSelect>
