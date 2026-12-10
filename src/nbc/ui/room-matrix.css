@@ -104,3 +104,14 @@
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td { padding: 5px 10px; background-clip: padding-box; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td.nbc-room-cell { padding: 0 6px; width: var(--pp-w-room); }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td.nbc-room-sticky { padding-inline-end: 8px; }
+
+/* Project Progress (read-only): the Handler column hugs its names, and the room or area columns share any width the
+   table has left over. A floor with few columns (BP04's three areas) then widens its percentage columns instead of
+   leaving a wide empty Handler column (D-135). The label's intrinsic width is pinned to the old fixed column width, so
+   floors with many columns (BP02, BP03) keep their size and only grow when there is room to spare. */
+.nbc-activities .nbc-rooms.nbc-wbs td[data-label=Handler] { width: 1px; }
+.nbc-activities .nbc-rooms.nbc-wbs td.nbc-room-cell,
+.nbc-activities .nbc-rooms.nbc-wbs[data-area] td.nbc-room-cell { width: auto; }
+.nbc-activities .nbc-rooms.nbc-wbs[data-area] thead th.nbc-room-head { max-width: none; }
+.nbc-rooms .nbc-room-label { display: block; }
+.nbc-activities .nbc-rooms[data-area] .nbc-room-label { contain: inline-size; contain-intrinsic-inline-size: calc(var(--pp-w-room-area) - 12px); }

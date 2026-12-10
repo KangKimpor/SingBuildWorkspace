@@ -7,7 +7,6 @@ import { ChevronsDown, ChevronsUp, FileDown, Maximize2, Minimize2, Plus, Search,
 import { ChangedChip } from '@/components/ChangedChip'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { NotFound } from '@/components/NotFound'
-import { addDays } from '@/nbc/submissions'
 import { usePhone } from '@/shell/usePhone'
 import { cachedAccess, fetchAccess } from './api'
 import type { MatResetItemWeekResult, NewMatItemInput, NewMatSectionInput } from './api'
@@ -19,12 +18,14 @@ import { HandlerSelect } from './HandlerSelect'
 import type { OnCell, OnFields, OnRemark } from './MatCells'
 import { MatItems } from './MatItems'
 import { MatSourcePanel } from './MatSourcePanel'
+import { WorkbookExportDialog } from './WorkbookExportDialog'
+import type { ExportNote } from './WorkbookExportDialog'
 import type { MatPicture } from './MatSourcePanel'
 import { COLUMN_VIEWS, MatPictureDialog, MatTable } from './MatTable'
 import type { ColumnView } from './MatTable'
 import { useMat } from './store'
 import type { MatState, SaveStatus } from './store'
-import { sectionTree, todayIso } from './stage'
+import { sectionTree } from './stage'
 import { MARK_LABELS } from './types'
 import type { MatItem, MatLog, Pkg, Sheet } from './types'
 
@@ -155,53 +156,15 @@ function MaterialList({ pkg }: { pkg: Pkg }) {
   </div>
 }
 
-interface ExportNote { text: string; tone: 'success' | 'error'; detail?: string[] }
-const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
-/**
- * "Export to workbook" (D-60): pick this package's workbook, get it back with the app's changes written into it. The work
- * runs in the browser; the workbook never leaves the computer.
- */
+/** Opens the export sheet (D-60, D-135); the result shows in the note under the heading. */
 function WorkbookExport({ pkg, state, onDone }: { pkg: Pkg; state: MatState; onDone: (note: ExportNote | null) => void }) {
-  const [busy, setBusy] = useState(false)
-  const run = async (file: File) => {
-    setBusy(true)
-    onDone(null)
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      // Let the "Exporting…" state paint before the synchronous unzip of a 60 to 90 MB workbook.
-      await new Promise((resolve) => setTimeout(resolve, 30))
-      const { exportToWorkbook, updatedName } = await import('./workbookExport')
-      const result = exportToWorkbook(bytes, pkg, state.items, state.remarks, state.week, addDays(state.week, -7))
-      const missing = result.notFound.length
-      const tail = [
-        missing ? `${missing} ${missing === 1 ? 'material is' : 'materials are'} not in this workbook.` : '',
-        result.photos ? 'Photos stay in the app.' : '',
-      ].filter(Boolean).join(' ')
-      if (!result.cells) {
-        onDone({ text: `The workbook already has every change from the app. ${tail}`.trim(), tone: 'success', detail: missing ? result.notFound : undefined })
-        return
-      }
-      const link = document.createElement('a'), url = URL.createObjectURL(new Blob([result.bytes as Uint8Array<ArrayBuffer>], { type: XLSX_TYPE }))
-      link.href = url
-      link.download = updatedName(file.name, todayIso())
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      onDone({
-        text: `Saved ${link.download}: ${result.cells} ${result.cells === 1 ? 'cell' : 'cells'} updated on ${result.materials} ${result.materials === 1 ? 'material' : 'materials'}. ${tail}`.trim(),
-        tone: 'success', detail: missing ? result.notFound : undefined,
-      })
-    } catch (e) {
-      onDone({ text: e instanceof Error ? e.message : 'Could not update that workbook.', tone: 'error' })
-    } finally {
-      setBusy(false)
-    }
-  }
-  return <label className="btn-secondary mat-export" data-busy={busy || undefined} title={`Choose the ${pkg.toUpperCase()} workbook (.xlsx) to write the app's changes into`}>
-    <FileDown size={14} aria-hidden="true"/>{busy ? 'Exporting…' : 'Export to workbook'}
-    <input type="file" accept=".xlsx" className="sr-only" aria-label={`${pkg.toUpperCase()} workbook to update`} disabled={busy}
-      onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(file) }}/>
-  </label>
+  const [open, setOpen] = useState(false)
+  return <>
+    <button type="button" className="btn-secondary mat-export" aria-haspopup="dialog" onClick={() => { onDone(null); setOpen(true) }}>
+      <FileDown size={14} aria-hidden="true"/>Export to workbook
+    </button>
+    {open && <WorkbookExportDialog pkg={pkg} state={state} onDone={onDone} onClose={() => setOpen(false)}/>}
+  </>
 }
 
 const EMPTY_PICS: string[] = []

@@ -386,3 +386,6 @@
     transition: none;
   }
 }
+
+/* Read-only rows (Material list export): a label and its value, with no pressed state. */
+.report-sheet .report-row[data-static] { background: transparent; cursor: default; }

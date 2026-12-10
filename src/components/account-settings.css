@@ -128,104 +128,173 @@
 .account-error {
   color: var(--danger-text);
 }
-.account-section-icon {
-  display: grid;
-  place-items: center;
-  width: var(--space-48);
-  height: var(--space-48);
-  color: var(--accent-text);
-  background: var(--chip-blue);
-  border-radius: var(--radius-popover);
-  flex-shrink: 0;
-}
+/* Signed-in Settings: Apple-style grouped lists (D-135). Gray inset groups on the white page, hairline separators
+   inset past the icon, footers under each group, and a lone destructive row at the end. */
 .account-dashboard {
+  --acct-group: #f2f2f7;
+  --acct-separator: rgb(60 60 67 / 0.16);
+  --acct-ink: #1d1d1f;
+  --acct-muted: #636368;
   display: grid;
-  gap: var(--space-24);
-  margin-top: var(--space-32);
+  gap: 28px;
+  color: var(--acct-ink);
+  -webkit-font-smoothing: antialiased;
 }
 .account-profile {
   display: flex;
   align-items: center;
-  gap: var(--space-20);
-  padding: var(--space-24);
-}
-.account-profile h2 {
-  margin: var(--space-8) 0 var(--space-4);
-  font-size: var(--fs-h3);
-  font-weight: 600;
-}
-.account-profile p {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--fs-small);
-}
-.account-profile > div:nth-child(2) {
-  min-width: 0;
-  flex: 1;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--acct-group);
 }
 .account-avatar {
-  width: var(--space-48);
-  height: var(--space-48);
-  border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--chip-blue);
-  color: var(--accent-text);
-  font-size: var(--fs-h3);
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #a6abb6, #858a95);
+  color: #fff;
+  font-size: 26px;
   font-weight: 600;
-  flex-shrink: 0;
+  line-height: 1;
 }
-.account-sync-card {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-20);
-  padding: var(--space-24);
+.account-profile-text {
+  min-width: 0;
 }
-.account-sync-card > div:nth-child(2) {
-  flex: 1;
-}
-.account-sync-card h2 {
-  font-size: var(--fs-h3);
-  margin: 0 0 var(--space-8);
-  font-weight: 600;
-}
-.account-sync-card p {
-  font-size: var(--fs-small);
-  line-height: 1.6;
+.account-profile-text h3 {
   margin: 0;
-}
-.account-sync-card .account-sync-status {
-  margin-top: var(--space-16);
-  color: var(--accent-text);
-}
-.account-action-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-24);
-}
-.account-action-card {
-  padding: var(--space-24);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.account-action-card h3 {
-  margin: 0;
-  font-size: var(--fs-h3);
+  font-size: 19px;
+  line-height: 24px;
   font-weight: 600;
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
 }
-.account-action-card p {
-  font-size: var(--fs-small);
-  line-height: 1.7;
-  margin: var(--space-12) 0 var(--space-24);
-  flex: 1;
+.account-profile-text p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--acct-muted);
+  overflow-wrap: anywhere;
 }
-.account-backup {
+.account-profile-text .account-profile-via {
+  font-size: 12px;
+  line-height: 16px;
+}
+.account-group-label {
+  margin: 0 0 7px;
+  padding: 0 16px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.038em;
+  text-transform: uppercase;
+  color: var(--acct-muted);
+}
+.account-group-footer {
+  margin: 7px 0 0;
+  padding: 0 16px;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--acct-muted);
+}
+.account-list {
+  border-radius: 14px;
+  background: var(--acct-group);
+  overflow: clip;
+}
+.account-item {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-8);
-  justify-self: start;
-  font-size: var(--fs-small);
+  gap: 4px 12px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--acct-ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: left;
+}
+.account-item + .account-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 56px;
+  right: 0;
+  height: 1px;
+  background: var(--acct-separator);
+}
+.account-item-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: #fff;
+  background: #8e8e93;
+}
+.account-item-icon[data-tone='blue'] { background: #007aff; }
+.account-item-icon[data-tone='green'] { background: #28a745; }
+.account-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.account-item-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--acct-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.account-sync-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34c759;
+}
+.account-sync-status[data-tone='busy'] .account-sync-dot { background: #007aff; }
+.account-sync-status[data-tone='warn'] .account-sync-dot { background: #ff9f0a; }
+.account-sync-status[data-tone='error'] { color: var(--danger-text); }
+.account-sync-status[data-tone='error'] .account-sync-dot { background: #ff3b30; }
+/* Buttons press on pointer-down: the darker fill appears at once and fades back on release. */
+button.account-item {
+  cursor: pointer;
+  transition: background var(--duration-instant) var(--ease-standard);
+}
+.account-item-action .account-item-label { color: var(--accent-text); }
+.account-item-destructive {
+  justify-content: center;
+  color: var(--danger-text);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.account-item:hover:not(:disabled) { background: rgb(0 0 0 / 0.024); }
+}
+button.account-item:active:not(:disabled) {
+  background: rgb(0 0 0 / 0.055);
+  transition: none;
+}
+button.account-item:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.account-list > button.account-item:only-child:focus-visible { border-radius: 14px; }
+button.account-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 @media (max-width: 1023px) {
   .account-auth-layout {
@@ -259,17 +328,9 @@
   .account-auth-card {
     padding: 20px;
   }
-  .account-action-grid {
-    grid-template-columns: 1fr;
-  }
-  .account-profile,
-  .account-sync-card {
-    flex-wrap: wrap;
-  }
-  .account-profile > button,
-  .account-sync-card > button {
-    margin-left: auto;
-  }
+  .account-item { min-height: 50px; }
+  .account-profile { padding: 16px; gap: 14px; }
+  .account-avatar { width: 52px; height: 52px; font-size: 22px; }
 }
 @media (hover: hover) and (pointer: fine) {
   .account-google:hover {
@@ -285,6 +346,7 @@
 @starting-style { .account-notice { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 @media (prefers-reduced-motion: reduce) {
   .account-auth-card[data-enter] { animation: none; }
+  button.account-item { transition: none; }
   .account-google:not(:disabled):active, .account-google:not(:disabled):hover:not(:active) { transform: none; }
   .account-notice { transition: opacity 160ms ease; }
   @starting-style { .account-notice { transform: none; } }

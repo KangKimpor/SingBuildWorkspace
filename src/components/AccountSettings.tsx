@@ -31,6 +31,14 @@ function backupWorkspace() {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+type SyncState = ReturnType<typeof useWorkspace.getState>['sync']
+/** One line for the sync row, with the tone of its status dot. */
+function syncStatus(sync: SyncState): { text: string; tone: 'ok' | 'busy' | 'warn' | 'error' } {
+  if (sync.kind === 'saved') return { text: 'All changes saved', tone: 'ok' }
+  if (sync.kind === 'saving') return { text: 'Saving your changes…', tone: 'busy' }
+  if (sync.kind === 'offline') return { text: `Offline · ${sync.pending} ${sync.pending === 1 ? 'change' : 'changes'} waiting`, tone: 'warn' }
+  return { text: sync.reason, tone: 'error' }
+}
 export function AccountSettings({ standalone = false, loading = false }: { standalone?: boolean; loading?: boolean }) {
   const { session, recovering, error: accountError } = useAccount()
   const sync = useWorkspace((s) => s.sync)
@@ -83,24 +91,60 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
       )}
     </>
   )
-  if (session && !recovering && !standalone)
+  if (session && !recovering && !standalone) {
+    const name: string | undefined = session.user.user_metadata.full_name
+    const status = syncStatus(sync)
     return (
       <div className="account-dashboard">
-        <section className="account-profile flat-card">
+        <section className="account-profile" aria-label="Your workspace account">
           <div className="account-avatar" aria-hidden="true">
-            {(session.user.user_metadata.full_name || session.user.email || 'K')
-              .slice(0, 1)
-              .toUpperCase()}
+            {(name || session.user.email || 'K').slice(0, 1).toUpperCase()}
           </div>
-          <div>
-            <span className="eyebrow">YOUR WORKSPACE ACCOUNT</span>
-            <h2>
-              {session.user.user_metadata.full_name || 'You’re signed in'}
-            </h2>
-            <p className="muted">{session.user.email}</p>
+          <div className="account-profile-text">
+            <h3>{name || 'You’re signed in'}</h3>
+            <p>{session.user.email}</p>
+            <p className="account-profile-via">SingBuild workspace · Google account</p>
           </div>
+        </section>
+        {notice}
+        <section className="account-group" aria-labelledby="account-sync-heading">
+          <h3 id="account-sync-heading" className="account-group-label">Sync</h3>
+          <div className="account-list">
+            <div className="account-item">
+              <span className="account-item-icon" data-tone="blue" aria-hidden="true"><Cloud size={16} strokeWidth={2.25}/></span>
+              <span className="account-item-label">Status</span>
+              <span className="account-item-value account-sync-status" role="status" data-tone={status.tone}>
+                <span className="account-sync-dot" aria-hidden="true"/>{status.text}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="account-item account-item-action"
+              disabled={!!busy}
+              onClick={() => void run('sync', () => import('@/data/sync').then((m) => m.syncWorkspace(true, true)))}
+            >
+              <span className="account-item-icon" data-tone="gray" aria-hidden="true"><RefreshCw size={15} strokeWidth={2.25}/></span>
+              <span className="account-item-label">{busy === 'sync' ? 'Reconnecting…' : 'Reconnect now'}</span>
+            </button>
+          </div>
+          <p className="account-group-footer">
+            The cloud is your workspace database. Changes appear live across signed-in sessions, and pending or failed edits stay available for recovery.
+          </p>
+        </section>
+        <section className="account-group" aria-labelledby="account-data-heading">
+          <h3 id="account-data-heading" className="account-group-label">Data</h3>
+          <div className="account-list">
+            <button type="button" className="account-item account-item-action" onClick={backupWorkspace}>
+              <span className="account-item-icon" data-tone="green" aria-hidden="true"><Download size={15} strokeWidth={2.25}/></span>
+              <span className="account-item-label">Download workspace backup</span>
+            </button>
+          </div>
+          <p className="account-group-footer">Saves a JSON copy of your workspace to this computer.</p>
+        </section>
+        <div className="account-list">
           <button
-            className="btn-secondary"
+            type="button"
+            className="account-item account-item-destructive"
             disabled={!!busy}
             onClick={() =>
               void run('signout', async () => {
@@ -109,44 +153,12 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
               })
             }
           >
-            Sign out
+            {busy === 'signout' ? 'Signing out…' : 'Sign out'}
           </button>
-        </section>
-        {notice}
-        <section className="account-sync-card flat-card">
-          <div className="account-section-icon">
-            <Cloud size={22} />
-          </div>
-          <div>
-            <h2>Everything, in sync</h2>
-            <p className="muted">
-              The cloud is your workspace database. Changes appear live across signed-in sessions. Pending or failed edits remain available for recovery.
-            </p>
-            <p className="account-sync-status" role="status">
-              {sync.kind === 'saved'
-                ? 'All changes saved'
-                : sync.kind === 'saving'
-                  ? 'Saving your changes…'
-                  : sync.kind === 'offline'
-                    ? `Offline · ${sync.pending} changes waiting to sync`
-                    : sync.reason}
-            </p>
-          </div>
-          <button
-            className="btn-secondary"
-            disabled={!!busy}
-            onClick={() => void run('sync', () => import('@/data/sync').then((m) => m.syncWorkspace(true, true)))}
-          >
-            <RefreshCw size={16} />
-            Retry / reconnect
-          </button>
-        </section>
-        <button className="btn-text account-backup" onClick={backupWorkspace}>
-          <Download size={16} />
-          Download workspace backup
-        </button>
+        </div>
       </div>
     )
+  }
   const Heading = standalone ? 'h1' : 'h2'
   const isPending = loading || busy === 'google'
   const isDisabled = loading || !!busy || !supabase

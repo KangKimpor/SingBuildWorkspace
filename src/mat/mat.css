@@ -409,8 +409,6 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 
 /* Export to workbook (D-60): a file picker styled as the header's secondary button, and the result line under the tabs. */
 .mat-export { cursor: pointer; }
-.mat-export[data-busy] { opacity: 0.7; cursor: progress; }
-.mat-export:has(input:focus-visible) { outline: 2px solid var(--pp-accent-ink); outline-offset: 2px; }
 .mat-export-note { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--space-4) var(--space-12); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12); border-radius: 10px; background: var(--chip-green, #e4f6e8); color: var(--pp-ink); font-size: var(--fs-small); }
 .mat-export-note[data-tone='error'] { background: var(--chip-red); color: var(--danger-text); }
 .mat-export-note > span { flex: 1 1 320px; align-self: center; }

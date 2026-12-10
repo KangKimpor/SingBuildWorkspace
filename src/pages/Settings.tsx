@@ -7,21 +7,18 @@ export default function Settings() {
 
   if (section !== 'account') return <Navigate to="/settings/account" replace />
 
+  // One reading column of grouped lists, in the order of System Settings: who you are, then sync, data and sign out.
   return (
     <div className="page settings-page">
       <header className="page-heading">
-        <div>
-          <h1 className="t-title">Settings</h1>
-        </div>
+        <h1 className="t-title">Settings</h1>
       </header>
       <div className="settings-content">
-        <header className="settings-content-heading">
+        <header className="settings-content-heading sr-only">
           <h2>Account & sync</h2>
-          <p>Your account, your work. Always together.</p>
         </header>
         <AccountSettings />
       </div>
     </div>
   )
 }
-

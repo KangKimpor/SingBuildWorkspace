@@ -42,7 +42,7 @@ export interface RoomMatrixProps {
 /** Room codes like `CSK4-2301` read as type above, number below; the hyphen stays for screen readers and copy. Area labels (`code\nplace`) and anything else render as they are. */
 const roomHead = (label: string | undefined) => {
   const parts = label ? /^([A-Z0-9]+)-(\d+)$/.exec(label) : null
-  return parts ? <><span className="nbc-room-type">{parts[1]}</span><span className="sr-only">-</span><span className="nbc-room-no">{parts[2]}</span></> : label
+  return parts ? <><span className="nbc-room-type">{parts[1]}</span><span className="sr-only">-</span><span className="nbc-room-no">{parts[2]}</span></> : label && <span className="nbc-room-label">{label}</span>
 }
 
 const NO_EXTRA: NonNullable<RoomMatrixProps['extra']> = []
