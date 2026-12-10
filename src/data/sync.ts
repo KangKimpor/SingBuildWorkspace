@@ -1,21 +1,19 @@
-import { create } from 'zustand'
+import Dexie from 'dexie'
 import { normalizeActivity } from '@/nbc/normalize'
 import type { RealtimeChannel, Session } from '@supabase/supabase-js'
 import { supabase, initializeSupabase, hasStoredSession } from '@/lib/supabase'
 import { useWorkspaceUI } from '@/shell/workspace'
+import { useAccount } from './account'
 import { contentFields, contentOf, emptyContent, useWorkspace } from './index'
 import { collections, db, purgedRows } from './persistence'
 import type { Collection, Content, Pending, SnapshotMeta, SnapshotRow } from './persistence'
 import type { WorkspacePage } from './types'
-import { syncWorkspaceFiles } from './files'
+import * as files from './files'
 import { changedFields, rebaseWrite } from './sync-merge'
 import { allowedEmail, DOMAIN_ERROR } from '@/lib/emailDomain'
 
-export const useAccount = create<{
-  session: Session | null; ready: boolean; error: string; recovering: boolean
-  /** The account whose token Realtime holds; private channels join only once it matches the scope. */
-  realtimeScope: string
-}>(() => ({ session: null, ready: false, error: '', recovering: false, realtimeScope: '' }))
+export { useAccount } from './account'
+export type { AccountState } from './account'
 type Data = Record<string, unknown>
 type CloudCollection = Collection | 'profiles'
 type Write = Pending & { original: Data }
@@ -40,17 +38,19 @@ const MANIFEST_COLLECTIONS = new Set<CloudCollection>([
   'nbc_submissions',
 ])
 const MANIFEST_BATCH_SIZE = 150
+const HIDDEN_REALTIME_GRACE_MS = 60_000
 let applying = false, generation = 0, initialized = false, hydrated = false
 let activeRun: Promise<void> | undefined
 let realtime: RealtimeChannel | undefined
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined
-let retry = 0, refreshRequested = false, refreshFull = false, live = false, wasLive = false
+let hiddenTimer: ReturnType<typeof setTimeout> | undefined
+let retry = 0, refreshRequested = false, refreshFull = false, refreshHardDeletes = false, live = false, wasLive = false, realtimePaused = false
 // Incremental pulls resume from the newest row already seen in each collection. A
 // snapshot with no watermarks predates delta sync and gets one full reconcile.
 // Only pulls advance a watermark: an acknowledged own write is newer than rows another session may
 // still be committing, and advancing past them would skip those rows on the next delta pull.
-let watermarks = new Map<CloudCollection, string>()
+let watermarks = new Map<string, string>()
 /** Delta pulls re-read this much before the watermark, for transactions that commit out of order. */
 const WATERMARK_OVERLAP_MS = 10_000
 function since(watermark: string) {
@@ -92,6 +92,37 @@ addEventListener('visibilitychange', () => {
     saveRecovery()
     const scope = useWorkspace.getState().scope
     if (scope !== 'guest') flushSnapshot(scope)
+    if (scope !== 'guest' && realtime && !hiddenTimer) {
+      hiddenTimer = setTimeout(() => {
+        hiddenTimer = undefined
+        if (document.visibilityState !== 'hidden') return
+        const ch = realtime
+        if (!ch) return
+        realtime = undefined
+        live = false
+        wasLive = false
+        realtimePaused = true
+        useAccount.setState({ realtimeScope: '' })
+        void supabase?.removeChannel(ch)
+      }, HIDDEN_REALTIME_GRACE_MS)
+    }
+  } else if (document.visibilityState === 'visible') {
+    clearTimeout(hiddenTimer)
+    hiddenTimer = undefined
+    if (realtimePaused) {
+      realtimePaused = false
+      const session = useAccount.getState().session
+      const scope = useWorkspace.getState().scope
+      if (session && supabase && scope !== 'guest' && scope === session.user.id) {
+        const current = generation
+        void supabase.realtime.setAuth(session.access_token).then(() => {
+          if (current !== generation || realtimePaused) return
+          useAccount.setState({ realtimeScope: scope })
+          subscribeWorkspaceChannel(scope, current)
+          void syncWorkspace()
+        })
+      }
+    }
   }
 })
 
@@ -164,10 +195,16 @@ type Snapshot = { content: Content; watermarks?: Record<string, string>; lastFul
  * older single whole-workspace record, which the next write converts and removes.
  */
 async function readSnapshot(scope: string): Promise<Snapshot | undefined> {
-  const meta = await db.meta.get(scope)
+  const meta = await db.meta?.get(scope)
   if (meta) {
     const content: Content = { pages: [], projects: [], tasks: [], nbc_activities: [], nbc_submissions: [], nbc_summaries: [], scratchpad: meta.scratchpad ?? '', taskViews: meta.taskViews ?? [] }
-    for (const { collection, row } of await db.rows.where('scope').equals(scope).toArray()) {
+    const primary = db.rows.where('[scope+collection+id]') as {
+      between?: (lower: unknown, upper: unknown) => { toArray: () => Promise<SnapshotRow[]> }
+    }
+    const allRows = typeof primary.between === 'function'
+      ? await primary.between([scope, Dexie.minKey, Dexie.minKey], [scope, Dexie.maxKey, Dexie.maxKey]).toArray()
+      : await db.rows.where('scope').equals(scope).toArray()
+    for (const { collection, row } of allRows) {
       if ((collections as string[]).includes(collection)) (content[collection] as unknown[]).push(row)
     }
     return { content, watermarks: meta.watermarks, lastFullPull: meta.lastFullPull, legacy: false }
@@ -242,6 +279,8 @@ function writeChangedRows(scope: string): Promise<void> {
   }
 }
 async function writeSnapshot(scope: string) {
+  clearTimeout(snapshotTimer)
+  snapshotTimer = undefined
   // Cache failure must never prevent a server write or its acknowledgement.
   await persistSnapshot(scope)
 }
@@ -357,8 +396,10 @@ export async function initializeData() {
   addEventListener('online', () => { void syncWorkspace() })
   addEventListener('offline', () => { if (useWorkspace.getState().scope !== 'guest') useWorkspace.setState({ sync: { kind: 'offline', pending: pending.size } }) })
   if (hasStoredSession() || /^\/settings\/(account|accounts)/.test(location.pathname)) {
-    // A local workspace too large for localStorage (BP02) lives only in IndexedDB; a real account switch clears it again.
-    try { const guest = await db.snapshots.get('guest'); if (guest && !localStorage.getItem('kw-workspace-v1') && useWorkspace.getState().scope === 'guest') applyRemotePatch(normalize(guest.content)) } catch { /* In-memory only. */ }
+    // Skip guest IndexedDB read when a stored session exists; switchAccount immediately replaces it.
+    if (!hasStoredSession()) {
+      try { const guest = await db.snapshots.get('guest'); if (guest && !localStorage.getItem('kw-workspace-v1') && useWorkspace.getState().scope === 'guest') applyRemotePatch(normalize(guest.content)) } catch { /* In-memory only. */ }
+    }
     await initializeCloud()
   } else {
     try {
@@ -374,10 +415,23 @@ export function initializeCloud() {
   cloudInitialization = (async () => {
     const client = await initializeSupabase()
     if (!client) { useAccount.setState({ ready: true }); return }
+    let bootstrappingAuth = true
     client.auth.onAuthStateChange((event, session) => {
       if (event === 'INITIAL_SESSION') return
       if (event === 'PASSWORD_RECOVERY') useAccount.setState({ recovering: true })
-      if (event === 'TOKEN_REFRESHED' && session && session.user.id === useWorkspace.getState().scope) {
+      if (bootstrappingAuth && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN')) {
+        if (session) {
+          useAccount.setState({ session })
+          void supabase?.realtime.setAuth(session.access_token)
+        }
+        return
+      }
+      if (
+        (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') &&
+        session &&
+        session.user.id === useWorkspace.getState().scope &&
+        (event === 'TOKEN_REFRESHED' || live || realtimePaused)
+      ) {
         useAccount.setState({ session })
         void supabase?.realtime.setAuth(session.access_token)
         return
@@ -385,6 +439,7 @@ export function initializeCloud() {
       setTimeout(() => void switchAccount(session), 0)
     })
     const { data, error } = await client.auth.getSession()
+    bootstrappingAuth = false
     if (error) useAccount.setState({ error: error.message })
     await switchAccount(data.session)
     useAccount.setState({ ready: true })
@@ -393,6 +448,51 @@ export function initializeCloud() {
     useAccount.setState({ ready: true, error: error instanceof Error ? error.message : 'Could not connect to your account.' })
   })
   return cloudInitialization
+}
+function subscribeWorkspaceChannel(scope: string, current: number) {
+  if (!supabase || current !== generation) return
+  if (realtime) {
+    const old = realtime
+    realtime = undefined
+    void supabase.removeChannel(old)
+  }
+  const channel = supabase.channel(`kw-workspace:${scope}`, { config: { private: true } })
+  realtime = channel
+  // The server broadcasts only {collection, rows:[{id, updated_at}]} per write statement (D-37). Rows this
+  // client already holds at that version (its own acknowledged writes, mostly) are never downloaded.
+  channel.on('broadcast', { event: 'UPSERT' }, (message) => {
+    if (current !== generation || channel !== realtime) return
+    const payload = (message as { payload?: ChangeNotice } | undefined)?.payload
+    if (payload?.collection && WORKSPACE_TOPIC_COLLECTIONS.has(payload.collection as CloudCollection)) receiveChangeNotice(payload.collection as CloudCollection, payload)
+  })
+  // Deletes carry the collection and id (kw_private.workspace_deleted).
+  channel.on('broadcast', { event: 'DELETE' }, (message) => {
+    if (current !== generation || channel !== realtime) return
+    const payload = (message as { payload?: { collection?: string; id?: string } } | undefined)?.payload
+    if (payload?.id && (payload.collection === 'pages' || payload.collection === 'tasks' || payload.collection === 'projects')) {
+      applyDeletedRow(payload.collection, payload.id)
+      return
+    }
+    void refreshCollections(['pages', 'tasks'], { full: true })
+  })
+  channel.subscribe((status) => {
+    if (current !== generation || channel !== realtime) return
+    const reconnect = wasLive
+    live = status === 'SUBSCRIBED'
+    if (live) {
+      wasLive = true
+      // A reconnected channel missed broadcasts, so reconcile hard deletes in the same pass as deltas.
+      if (reconnect) {
+        refreshHardDeletes = true
+        void syncWorkspace(true)
+      } else if (!activeRun && useWorkspace.getState().sync.kind !== 'saving') {
+        useWorkspace.setState({ sync: pending.size ? { kind: 'saving' } : { kind: 'saved' } })
+      }
+    } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
+      refreshRequested = true
+      useWorkspace.setState({ sync: { kind: 'error', reason: 'Live updates disconnected. Reconnecting; pending changes are retained.' } })
+    }
+  })
 }
 async function switchAccount(session: Session | null) {
   // Accounts outside @singbuild.com are signed straight back out; the server refuses to create them too.
@@ -405,19 +505,26 @@ async function switchAccount(session: Session | null) {
   const previousScope = useWorkspace.getState().scope
   useAccount.setState({ session })
   if (scope === previousScope) {
-    if (session) { await supabase?.realtime.setAuth(session.access_token); void syncWorkspace() }
+    if (session) {
+      await supabase?.realtime.setAuth(session.access_token)
+      if (!live && !realtimePaused) void syncWorkspace()
+    }
     return
   }
   saveRecovery()
   if (previousScope !== 'guest') flushSnapshot(previousScope)
+  try {
+    if ('clearSignedUrlCache' in files && typeof files.clearSignedUrlCache === 'function') files.clearSignedUrlCache()
+  } catch { /* test mocks may omit clearSignedUrlCache */ }
   useAccount.setState({ realtimeScope: '' })
   const current = ++generation
   clearTimeout(retryTimer)
-  if (realtime) { void supabase?.removeChannel(realtime); realtime = undefined }
-  pending.clear(); versions.clear(); hydrated = false; live = false; wasLive = false; retry = 0
+  clearTimeout(hiddenTimer); hiddenTimer = undefined
+  if (realtime) { const old = realtime; realtime = undefined; void supabase?.removeChannel(old) }
+  pending.clear(); versions.clear(); hydrated = false; live = false; wasLive = false; realtimePaused = false; retry = 0
   notices.clear(); clearTimeout(noticeTimer); noticeTimer = undefined
   watermarks = new Map(); lastFullPull = 0
-  activeRun = undefined; refreshRequested = false; refreshFull = false
+  activeRun = undefined; refreshRequested = false; refreshFull = false; refreshHardDeletes = false
   useWorkspaceUI.setState({ commandOpen: false, toast: null })
   // Clear the previous account synchronously, before any asynchronous initialization.
   applyRemotePatch({ ...structuredClone(emptyContent) })
@@ -436,7 +543,7 @@ async function switchAccount(session: Session | null) {
       if (current !== generation) return
       written = undefined
       if (snapshot) {
-        watermarks = new Map(Object.entries(snapshot.watermarks ?? {}) as [CloudCollection, string][])
+        watermarks = new Map(Object.entries(snapshot.watermarks ?? {}))
         lastFullPull = snapshot.lastFullPull ? Date.parse(snapshot.lastFullPull) || Date.now() : (watermarks.size > 0 ? Date.now() : 0)
         // A snapshot with watermarks can resume incrementally instead of pulling 8 MB of BOQ again.
         hydrated = watermarks.size > 0 && (Date.parse(snapshot.lastFullPull ?? '') || 0) >= RECONCILE_AFTER
@@ -467,46 +574,17 @@ async function switchAccount(session: Session | null) {
   await supabase.realtime.setAuth(session.access_token)
   if (current !== generation) return
   useAccount.setState({ realtimeScope: scope })
-  realtime = supabase.channel(`kw-workspace:${scope}`, { config: { private: true } })
-  // The server broadcasts only {collection, rows:[{id, updated_at}]} per write statement (D-37). Rows this
-  // client already holds at that version (its own acknowledged writes, mostly) are never downloaded.
-  realtime.on('broadcast', { event: 'UPSERT' }, (message) => {
-    if (current !== generation) return
-    const payload = (message as { payload?: ChangeNotice } | undefined)?.payload
-    if (payload?.collection && WORKSPACE_TOPIC_COLLECTIONS.has(payload.collection as CloudCollection)) receiveChangeNotice(payload.collection as CloudCollection, payload)
-  })
-  // Deletes carry the collection and id (kw_private.workspace_deleted).
-  realtime.on('broadcast', { event: 'DELETE' }, (message) => {
-    if (current !== generation) return
-    const payload = (message as { payload?: { collection?: string; id?: string } } | undefined)?.payload
-    if (payload?.id && (payload.collection === 'pages' || payload.collection === 'tasks' || payload.collection === 'projects')) {
-      applyDeletedRow(payload.collection, payload.id)
-      return
-    }
-    void refreshCollections(['pages', 'tasks'], { full: true })
-  })
-  realtime.subscribe((status) => {
-    if (current !== generation) return
-    const reconnect = wasLive
-    live = status === 'SUBSCRIBED'
-    if (live) {
-      wasLive = true
-      // A reconnected channel missed broadcasts, so reconcile hard deletes before resuming deltas.
-      if (reconnect) {
-        void refreshCollections(['pages', 'tasks'], { full: true })
-        void syncWorkspace()
-      } else if (!activeRun && useWorkspace.getState().sync.kind !== 'saving') {
-        useWorkspace.setState({ sync: pending.size ? { kind: 'saving' } : { kind: 'saved' } })
-      }
-    } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
-      refreshRequested = true
-      useWorkspace.setState({ sync: { kind: 'error', reason: 'Live updates disconnected. Reconnecting; pending changes are retained.' } })
-    }
-  })
+  subscribeWorkspaceChannel(scope, current)
   // Recovery work does not gate online writes.
   void recoverAbandoned(scope, current)
   void recoverLegacy(scope, current)
-  await syncWorkspace()
+  if (hydrated) {
+    // Hydrated local snapshot is ready to render immediately; refresh deltas in the background.
+    useAccount.setState({ ready: true })
+    void syncWorkspace()
+  } else {
+    await syncWorkspace()
+  }
 }
 async function recoverAbandoned(scope: string, current: number) {
   if (!navigator.locks) return
@@ -594,7 +672,7 @@ export type ChangeNotice = { collection?: string; rows?: { id?: string; updated_
 const WORKSPACE_TOPIC_COLLECTIONS = new Set<CloudCollection>(['pages', 'tasks', 'projects', 'profiles'])
 const NBC_TOPIC_COLLECTIONS = new Set<CloudCollection>(['nbc_activities', 'nbc_submissions', 'nbc_summaries', 'projects'])
 export const NOTICE_DELAY_MS = 150
-type NoticeBatch = { collection: CloudCollection; projectId?: string; ids: Set<string>; refresh: boolean }
+type NoticeBatch = { collection: CloudCollection; projectId?: string; ids: Map<string, string>; refresh: boolean }
 const notices = new Map<string, NoticeBatch>()
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 /** Whether a broadcast `updated_at` is newer than the version this client already renders. */
@@ -616,7 +694,7 @@ export function receiveChangeNotice(collection: CloudCollection, notice: ChangeN
   if (scope === 'guest') return
   if (!(projectId ? NBC_TOPIC_COLLECTIONS : WORKSPACE_TOPIC_COLLECTIONS).has(collection)) return
   const key = `${collection}:${projectId ?? ''}`
-  const batch = notices.get(key) ?? { collection, projectId, ids: new Set<string>(), refresh: false }
+  const batch = notices.get(key) ?? { collection, projectId, ids: new Map<string, string>(), refresh: false }
   if (notice.refresh) batch.refresh = true
   for (const row of notice.rows ?? []) {
     const id = collection === 'profiles' ? scope : row.id
@@ -624,7 +702,7 @@ export function receiveChangeNotice(collection: CloudCollection, notice: ChangeN
     const rowKey = keyFor(scope, collection, id)
     // A pending local write owns the row until it is acknowledged.
     if (pending.has(rowKey) || !isNewer(row.updated_at, versions.get(rowKey))) continue
-    batch.ids.add(id)
+    batch.ids.set(id, laterStamp(batch.ids.get(id), row.updated_at)!)
   }
   if (!batch.refresh && !batch.ids.size) return
   notices.set(key, batch)
@@ -640,15 +718,37 @@ async function flushNotices() {
   const current = generation, scope = useWorkspace.getState().scope
   const batches = [...notices.values()]
   notices.clear()
+  // Re-check versions after activeRun completes so rows already downloaded by refreshCollections are never fetched twice.
+  const hasWork = batches.some((batch) => {
+    if (batch.refresh) return true
+    for (const [id, at] of batch.ids) {
+      const rowKey = keyFor(scope, batch.collection, id)
+      if (!pending.has(rowKey) && isNewer(at, versions.get(rowKey))) return true
+    }
+    return false
+  })
+  if (!hasWork) return
   let finished = false, run: Promise<void> | undefined
   run = (async () => {
     try {
+      let anyFetched = false
       for (const batch of batches) {
         if (current !== generation) return
-        if (batch.refresh) { await pullCloud(scope, current, [batch.collection], false, batch.projectId); continue }
-        await fetchRows(scope, current, batch.collection, [...batch.ids], batch.projectId)
+        if (batch.refresh) {
+          anyFetched = true
+          await pullCloud(scope, current, [batch.collection], false, batch.projectId)
+          continue
+        }
+        const staleIds: string[] = []
+        for (const [id, at] of batch.ids) {
+          const rowKey = keyFor(scope, batch.collection, id)
+          if (!pending.has(rowKey) && isNewer(at, versions.get(rowKey))) staleIds.push(id)
+        }
+        if (!staleIds.length) continue
+        anyFetched = true
+        await fetchRows(scope, current, batch.collection, staleIds, batch.projectId)
       }
-      if (current === generation) cacheSnapshot(scope)
+      if (anyFetched && current === generation) cacheSnapshot(scope)
     } catch { refreshRequested = true }
     finally {
       finished = true
@@ -706,14 +806,26 @@ async function pullCloud(
   only: CloudCollection[] = [...collections, 'profiles'],
   full = false,
   projectId?: string,
+  hardDeletes = false,
 ) {
-  for (const collection of only) {
+  const pullCollection = async (collection: CloudCollection): Promise<{ mutated: boolean; watermarkChanged: boolean }> => {
     // Older deployments and ordinary projects do not need the NBC tables.
-    if (collection.startsWith('nbc_') && !useWorkspace.getState().projects.some((p) => p.nbcBp03)) continue
-    const watermarkKey = (projectId && collection.startsWith('nbc_') ? `${collection}:${projectId}` : collection) as CloudCollection
-    const watermark = watermarks.get(watermarkKey) ?? watermarks.get(collection)
+    if (collection.startsWith('nbc_') && !useWorkspace.getState().projects.some((p) => p.nbcBp03)) {
+      return { mutated: false, watermarkChanged: false }
+    }
+    const watermarkKey = projectId && collection.startsWith('nbc_') ? `${collection}:${projectId}` : collection
+    const watermark = laterStamp(watermarks.get(watermarkKey), watermarks.get(collection))
     // A collection without a watermark has never been read in full.
-    const reconcile = full || !watermark
+    const reconcile = full || !watermark || (hardDeletes && (collection === 'pages' || collection === 'tasks'))
+    const updateWatermark = (nextWatermark: string | undefined) => {
+      if (!nextWatermark) return false
+      const prevKey = watermarks.get(watermarkKey)
+      const prevCol = !projectId ? watermarks.get(collection) : undefined
+      watermarks.set(watermarkKey, nextWatermark)
+      if (!projectId) watermarks.set(collection, nextWatermark)
+      return prevKey !== nextWatermark || (!projectId && prevCol !== nextWatermark)
+    }
+
     if (collection === 'profiles') {
       const rows: Row[] = []
       for (let offset = 0; ; offset += 1000) {
@@ -721,26 +833,36 @@ async function pullCloud(
         if (!reconcile) query = query.gt('updated_at', since(watermark!))
         const result = await query.order('updated_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 999)
         if (result.error) throw result.error
-        if (current !== generation) return
+        if (current !== generation) return { mutated: false, watermarkChanged: false }
         rows.push(...result.data)
         if (result.data.length < 1000) break
       }
       let newest = watermark
       for (const row of rows) newest = laterStamp(newest, row.updated_at)
       const key = keyFor(scope, collection, scope)
+      let mutated = false
       if (!pending.has(key) && (rows.length || reconcile)) {
         const row = rows[0] ?? null
-        if (row) versions.set(key, row.updated_at)
-        applyRow(collection, row, scope)
+        const seen = versions.get(key)
+        const unchanged = row ? (!reconcile && !isNewer(row.updated_at, seen)) || (seen === row.updated_at && !reconcile) : (useWorkspace.getState().scratchpad === '' && (useWorkspace.getState().taskViews?.length ?? 0) === 0)
+        if (!unchanged) {
+          if (row) versions.set(key, row.updated_at)
+          applyRow(collection, row, scope)
+          mutated = true
+        }
       }
-      if (reconcile) watermarks.set(collection, newest ?? EPOCH)
-      else if (newest) watermarks.set(collection, newest)
-      continue
+      const nextWatermark = reconcile ? (newest ?? EPOCH) : newest
+      return { mutated, watermarkChanged: updateWatermark(nextWatermark) }
     }
-    const state = useWorkspace.getState()
-    const merged = new Map<string, Data>(((state[collection] ?? []) as unknown as Data[]).map((row) => [String(row.id), row]))
-    const useManifest = merged.size > 0 && MANIFEST_COLLECTIONS.has(collection)
+
+    const initialList = (useWorkspace.getState()[collection] ?? []) as unknown as Data[]
+    const useManifest = initialList.length > 0 && MANIFEST_COLLECTIONS.has(collection)
     let nextWatermark: string | undefined
+    let mutated = false
+    const hasPendingForCollection = () => {
+      for (const w of pending.values()) if (w.collection === collection) return true
+      return false
+    }
 
     if (useManifest) {
       const manifest: { id: string; updated_at: string }[] = []
@@ -751,10 +873,16 @@ async function pullCloud(
         if (!reconcile) query = query.gt('updated_at', since(watermark!))
         const result = await query.order('updated_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 999)
         if (result.error) throw result.error
-        if (current !== generation) return
+        if (current !== generation) return { mutated: false, watermarkChanged: false }
         manifest.push(...result.data)
         if (result.data.length < 1000) break
       }
+      if (!reconcile && manifest.length === 0 && !hasPendingForCollection()) {
+        return { mutated: false, watermarkChanged: false }
+      }
+      const currentList = (useWorkspace.getState()[collection] ?? []) as unknown as Data[]
+      const merged = new Map<string, Data>(currentList.map((row) => [String(row.id), row]))
+      let deletedIds: string[] | undefined
       if (reconcile) {
         const present = new Set(manifest.map((r) => r.id))
         for (const [id, row] of Array.from(merged.entries())) {
@@ -762,6 +890,8 @@ async function pullCloud(
           if (!present.has(id) && !pending.has(keyFor(scope, collection, id))) {
             merged.delete(id)
             versions.delete(keyFor(scope, collection, id))
+            ;(deletedIds ??= []).push(id)
+            mutated = true
           }
         }
       }
@@ -775,6 +905,7 @@ async function pullCloud(
         }
       }
       if (toFetch.length > 0) {
+        const fetchedRows: Row[] = []
         for (let i = 0; i < toFetch.length; i += MANIFEST_BATCH_SIZE) {
           const batch = toFetch.slice(i, i + MANIFEST_BATCH_SIZE)
           let query = supabase!.from(`kw_${collection}`).select('id,data,updated_at')
@@ -783,34 +914,48 @@ async function pullCloud(
           if (typeof (query as unknown as { in?: (k: string, v: string[]) => unknown }).in === 'function') {
             const result = await (query as unknown as { in: (k: string, v: string[]) => Promise<{ error: Error | null; data: Row[] }> }).in('id', batch)
             if (result.error) throw result.error
-            if (current !== generation) return
-            for (const row of result.data) {
-              const key = keyFor(scope, collection, row.id)
-              const queued = pending.get(key)
-              if (!queued) {
-                versions.set(key, row.updated_at)
-                merged.set(row.id, rowEntity(collection, row))
-              } else if (collection === 'nbc_submissions' && !queued.base) {
-                versions.set(key, row.updated_at)
-                pending.set(key, { ...queued, base: row.updated_at, original: row.data })
-              }
-            }
+            if (current !== generation) return { mutated: false, watermarkChanged: false }
+            fetchedRows.push(...result.data)
           } else {
             for (const id of batch) {
               const res = await supabase!.from(`kw_${collection}`).select('id,data,updated_at').eq('id', id).maybeSingle()
-              if (current !== generation) return
-              if (res.data) {
-                const row = res.data as Row
-                const key = keyFor(scope, collection, row.id)
-                if (!pending.has(key)) {
-                  versions.set(key, row.updated_at)
-                  merged.set(row.id, rowEntity(collection, row))
-                }
-              }
+              if (current !== generation) return { mutated: false, watermarkChanged: false }
+              if (res.data) fetchedRows.push(res.data as Row)
             }
           }
         }
+        // Refresh base map after awaiting network so concurrent local updates are never clobbered.
+        const latestList = (useWorkspace.getState()[collection] ?? []) as unknown as Data[]
+        merged.clear()
+        for (const row of latestList) merged.set(String(row.id), row)
+        if (deletedIds) {
+          for (const id of deletedIds) {
+            if (!pending.has(keyFor(scope, collection, id))) merged.delete(id)
+          }
+        }
+        for (const row of fetchedRows) {
+          const key = keyFor(scope, collection, row.id)
+          const queued = pending.get(key)
+          if (!queued) {
+            versions.set(key, row.updated_at)
+            merged.set(row.id, rowEntity(collection, row))
+            mutated = true
+          } else if (collection === 'nbc_submissions' && !queued.base) {
+            versions.set(key, row.updated_at)
+            pending.set(key, { ...queued, base: row.updated_at, original: row.data })
+          }
+        }
       }
+      for (const write of pending.values()) {
+        if (write.collection !== collection) continue
+        if (write.remove) {
+          if (merged.delete(write.id)) mutated = true
+        } else if (merged.get(write.id) !== write.data) {
+          merged.set(write.id, write.data)
+          mutated = true
+        }
+      }
+      if (mutated) applyRemotePatch({ [collection]: [...merged.values()] } as Partial<Content>)
       nextWatermark = reconcile ? (newest ?? EPOCH) : newest
     } else {
       const rows: Row[] = []
@@ -822,10 +967,15 @@ async function pullCloud(
         if (!reconcile) query = query.gt('updated_at', since(watermark!))
         const result = await query.order('updated_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 999)
         if (result.error) throw result.error
-        if (current !== generation) return
+        if (current !== generation) return { mutated: false, watermarkChanged: false }
         rows.push(...result.data)
         if (result.data.length < 1000) break
       }
+      if (!reconcile && rows.length === 0 && !hasPendingForCollection()) {
+        return { mutated: false, watermarkChanged: false }
+      }
+      const currentList = (useWorkspace.getState()[collection] ?? []) as unknown as Data[]
+      const merged = new Map<string, Data>(currentList.map((row) => [String(row.id), row]))
       let newest = watermark
       for (const row of rows) newest = laterStamp(newest, row.updated_at)
       const present = new Set(rows.map((row) => row.id))
@@ -833,8 +983,11 @@ async function pullCloud(
         const key = keyFor(scope, collection, row.id)
         const queued = pending.get(key)
         if (!queued) {
+          const local = merged.get(row.id)
+          if (!reconcile && local && local.updatedAt === row.updated_at && versions.get(key) === row.updated_at) continue
           versions.set(key, row.updated_at)
           merged.set(row.id, rowEntity(collection, row))
+          mutated = true
         } else if (collection === 'nbc_submissions' && !queued.base) {
           versions.set(key, row.updated_at)
           pending.set(key, { ...queued, base: row.updated_at, original: row.data })
@@ -847,28 +1000,66 @@ async function pullCloud(
           if (!present.has(id) && !pending.has(keyFor(scope, collection, id))) {
             merged.delete(id)
             versions.delete(keyFor(scope, collection, id))
+            mutated = true
           }
         }
       }
+      for (const write of pending.values()) {
+        if (write.collection !== collection) continue
+        if (write.remove) {
+          if (merged.delete(write.id)) mutated = true
+        } else if (merged.get(write.id) !== write.data) {
+          merged.set(write.id, write.data)
+          mutated = true
+        }
+      }
+      if (mutated) applyRemotePatch({ [collection]: [...merged.values()] } as Partial<Content>)
       nextWatermark = reconcile ? (newest ?? EPOCH) : newest
     }
-    for (const write of pending.values()) if (write.collection === collection) {
-      if (write.remove) merged.delete(write.id)
-      else merged.set(write.id, write.data)
-    }
-    applyRemotePatch({ [collection]: [...merged.values()] } as Partial<Content>)
+
     // Advance watermarks only after every fetched batch is applied to the store so a failed fetch
     // or a pagehide/visibilitychange flush can never persist a watermark ahead of the stored rows.
-    if (nextWatermark) {
-      watermarks.set(watermarkKey, nextWatermark)
-      if (!projectId) watermarks.set(collection, nextWatermark)
+    return { mutated, watermarkChanged: updateWatermark(nextWatermark) }
+  }
+
+  let anyMutated = false
+  let anyWatermarkChanged = false
+  const runBatch = async (cols: CloudCollection[]) => {
+    const results = await Promise.allSettled(cols.map((c) => pullCollection(c)))
+    let firstError: unknown
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        if (firstError === undefined) firstError = r.reason
+      } else {
+        if (r.value.mutated) anyMutated = true
+        if (r.value.watermarkChanged) anyWatermarkChanged = true
+      }
     }
+    if (firstError !== undefined) throw firstError
   }
+
+  // Pull projects before nbc_* when we don't yet know if this account has an NBC project.
+  const hasProjects = only.includes('projects')
+  const hasNbc = only.some((c) => c.startsWith('nbc_'))
+  if (hasProjects && hasNbc && !useWorkspace.getState().projects.some((p) => p.nbcBp03)) {
+    await runBatch(['projects'])
+    if (current !== generation) return
+    const rest = only.filter((c) => c !== 'projects')
+    if (rest.length) await runBatch(rest)
+  } else {
+    await runBatch(only)
+  }
+  if (current !== generation) return
+
+  let metaChanged = false
   if (only.length >= collections.length + 1) {
+    if (!hydrated) metaChanged = true
     hydrated = true
-    if (full || !lastFullPull) lastFullPull = Date.now()
+    if (full || !lastFullPull) { lastFullPull = Date.now(); metaChanged = true }
   }
-  await writeSnapshot(scope)
+  if (anyMutated || anyWatermarkChanged || metaChanged || written?.dropLegacy) {
+    await writeSnapshot(scope)
+  }
 }
 
 /**
@@ -955,13 +1146,15 @@ export function syncWorkspace(refresh = true, full = false): Promise<void> {
     try {
       const reconcileDue = lastFullPull > 0 && Date.now() - lastFullPull > FULL_RECONCILE_MS
       // A missing snapshot or an overdue reconcile reads everything once; otherwise only newer rows travel.
-      if (!hydrated || refreshFull || reconcileDue) { refreshRequested = false; refreshFull = false; await pullCloud(scope, current, undefined, true) }
-      else if (refreshRequested && !pending.size) { refreshRequested = false; await pullCloud(scope, current) }
+      if (!hydrated || refreshFull || reconcileDue) { refreshRequested = false; refreshFull = false; refreshHardDeletes = false; await pullCloud(scope, current, undefined, true) }
+      else if (refreshRequested && !pending.size) { const hardDeletes = refreshHardDeletes; refreshRequested = false; refreshHardDeletes = false; await pullCloud(scope, current, undefined, false, undefined, hardDeletes) }
       if (!valid()) return
       let conflicts = 0
+      let hadWrites = false
       for (;;) {
         const write = pending.values().next().value
         if (!write) break
+        hadWrites = true
         if (write.remove) {
           if (!['pages', 'tasks'].includes(write.collection)) throw new Error('Only trashed pages and tasks can be permanently deleted.')
           let remote: Row | null = null
@@ -991,7 +1184,10 @@ export function syncWorkspace(refresh = true, full = false): Promise<void> {
           continue
         }
         if (!valid()) return
-        const rawPayload = await syncWorkspaceFiles(write.data, scope)
+        // NBC rows never carry local-file: attachments; skip JSON stringify/parse on large drafts.
+        const rawPayload = write.collection.startsWith('nbc_')
+          ? write.data
+          : await files.syncWorkspaceFiles(write.data, scope)
         if (!valid()) return
         const fullEntries = write.collection === 'nbc_submissions' ? (rawPayload as { entries?: unknown[] })?.entries : undefined
         const payload = write.collection === 'nbc_submissions' ? compactSubmissionPayload(rawPayload as unknown as Data) : (rawPayload as unknown as Data)
@@ -1085,15 +1281,16 @@ export function syncWorkspace(refresh = true, full = false): Promise<void> {
         void db.outbox.delete(write.key).catch(() => {})
         cacheSnapshot(scope)
       }
-      if (refreshRequested || refreshFull) {
+      if (refreshRequested || refreshFull || refreshHardDeletes) {
         const full = refreshFull
-        refreshRequested = false; refreshFull = false
-        await pullCloud(scope, current, undefined, full)
+        const hardDeletes = refreshHardDeletes
+        refreshRequested = false; refreshFull = false; refreshHardDeletes = false
+        await pullCloud(scope, current, undefined, full, undefined, hardDeletes)
       }
       if (!valid()) return
       retry = 0
-      useWorkspace.setState({ sync: pending.size ? { kind: 'saving' } : live ? { kind: 'saved' } : { kind: 'error', reason: 'Cloud loaded; live updates are connecting. Check Realtime configuration if this persists.' } })
-      cacheSnapshot(scope)
+      useWorkspace.setState({ sync: pending.size ? { kind: 'saving' } : (live || realtimePaused) ? { kind: 'saved' } : { kind: 'error', reason: 'Cloud loaded; live updates are connecting. Check Realtime configuration if this persists.' } })
+      if (hadWrites) cacheSnapshot(scope)
     } catch (error) {
       if (!valid()) return
       useWorkspace.setState({ sync: { kind: 'error', reason: error instanceof Error ? error.message : 'Server write failed. Pending edits are retained; retry to save.' } })

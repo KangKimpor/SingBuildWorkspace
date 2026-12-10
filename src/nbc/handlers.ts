@@ -26,6 +26,33 @@ export function activityHandlers(activity: NbcActivity, activities: NbcActivity[
   return [...new Set(activities.filter((a) => a.editable && a.wbs.startsWith(`${activity.wbs}.`)).map((a) => a.handler || 'Unassigned'))].join(', ') || 'Unassigned'
 }
 
+const groupHandlersCache = new WeakMap<readonly NbcActivity[], Map<string, string[]>>()
+
+/** Precomputed descendant handlers for every group id in a single O(N * depth) bottom-up pass. */
+export function groupHandlersMap(activities: readonly NbcActivity[]): Map<string, string[]> {
+  let map = groupHandlersCache.get(activities)
+  if (!map) {
+    const byId = new Map<string, NbcActivity>()
+    for (const a of activities) byId.set(a.id, a)
+    const sets = new Map<string, Set<string>>()
+    for (const a of activities) {
+      if (!a.editable) continue
+      const h = a.handler || 'Unassigned'
+      let pid = a.parentId
+      while (pid) {
+        let set = sets.get(pid)
+        if (!set) sets.set(pid, set = new Set())
+        set.add(h)
+        pid = byId.get(pid)?.parentId ?? null
+      }
+    }
+    map = new Map()
+    for (const [id, set] of sets) map.set(id, [...set])
+    groupHandlersCache.set(activities, map)
+  }
+  return map
+}
+
 /** The prototype's handler palette (Apple system colors); unknown names hash onto the same palette. */
 const HANDLER_COLORS: Readonly<Record<string, string>> = {
   Sitha: '#5e5ce6', Lychhinh: '#ff9f0a', Chhorvaon: '#30b0c7', Srun: '#ff375f', Kheng: '#0a84ff', Vuth: '#bf5af2', Tola: '#32a852',

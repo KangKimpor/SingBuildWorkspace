@@ -5,10 +5,10 @@ import { MoreMenu } from '../ui/MoreMenu'
 import { WbsTable } from '../ui/WbsTable'
 import { RoomMatrix } from '../ui/RoomMatrix'
 import { TableFooter } from '../ui/TableFooter'
-import { floorPickerLabel, floorTabName, isRoomProject, roomFloors, visibleRoomRows } from '../rooms'
+import { activityRootMap, floorPickerLabel, floorTabName, isRoomProject, roomFloors, visibleRoomRows } from '../rooms'
 import { buildWbsRows } from '../wbs-table'
 import { calculate } from '../progress'
-import { canUpdate, weekLabel } from '../submissions'
+import { activityById, canUpdate, weekLabel } from '../submissions'
 import { confirmationTime, percent } from '../format'
 import type { RoomRow } from '../rooms'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
@@ -42,50 +42,69 @@ export function UpdateEditor({ projectId, week, handler, activities, submission,
   const floors = useMemo(() => roomMode ? roomFloors(activities).filter((f) => f.rows.some((r) => r.task && r.leaves.some((l) => canUpdate(l, handler)))) : [], [activities, handler, roomMode])
   const search = useRef<HTMLInputElement>(null)
   const values = useRef(new Map<string, HTMLInputElement>()), remarks = useRef(new Map<string, HTMLInputElement>()), beforeFocus = useRef('')
-  const byId = useMemo(() => new Map(activities.map((a) => [a.id, a])), [activities]), shownById = useMemo(() => new Map(draft.shown.map((e) => [e.activityId, e])), [draft.shown])
-  const changedIds = new Set(draft.changed.map((e) => e.activityId))
+  const byId = useMemo(() => activityById(activities), [activities])
+  const rootMap = useMemo(() => activityRootMap(activities), [activities])
+  const { shownById, changedIds, progressOf, invalid: problems } = draft
   // Floors holding a cell this update changes carry the accent dot on the floor picker, as in Activities.
   const changedFloors = useMemo(() => {
-    const ids = new Set(draft.changed.map((e) => e.activityId))
-    return new Set(floors.filter((f) => f.rows.some((r) => r.leaves.some((l) => ids.has(l.id)))).map((f) => f.root.id))
-  }, [floors, draft.changed])
-  const problems = new Set(draft.invalid)
+    const ids = new Set<string>()
+    for (const e of draft.changed) {
+      const rootId = rootMap.get(e.activityId)
+      if (rootId) ids.add(rootId)
+    }
+    return ids
+  }, [draft.changed, rootMap])
   // Filtering and floor changes re-render a matrix of up to ~2,000 cells. Deferring them lets the
   // keystroke or the pressed floor button paint first; React renders the new matrix right after.
   const deferredQuery = useDeferredValue(query), shownFloorId = useDeferredValue(floorId)
   const q = deferredQuery.trim().toLowerCase()
-  const textMatch = (a: NbcActivity) => { for (let n: NbcActivity | undefined = a; n; n = n.parentId ? byId.get(n.parentId) : undefined) if (`${n.wbs} ${n.name} ${n.description}`.toLowerCase().includes(q)) return true; return false }
-
-  const visible = (a: NbcActivity) => {
-    const e = shownById.get(a.id)
-    if (!e) return false
-    if (q && !textMatch(a)) return false
-    if (filter === 'all') return true
-    const flagged = problems.has(a.id) || focusId === a.id
-    if (filter === 'chg') return changedIds.has(a.id) || flagged
-    return !(e.previous === 1 && e.progress === 1) || flagged || draft.touched.has(a.id)
-  }
-  const forced = new Set<string>()
-  for (const id of problems) { let parent = byId.get(id)?.parentId; while (parent) { forced.add(parent); parent = byId.get(parent)?.parentId } }
-  const openGroups = new Set([...collapsed].filter((id) => !forced.has(id)))
-  const progressOf = useMemo(() => new Map(draft.shown.map((e) => [e.activityId, e.progress])), [draft.shown])
-  const rows = roomMode ? [] : buildWbsRows(activities, { leaf: (a) => canUpdate(a, handler) && visible(a), collapsed: openGroups, values: progressOf })
+  const openGroups = useMemo(() => {
+    if (!problems.size) return collapsed
+    const forced = new Set<string>()
+    for (const id of problems) { let parent = byId.get(id)?.parentId; while (parent) { forced.add(parent); parent = byId.get(parent)?.parentId } }
+    return new Set([...collapsed].filter((id) => !forced.has(id)))
+  }, [collapsed, problems, byId])
+  const visible = useMemo(() => {
+    const textMatch = (a: NbcActivity) => { for (let n: NbcActivity | undefined = a; n; n = n.parentId ? byId.get(n.parentId) : undefined) if (`${n.wbs} ${n.name} ${n.description}`.toLowerCase().includes(q)) return true; return false }
+    return (a: NbcActivity) => {
+      const e = shownById.get(a.id)
+      if (!e) return false
+      if (q && !textMatch(a)) return false
+      if (filter === 'all') return true
+      const flagged = problems.has(a.id) || focusId === a.id
+      if (filter === 'chg') return changedIds.has(a.id) || flagged
+      return !(e.previous === 1 && e.progress === 1) || flagged || draft.touched.has(a.id)
+    }
+  }, [byId, shownById, q, filter, problems, focusId, changedIds, draft.touched])
+  const rows = useMemo(
+    () => roomMode ? [] : buildWbsRows(activities, { leaf: (a) => canUpdate(a, handler) && visible(a), collapsed: openGroups, values: progressOf }),
+    [roomMode, activities, handler, visible, openGroups, progressOf],
+  )
   // Previous-week values come from the saved entries, not the form, so typing never needs this full-BOQ pass.
   const previousEntries = confirmed ? submission!.entries : draft.rows
-  const pickFloor = (id: string) => floors.find((f) => f.root.id === id) ?? floors.find((f) => f.rows.some((r) => r.task && r.leaves.some((l) => canUpdate(l, handler) && l.progress < 1))) ?? floors[0]
-  const floor = pickFloor(shownFloorId), pressedFloor = pickFloor(floorId)
+  const defaultFloor = useMemo(
+    () => floors.find((f) => f.rows.some((r) => r.task && r.leaves.some((l) => canUpdate(l, handler) && l.progress < 1))) ?? floors[0],
+    [floors, handler],
+  )
+  const floor = floors.find((f) => f.root.id === shownFloorId) ?? defaultFloor
+  const pressedFloor = floors.find((f) => f.root.id === floorId) ?? defaultFloor
   // The matrix shows one floor, and a floor's values depend only on its own subtree, so BP02 rolls up
   // about 1,500 rows per keystroke instead of all 16,550.
   const scope = useMemo(() => roomMode && floor ? [floor.root, ...floor.rows.flatMap((r) => [r.activity, ...r.leaves])] : activities, [roomMode, floor, activities])
   const previous = useMemo(() => calculate(scope, new Map(previousEntries.map((e) => [e.activityId, e.previous]))).progress, [scope, previousEntries])
   const nowProgress = useMemo(() => roomMode ? calculate(scope, progressOf).progress : previous, [roomMode, scope, progressOf, previous])
-  const showRow = (row: { leaves: readonly NbcActivity[] }) => row.leaves.some((l) => canUpdate(l, handler) && visible(l))
   /** The half of a cell shared by two handlers that this handler edits (the cell's only leaf otherwise). */
   const mine = (l: NbcActivity, co?: NbcActivity) => co && canUpdate(co, handler) && !canUpdate(l, handler) ? co : l
-  const leaves = rows.filter((r) => !r.group)
-  const roomRows = roomMode && floor ? visibleRoomRows(floor, showRow, openGroups) : []
-  const rootOf = (id: string) => { let node = byId.get(id); while (node?.parentId) node = byId.get(node.parentId); return node?.id ?? '' }
-  const counts: Record<Filter, number> = { need: draft.shown.filter((e) => e.previous < 1).length, chg: draft.changed.length, all: draft.shown.length }
+  const leaves = useMemo(() => rows.filter((r) => !r.group), [rows])
+  const { roomRows, roomTaskCount } = useMemo(() => {
+    if (!roomMode || !floor) return { roomRows: [] as RoomRow[], roomTaskCount: 0 }
+    const matched = new Set<string>()
+    for (const row of floor.rows) {
+      if (row.task && row.leaves.some((l) => canUpdate(l, handler) && visible(l))) matched.add(row.activity.id)
+    }
+    return { roomRows: visibleRoomRows(floor, (row) => matched.has(row.activity.id), openGroups), roomTaskCount: matched.size }
+  }, [roomMode, floor, handler, visible, openGroups])
+  const counts: Record<Filter, number> = useMemo(() => ({ need: draft.needCount, chg: draft.changed.length, all: draft.totalCount }), [draft.needCount, draft.changed.length, draft.totalCount])
 
   useEffect(() => {
     if (!jump) return
@@ -127,11 +146,17 @@ export function UpdateEditor({ projectId, week, handler, activities, submission,
   }
   function focusFirstProblem() {
     const id = draft.rows.find((e) => problems.has(e.activityId))?.activityId
-    if (id) { if (roomMode) setFloorId(rootOf(id)); setJump({ id, kind: 'value' }) }
+    if (id) { if (roomMode) setFloorId(rootMap.get(id) ?? ''); setJump({ id, kind: 'value' }) }
   }
   function start() { setTried(true); if (problems.size) focusFirstProblem(); else setSheet(true) }
 
-  const sheetItems = draft.changed.map((e) => ({ id: e.activityId, wbs: byId.get(e.activityId)?.wbs ?? e.activityId, name: (() => { const l = byId.get(e.activityId); return l?.room && l.parentId ? `${byId.get(l.parentId)?.name ?? ''} — ${l.name}` : l?.name ?? '' })(), previous: e.previous, progress: e.progress, remark: e.remark }))
+  const sheetItems = useMemo(() => {
+    if (!sheet || confirmed) return []
+    return draft.changed.map((e) => {
+      const l = byId.get(e.activityId)
+      return { id: e.activityId, wbs: l?.wbs ?? e.activityId, name: l?.room && l.parentId ? `${byId.get(l.parentId)?.name ?? ''} — ${l.name}` : l?.name ?? '', previous: e.previous, progress: e.progress, remark: e.remark }
+    })
+  }, [sheet, confirmed, draft.changed, byId])
   const emptyText = filter === 'chg' ? confirmed ? 'No changes in this update.' : 'No changes yet. Type a new percentage on a row in Needs update or All.' : filter === 'need' ? 'Nothing needs an update — everything assigned to you is complete.' : 'No activities to update.'
 
   // Matrix rows that did not change keep the inputs of an earlier render, so their handlers go through
@@ -171,8 +196,8 @@ export function UpdateEditor({ projectId, week, handler, activities, submission,
     </div>
     {draft.error && !sheet && <p className="form-error" role="alert">{draft.error}</p>}
     {roomMode && floor && roomRows.length > 0
-      ? <RoomMatrix floor={floor} rowSignature={roomSignature} caption={`${handler} activities by room · ${floor.root.name} · ${weekLabel(week)}`} collapsed={openGroups} onToggle={toggle} progress={nowProgress} previous={previous}
-          show={showRow} cell={(l, _row, co) => roomCell(mine(l, co))}
+      ? <RoomMatrix floor={floor} rows={roomRows} rowSignature={roomSignature} caption={`${handler} activities by room · ${floor.root.name} · ${weekLabel(week)}`} collapsed={openGroups} onToggle={toggle} progress={nowProgress} previous={previous}
+          cell={(l, _row, co) => roomCell(mine(l, co))}
           cellAttrs={(first, co) => {
             const l = mine(first, co), e = shownById.get(l.id), prog = e?.progress ?? l.progress, moved = changedIds.has(l.id)
             return { 'data-changed': moved ? 'true' : undefined, 'data-prev': moved && e ? `${Number((e.previous * 100).toFixed(1))}%` : undefined, 'data-problem': problems.has(l.id) ? 'true' : undefined, 'data-done': prog === 1 ? 'true' : undefined }
@@ -205,7 +230,7 @@ export function UpdateEditor({ projectId, week, handler, activities, submission,
               )}
             </div>
           }}/>}
-    {(roomMode ? !!floor && roomRows.length > 0 : rows.length > 0) && <TableFooter triangle={roomMode} count={roomMode && floor ? floor.rows.filter((r) => r.task && showRow(r)).length : rows.filter((r) => !r.group).length} legend={roomMode ? ['changed', 'problem', 'na'] : ['changed', 'problem']}/>}
+    {(roomMode ? !!floor && roomRows.length > 0 : rows.length > 0) && <TableFooter triangle={roomMode} count={roomMode ? roomTaskCount : leaves.length} legend={roomMode ? ['changed', 'problem', 'na'] : ['changed', 'problem']}/>}
     {confirmed && submission?.note && <p className="nbc-note small">{submission.note}</p>}
     <div className="nbc-update-bar" role="group" aria-label="Update actions">{confirmed
       ? <><span role="status" className="nbc-status" data-status="saved"><CheckCircle2 size={18} aria-hidden="true" />Confirmed {confirmationTime(submission!.confirmedAt!)} · {draft.changed.length} changed</span>

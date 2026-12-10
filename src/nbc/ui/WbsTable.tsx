@@ -34,7 +34,7 @@ export function WbsTable({ rows, caption, collapsed, onToggle, previous, current
   const scroll = useRef<HTMLDivElement>(null)
   const [menu, setMenu] = useState<RowActionTarget | null>(null)
   // oxlint-disable-next-line react/incompatible-library -- React Compiler is not enabled; this virtualizer is not memoized.
-  const virtualizer = useVirtualizer({ count: virtual ? rows.length : 0, getScrollElement: () => scroll.current, estimateSize: () => ROW, measureElement: (element) => element.getBoundingClientRect().height + (parseFloat(getComputedStyle(element).marginBottom) || 0), overscan: 12, initialRect: { width: 1200, height: 800 } })
+  const virtualizer = useVirtualizer({ count: virtual ? rows.length : 0, getScrollElement: () => scroll.current, estimateSize: () => ROW, measureElement: (element) => element.getBoundingClientRect().height, overscan: 12, initialRect: { width: 1200, height: 800 } })
   useEffect(() => {
     if (!virtual || !scrollToId) return
     const index = rows.findIndex((row) => row.activity.id === scrollToId)

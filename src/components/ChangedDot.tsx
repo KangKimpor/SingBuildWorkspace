@@ -1,71 +1,98 @@
 import './changed-dot.css'
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 
-interface TipPos {
-  left: number
-  top: number
-  place: 'above' | 'below'
-  align: 'center' | 'end'
+let tipEl: HTMLSpanElement | null = null
+let tipValEl: HTMLSpanElement | null = null
+let activeDot: HTMLElement | null = null
+let listenersInstalled = false
+
+function hideTip() {
+  if (tipEl?.parentNode) tipEl.parentNode.removeChild(tipEl)
+  if (activeDot) {
+    activeDot = null
+    window.removeEventListener('scroll', hideTip, { capture: true })
+  }
+}
+
+function showTip(dot: HTMLElement) {
+  const previous = dot.dataset.prev
+  if (!previous) return
+  const rect = dot.getBoundingClientRect()
+  const place = rect.top < 44 ? 'below' : 'above'
+  const nearRight = window.innerWidth - rect.right < 96
+  const left = nearRight ? rect.right : rect.left + rect.width / 2
+  const top = place === 'above' ? rect.top - 4 : rect.bottom + 4
+
+  if (!tipEl) {
+    tipEl = document.createElement('span')
+    tipEl.className = 'changed-tip'
+    tipEl.setAttribute('role', 'tooltip')
+    const label = document.createElement('span')
+    label.className = 'changed-tip-label'
+    label.textContent = 'Previous'
+    tipValEl = document.createElement('span')
+    tipValEl.className = 'changed-tip-val'
+    tipEl.append(label, tipValEl)
+  }
+
+  tipEl.dataset.place = place
+  tipEl.dataset.align = nearRight ? 'end' : 'center'
+  tipEl.style.left = `${left}px`
+  tipEl.style.top = `${top}px`
+  tipValEl!.textContent = previous
+  if (!tipEl.parentNode) document.body.appendChild(tipEl)
+
+  if (!activeDot) {
+    window.addEventListener('scroll', hideTip, { capture: true, passive: true })
+  }
+  activeDot = dot
+}
+
+function onEnter(event: Event) {
+  const target = event.target instanceof Element ? event.target : null
+  const dot = target?.closest<HTMLElement>('.changed-dot') ?? null
+  if (dot && dot.dataset.prev && activeDot !== dot) {
+    showTip(dot)
+  }
+}
+
+function onLeave(event: Event) {
+  if (!activeDot) return
+  const target = event.target instanceof Element ? event.target : null
+  if (target === activeDot || target?.closest('.changed-dot') === activeDot) {
+    const related = (event as MouseEvent | FocusEvent).relatedTarget
+    if (related instanceof Node && activeDot.contains(related)) return
+    hideTip()
+  }
+}
+
+function ensureDelegatedListeners() {
+  if (listenersInstalled || typeof document === 'undefined') return
+  listenersInstalled = true
+  document.addEventListener('mouseover', onEnter)
+  document.addEventListener('mouseenter', onEnter, true)
+  document.addEventListener('focusin', onEnter)
+  document.addEventListener('mouseout', onLeave)
+  document.addEventListener('mouseleave', onLeave, true)
+  document.addEventListener('focusout', onLeave)
+}
+
+const detachOnUnmount = (el: HTMLSpanElement | null) => {
+  if (!el && activeDot && !activeDot.isConnected) hideTip()
 }
 
 /**
  * Corner indicator for cells changed this week.
- * Hovering the indicator reveals the previous value in a portaled tooltip so scroll containers and sticky headers never clip it.
+ * Uses one module-level delegated tooltip host instead of per-dot hooks/listeners so 2,000-cell matrices stay fast.
  */
 export function ChangedDot({ previous }: { previous?: string }) {
-  const dotRef = useRef<HTMLSpanElement>(null)
-  const [pos, setPos] = useState<TipPos | null>(null)
-
-  useEffect(() => {
-    const el = dotRef.current
-    if (!el || !previous) return
-    const open = () => {
-      const rect = el.getBoundingClientRect()
-      const place = rect.top < 44 ? 'below' : 'above'
-      const nearRight = window.innerWidth - rect.right < 96
-      setPos({
-        left: nearRight ? rect.right : rect.left + rect.width / 2,
-        top: place === 'above' ? rect.top - 4 : rect.bottom + 4,
-        place,
-        align: nearRight ? 'end' : 'center',
-      })
-    }
-    const close = () => setPos(null)
-    el.addEventListener('mouseenter', open)
-    el.addEventListener('mouseleave', close)
-    return () => {
-      el.removeEventListener('mouseenter', open)
-      el.removeEventListener('mouseleave', close)
-    }
-  }, [previous])
-
-  useEffect(() => {
-    if (!pos) return
-    const close = () => setPos(null)
-    addEventListener('scroll', close, { capture: true, passive: true })
-    return () => removeEventListener('scroll', close, { capture: true })
-  }, [pos])
-
-  return <>
+  if (previous) ensureDelegatedListeners()
+  return (
     <span
-      ref={dotRef}
+      ref={previous ? detachOnUnmount : undefined}
       className="changed-dot"
       role="img"
+      data-prev={previous}
       aria-label={previous ? `Changed this week, previous: ${previous}` : 'Changed this week'}
     />
-    {pos && previous && createPortal(
-      <span
-        className="changed-tip"
-        role="tooltip"
-        data-place={pos.place}
-        data-align={pos.align}
-        style={{ left: pos.left, top: pos.top }}
-      >
-        <span className="changed-tip-label">Previous</span>
-        <span className="changed-tip-val">{previous}</span>
-      </span>,
-      document.body,
-    )}
-  </>
+  )
 }

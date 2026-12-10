@@ -2,9 +2,26 @@ import { useWorkspace } from '@/data'
 import { acknowledgeSavedRow, applyDeletedRow, changedAppliedActivityIds, flushPending, pendingCollectionIds, refreshCollections, syncWorkspace } from '@/data/sync'
 import { supabase } from '@/lib/supabase'
 import { handlerComplete } from './handlers'
-import { appliedEntries, assertEditableWeek, canUpdate, sameDraftIntent, submissionId, transitionSubmission, validateEntries } from './submissions'
+import { activityById, appliedEntries, assertEditableWeek, canUpdate, sameDraftIntent, submissionId, transitionSubmission, validateEntries } from './submissions'
 import type { SubmissionOperation } from './submissions'
 import type { Handler, NbcActivity, NbcSubmission, SubmissionEntry } from './types'
+
+const EMPTY_ACTIVITIES: NbcActivity[] = []
+const projectActivitiesCache = new WeakMap<readonly NbcActivity[], Map<string, NbcActivity[]>>()
+function activitiesForProject(all: readonly NbcActivity[] | undefined, projectId: string): NbcActivity[] {
+  if (!all?.length) return EMPTY_ACTIVITIES
+  let byProject = projectActivitiesCache.get(all)
+  if (!byProject) {
+    byProject = new Map()
+    for (const a of all) {
+      let list = byProject.get(a.projectId)
+      if (!list) byProject.set(a.projectId, list = [])
+      list.push(a)
+    }
+    projectActivitiesCache.set(all, byProject)
+  }
+  return byProject.get(projectId) ?? EMPTY_ACTIVITIES
+}
 
 function context(week: string, handler: Handler, projectId: string) {
   assertEditableWeek(week)
@@ -41,14 +58,24 @@ function buildDraft(week: string, handler: Handler, entries: SubmissionEntry[], 
   const { state, project, id, submission } = context(week, handler, projectId)
   if (submission?.status === 'confirmed') throw new Error('Choose Edit before changing a confirmed update.')
   if (note.length > 4000) throw new Error('Keep the note under 4,000 characters.')
-  const activities = (state.nbc_activities ?? []).filter((a) => a.projectId === project.id)
+  const activities = activitiesForProject(state.nbc_activities, project.id)
   if (handlerComplete(activities, handler)) throw new Error('This handler has completed all activities and can no longer update them.')
   validateEntries(entries, activities, handler)
-  const byId = new Map(activities.map((a) => [a.id, a]))
-  const savedEntries = entries.filter((e) => byId.has(e.activityId))
+  const byId = activityById(activities)
+  const appliedIds = changedAppliedActivityIds(submission?.appliedEntries)
+  // Compact unchanged rows before committing to the store/offline queue so BP02 autosaves stay tiny
+  // instead of writing ~10,000 untouched cells (~3 MB) through sync/localStorage every 400 ms.
+  const savedEntries = entries.filter((e) => {
+    const a = byId.get(e.activityId)
+    if (!a) return false
+    return Math.abs(e.progress - e.previous) > 1e-12
+      || (e.remark && e.remark.trim().length > 0)
+      || e.remark !== a.remark
+      || appliedIds.has(e.activityId)
+  })
   const draft: NbcSubmission = { id, projectId: project.id, weekStart: week, handler, status: 'draft', confirmedAt: null, confirmedBy: null, late: false, note, entries: savedEntries, ...submission, updatedAt: new Date().toISOString() }
   draft.entries = savedEntries; draft.note = note
-  if (submission && submission.status === 'draft' && submission.entries.length === savedEntries.length && sameDraftIntent(submission, draft)) {
+  if (submission && submission.status === 'draft' && sameDraftIntent(submission, draft)) {
     draft.updatedAt = submission.updatedAt
   }
   return draft
@@ -79,7 +106,7 @@ const write = async (submission: NbcSubmission, week: string, handler: Handler, 
 }
 
 function compactDraft(draft: NbcSubmission, activities: NbcActivity[]): NbcSubmission {
-  const byId = new Map(activities.map((a) => [a.id, a]))
+  const byId = activityById(activities)
   const appliedIds = changedAppliedActivityIds(draft.appliedEntries)
   const normalized = draft.entries.map((e) => {
     const a = byId.get(e.activityId)
@@ -91,7 +118,7 @@ function compactDraft(draft: NbcSubmission, activities: NbcActivity[]): NbcSubmi
   const rest = { ...draft }
   delete rest.appliedEntries
   if (normalized.length <= 1) return { ...rest, entries: normalized }
-  const changedOnly = normalized.filter((e) => Math.abs(e.progress - e.previous) > 1e-12 || (e.remark && e.remark.trim().length > 0) || appliedIds.has(e.activityId))
+  const changedOnly = normalized.filter((e) => Math.abs(e.progress - e.previous) > 1e-12 || (e.remark && e.remark.trim().length > 0) || e.remark !== (byId.get(e.activityId)?.remark ?? '') || appliedIds.has(e.activityId))
   return { ...rest, entries: changedOnly }
 }
 

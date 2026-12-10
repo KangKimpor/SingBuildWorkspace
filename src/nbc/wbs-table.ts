@@ -2,7 +2,13 @@ import { calculate } from './progress'
 import type { NbcActivity } from './types'
 
 export interface WbsRow { activity: NbcActivity; depth: number; level: number; group: boolean; leafCount: number; progress: number }
-export interface WbsOptions { leaf?: (a: NbcActivity) => boolean; collapsed?: ReadonlySet<string>; values?: ReadonlyMap<string, number> }
+export interface WbsOptions {
+  leaf?: (a: NbcActivity) => boolean
+  collapsed?: ReadonlySet<string>
+  values?: ReadonlyMap<string, number>
+  /** Precomputed roll-up from `calculate(activities)` when `values` is not overridden. */
+  calculation?: ReturnType<typeof calculate>
+}
 
 /** Level 1 is `1.6.1` for standard projects; for BP02, level 1 is `1.8.1.3` (4-segment codes). */
 export const wbsLevel = (wbs: string, projectId?: string) => {
@@ -12,8 +18,8 @@ export const wbsLevel = (wbs: string, projectId?: string) => {
 }
 
 export function buildWbsRows(activities: NbcActivity[], options: WbsOptions = {}): WbsRow[] {
-  const { leaf = () => true, collapsed, values } = options
-  const { byId, children, progress } = calculate(activities, values && new Map(values))
+  const { leaf = () => true, collapsed, values, calculation } = options
+  const { byId, children, progress } = !values && calculation ? calculation : calculate(activities, values)
   const included = new Set<string>(), leaves = new Map<string, number>()
   for (const a of activities) if (a.editable && leaf(a)) {
     let node: NbcActivity | undefined = a

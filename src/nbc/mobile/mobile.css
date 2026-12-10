@@ -710,8 +710,7 @@
     gap: var(--space-8);
     margin: calc(var(--space-8) * -1) calc(var(--space-16) * -1) 0;
     padding: var(--space-8) var(--space-16) var(--space-12);
-    background: color-mix(in srgb, var(--bg-canvas) 94%, transparent);
-    backdrop-filter: blur(12px);
+    background: var(--bg-canvas);
     border-bottom: 1px solid var(--border-subtle);
   }
   .ph-update-meta {
@@ -967,8 +966,7 @@
     gap: var(--space-12);
     min-height: 60px;
     padding: var(--space-8) calc(var(--space-16) + var(--safe-right)) var(--space-8) calc(var(--space-16) + var(--safe-left));
-    background: color-mix(in srgb, var(--bg-raised) 96%, transparent);
-    backdrop-filter: blur(14px);
+    background: var(--bg-raised);
     border-top: 1px solid var(--border-subtle);
   }
   .shell[data-typing] .ph-update-bar {

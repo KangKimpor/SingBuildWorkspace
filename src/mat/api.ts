@@ -1,3 +1,4 @@
+import { useAccount } from '@/data/sync'
 import { initializeSupabase } from '@/lib/supabase'
 import { devDataset } from './devData'
 import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
@@ -88,6 +89,25 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
 // Cache the access check per signed-in user for 5 minutes so navigating back to /admin skips a redundant RPC.
 const ACCESS_TTL_MS = 5 * 60_000
 let accessCache: { userId: string; allowed: boolean; expiresAt: number } | null = null
+
+useAccount.subscribe((account) => {
+  const nextUserId = account.session?.user?.id ?? null
+  if (accessCache && accessCache.userId !== nextUserId) accessCache = null
+})
+
+/** Synchronous check of warm access cache so MaterialTracker mounts without skeleton flash or redundant RPCs. */
+export function cachedAccess(): boolean | null {
+  if (devDataset()) return true
+  if (!accessCache || accessCache.expiresAt <= Date.now()) return null
+  const session = useAccount.getState().session
+  if (session && session.user?.id !== accessCache.userId) return null
+  return accessCache.allowed
+}
+
+/** Clears the in-memory access cache (for unit tests). */
+export function resetAccessCacheForTests() {
+  accessCache = null
+}
 
 // False rather than an error for a signed-out visitor, so the page can simply not show itself.
 export async function fetchAccess(): Promise<boolean> {

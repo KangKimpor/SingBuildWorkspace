@@ -3,14 +3,22 @@ import { useInstall } from './install'
 import { announceUpdate } from './update'
 import { checkAppVersion, clearClientCaches } from './versionGate'
 
+const CHECK_COOLDOWN_MS = 60_000
+const CHECK_INTERVAL_MS = 30 * 60_000
+
 let registered = false
 
 export function registerUpdates() {
   if (registered) return
   registered = true
   let registration: ServiceWorkerRegistration | undefined
+  // Boot just ran enforceLatestVersion(), so start the cooldown from registration time.
+  let lastCheckAt = Date.now()
   const check = () => {
     if (document.visibilityState !== 'visible' || !navigator.onLine) return
+    const now = Date.now()
+    if (now - lastCheckAt < CHECK_COOLDOWN_MS) return
+    lastCheckAt = now
     if (registration && !registration.installing) void registration.update().catch(() => {})
     void checkAppVersion().then((result) => {
       if (result.status === 'outdated') {
@@ -21,11 +29,12 @@ export function registerUpdates() {
       }
     })
   }
-  addEventListener('focus', check)
   addEventListener('online', check)
-  document.addEventListener('visibilitychange', check)
-  // Focus, visibility and reconnects already check; the timer only covers a tab left open all day.
-  setInterval(check, 5 * 60_000)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') check()
+  })
+  // Visibility changes and reconnects already check; the timer only covers a tab left open all day.
+  setInterval(check, CHECK_INTERVAL_MS)
 
   if ('serviceWorker' in navigator) {
     let hasController = !!navigator.serviceWorker.controller
@@ -48,7 +57,6 @@ export function registerUpdates() {
     immediate: true,
     onRegisteredSW(_url, reg) {
       registration = reg
-      check()
     },
     onNeedReload() {},
     onNeedRefresh() {

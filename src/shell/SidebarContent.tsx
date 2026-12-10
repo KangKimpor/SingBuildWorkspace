@@ -95,7 +95,10 @@ function useSpringSelectionPill(
 
     if (disabled || !body || !pill || prefersReducedMotion()) {
       s.init = false
-      if (pill) pill.style.opacity = '0'
+      if (pill) {
+        pill.style.opacity = '0'
+        pill.style.willChange = ''
+      }
       setReady(false)
       return
     }
@@ -137,6 +140,7 @@ function useSpringSelectionPill(
 
     let last = performance.now()
     const omega = (2 * Math.PI) / SPRING_RESPONSE
+    pill.style.willChange = 'transform'
     const step = (now: number) => {
       const dt = Math.min(0.032, Math.max(0.004, (now - last) / 1000))
       last = now
@@ -150,6 +154,7 @@ function useSpringSelectionPill(
         s.y = s.target
         s.v = 0
         pill.style.transform = `translate3d(0, ${s.y.toFixed(2)}px, 0)`
+        pill.style.willChange = ''
         s.raf = 0
         return
       }
@@ -281,16 +286,16 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                         </div>
                       </div>
                     </>
-                  ) : null}
-
-                  <div className="nav-project-views-wrap">
-                    <ul className="nav-list nav-project-views" aria-label={`${project.name} views`}>
-                      <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />
-                      <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Project Progress" onNavigate={onNavigate} />
-                      <Item to={`/projects-progress/${project.id}/update`} icon={<SquarePen {...ic} />} label="Update Progress" onNavigate={onNavigate} />
-                      {projectPackage(project.id) && <Item to={`/projects-progress/${project.id}/materials`} icon={<FileText {...ic} />} label="Material List" onNavigate={onNavigate} />}
-                    </ul>
-                  </div>
+                  ) : (
+                    <div className="nav-project-views-wrap">
+                      <ul className="nav-list nav-project-views" aria-label={`${project.name} views`}>
+                        <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />
+                        <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Project Progress" onNavigate={onNavigate} />
+                        <Item to={`/projects-progress/${project.id}/update`} icon={<SquarePen {...ic} />} label="Update Progress" onNavigate={onNavigate} />
+                        {projectPackage(project.id) && <Item to={`/projects-progress/${project.id}/materials`} icon={<FileText {...ic} />} label="Material List" onNavigate={onNavigate} />}
+                      </ul>
+                    </div>
+                  )}
                 </li>
               )
             })}

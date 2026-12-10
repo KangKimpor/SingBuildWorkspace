@@ -9,7 +9,7 @@ import { GlassSelect } from '@/components/glass/GlassSelect'
 import { NotFound } from '@/components/NotFound'
 import { addDays } from '@/nbc/submissions'
 import { usePhone } from '@/shell/usePhone'
-import { fetchAccess } from './api'
+import { cachedAccess, fetchAccess } from './api'
 import type { MatResetItemWeekResult, NewMatItemInput, NewMatSectionInput } from './api'
 import { canonicalOwners, ownerKey, ownerList } from './owners'
 import { AddMaterialDialog } from './AddMaterialDialog'
@@ -52,12 +52,13 @@ function Skeleton() {
 /** A project's Material List tab: signed-in staff. Anyone else sees the ordinary Not found page. */
 export default function MaterialTracker({ pkg }: { pkg: Pkg }) {
   const phone = usePhone()
-  const [access, setAccess] = useState<boolean | null>(null)
+  const [access, setAccess] = useState<boolean | null>(() => cachedAccess())
   useEffect(() => {
+    if (access !== null) return
     let live = true
     fetchAccess().then((ok) => { if (live) setAccess(ok) }, () => { if (live) setAccess(false) })
     return () => { live = false }
-  }, [])
+  }, [access])
   if (access === null) return <Skeleton/>
   if (!access) return <NotFound/>
   if (phone) return <div className="page"><p className="quiet-empty">Open the material list on a tablet or computer.</p></div>
@@ -203,6 +204,8 @@ function WorkbookExport({ pkg, state, onDone }: { pkg: Pkg; state: MatState; onD
   </label>
 }
 
+const EMPTY_PICS: string[] = []
+
 /** List and Board, with the existing details-and-photos panel and picture viewer behind "edit details". */
 function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onAddSection, onDelete }: {
   sheet: Tab; state: MatState; view: 'list' | 'board'; expanded: boolean; onToggleExpand: () => void
@@ -216,7 +219,12 @@ function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onR
   const [sourceId, setSourceId] = useState<string | null>(null)
   const [picture, setPicture] = useState<MatPicture | null>(null)
   const item = sourceId ? state.items.find((i) => i.id === sourceId && i.kind === 'item') ?? null : null
-  const pics = useMemo(() => sheet === 'mep' ? [] : people(state.items.filter((i) => i.sheet === sheet && i.kind === 'item').map((i) => text(i, 'pic'))), [state.items, sheet])
+  const pics = useMemo(
+    () => !sourceId || sheet === 'mep'
+      ? EMPTY_PICS
+      : people(state.items.filter((i) => i.sheet === sheet && i.kind === 'item').map((i) => text(i, 'pic'))),
+    [sourceId, state.items, sheet],
+  )
   return <>
     <MatItems sheet={sheet} state={state} view={view} expanded={expanded} onToggleExpand={onToggleExpand}
       onFields={onFields} onRemark={onRemark} onRevertLog={onRevertLog} onResetItemWeek={onResetItemWeek} onAddItem={onAddItem} onAddSection={onAddSection} onDelete={onDelete}
@@ -262,6 +270,8 @@ interface SheetViewProps {
 function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand, onCell, onFields, onRemark, onAddItem, onAddSection }: SheetViewProps) {
   const items = state.items
   const rows = useMemo(() => items.filter((item) => item.sheet === sheet), [items, sheet])
+  const sheetItems = useMemo(() => rows.filter((r) => r.kind === 'item'), [rows])
+  const byId = useMemo(() => new Map(sheetItems.map((r) => [r.id, r])), [sheetItems])
   const tree = useMemo(() => sectionTree(rows), [rows])
   const [query, setQuery] = useState(''), [pic, setPic] = useState(''), [status, setStatus] = useState(''), [mark, setMark] = useState('')
   const [changedOnly, setChangedOnly] = useState(false)
@@ -284,29 +294,34 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
   const q = useDeferredValue(query).trim().toLowerCase()
   const changed = useMemo(() => changedCells(rows, state.remarks, state.week), [rows, state.remarks, state.week])
   const options = useMemo(() => {
-    const materials = rows.filter((row) => row.kind === 'item')
-    const marks = (Object.keys(MARKS) as Mark[]).filter((m) => materials.some((row) => effectiveMark(row) === m))
+    const marks = (Object.keys(MARKS) as Mark[]).filter((m) => sheetItems.some((row) => effectiveMark(row) === m))
     return {
-      pics: sheet === 'mep' ? [] : people(materials.map((row) => text(row, 'pic'))),
-      statuses: distinct(materials.map((row) => text(row, 'msStatus'))),
-      marks, unmarked: materials.some((row) => !effectiveMark(row)),
-      totalCount: materials.length,
+      pics: sheet === 'mep' ? EMPTY_PICS : people(sheetItems.map((row) => text(row, 'pic'))),
+      statuses: distinct(sheetItems.map((row) => text(row, 'msStatus'))),
+      marks, unmarked: sheetItems.some((row) => !effectiveMark(row)),
+      totalCount: sheetItems.length,
     }
-  }, [rows, sheet])
+  }, [sheetItems, sheet])
   const active = !!(q || pic || status || mark || changedOnly)
-  const match = useMemo(() => !active ? null : (row: MatItem) =>
-    (!q || searchText(row).includes(q))
-    && (!pic || ownerKey(text(row, 'pic')) === ownerKey(pic)) && (!status || text(row, 'msStatus') === status)
-    && (!mark || (effectiveMark(row) ?? 'none') === mark) && (!changedOnly || changed.has(row.id)),
-  [active, q, pic, status, mark, changedOnly, changed])
-  const shownCount = useMemo(
-    () => active ? rows.filter((row) => row.kind === 'item' && match?.(row)).length : options.totalCount,
-    [active, rows, match, options.totalCount],
-  )
-  const sourceItem = useMemo(
-    () => sourceItemId ? rows.find((r) => r.id === sourceItemId && r.kind === 'item') ?? null : null,
-    [rows, sourceItemId],
-  )
+  const matchedIds = useMemo(() => {
+    if (!active) return null
+    const ids = new Set<string>()
+    const picKey = pic ? ownerKey(pic) : ''
+    for (const row of sheetItems) {
+      if (
+        (!q || searchText(row).includes(q))
+        && (!picKey || ownerKey(text(row, 'pic')) === picKey)
+        && (!status || text(row, 'msStatus') === status)
+        && (!mark || (effectiveMark(row) ?? 'none') === mark)
+        && (!changedOnly || changed.has(row.id))
+      ) {
+        ids.add(row.id)
+      }
+    }
+    return ids
+  }, [active, sheetItems, q, pic, status, mark, changedOnly, changed])
+  const shownCount = matchedIds ? matchedIds.size : options.totalCount
+  const sourceItem = sourceItemId ? byId.get(sourceItemId) ?? null : null
   const toggleSection = useCallback((id: string) => setCollapsed((old) => {
     const next = new Set(old)
     if (!next.delete(id)) next.add(id)
@@ -324,7 +339,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}/>
       </label>
-      {sheet !== 'mep' && <HandlerSelect value={pic} handlers={options.pics} items={rows} changed={changedOnly ? changed : null} onChange={setPic}/>}
+      {sheet !== 'mep' && <HandlerSelect value={pic} handlers={options.pics} items={sheetItems} byId={byId} changed={changedOnly ? changed : null} onChange={setPic}/>}
       <GlassSelect aria-label="Status" className={status ? 'is-on' : ''} value={status} onChange={(e) => setStatus(e.target.value)}>
         <option value="">All statuses</option>{options.statuses.map((v) => <option key={v}>{v}</option>)}
       </GlassSelect>
@@ -364,7 +379,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
           <p className="quiet-empty">No materials match these filters.{' '}
             <button type="button" className="text-link" onClick={clear}>Clear filters</button></p>
         </div>
-      : <MatTable items={rows} week={state.week} remarks={state.remarks} view={view} match={match} caption={caption} collapsed={collapsed}
+      : <MatTable items={rows} week={state.week} remarks={state.remarks} view={view} matchedIds={matchedIds} caption={caption} collapsed={collapsed}
           omit={sheet === 'mep' ? MEP_OMIT : undefined} changed={changed}
           onToggle={toggleSection} onCell={onCell} onRemark={onRemark}
           onOpenSource={setSourceItemId} onPicture={setPicture}/>}
@@ -381,7 +396,7 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
     </div>
     <MatSourcePanel item={sourceItem} picOptions={options.pics} pictureOpen={!!picture}
       onClose={() => setSourceItemId(null)} onFields={onFields} onPicture={setPicture}/>
-    <AddMaterialDialog open={adding} sheet={sheet} sections={tree.sections} items={rows.filter((r) => r.kind === 'item')} pathOf={tree.pathOf} picOptions={options.pics}
+    <AddMaterialDialog open={adding} sheet={sheet} sections={tree.sections} items={sheetItems} pathOf={tree.pathOf} picOptions={options.pics}
       onClose={() => setAdding(false)} onAdd={onAddItem} onAddSection={onAddSection}/>
     <MatPictureDialog picture={picture} onClose={() => setPicture(null)}
       onEditPhotos={sourceItem ? undefined : (id) => { setPicture(null); setSourceItemId(id) }}/>

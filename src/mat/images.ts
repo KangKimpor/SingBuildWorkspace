@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAccount } from '@/data/sync'
 import { initializeSupabase } from '@/lib/supabase'
 import type { ImageSet } from './types'
 
@@ -8,11 +9,117 @@ const MAX_RESIZED_BYTES = 5 * 1024 * 1024
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 const MAX_LONG_SIDE = 960
-const SIGNED_TTL_MS = 45 * 60_000
+// Sign for 6 hours and cache for 4.5 hours so reloads reuse the same URL and hit browser HTTP cache instead of re-fetching Storage.
+const SIGNED_EXPIRES_SEC = 6 * 60 * 60
+const SIGNED_TTL_MS = 4.5 * 60 * 60_000
 const BUCKET = 'kw-mat-images'
+const STORAGE_KEY = 'kw-mat-signed-urls:v1'
 
 const urlCache = new Map<string, { url: string; expiresAt: number }>()
 const inflight = new Map<string, Promise<string>>()
+let hydrated = false
+
+function revokeIfBlob(url: string) {
+  if (url.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function setCachedUrl(ref: string, url: string, expiresAt: number) {
+  const prev = urlCache.get(ref)
+  if (prev && prev.url !== url) revokeIfBlob(prev.url)
+  urlCache.set(ref, { url, expiresAt })
+}
+
+function evictCachedUrl(ref: string) {
+  const prev = urlCache.get(ref)
+  if (!prev) return
+  revokeIfBlob(prev.url)
+  urlCache.delete(ref)
+}
+
+function persistUrlCache() {
+  if (typeof sessionStorage === 'undefined') return
+  const now = Date.now()
+  const out: Record<string, { url: string; expiresAt: number }> = {}
+  let count = 0
+  for (const [ref, entry] of urlCache) {
+    if (entry.expiresAt <= now) {
+      evictCachedUrl(ref)
+      continue
+    }
+    if (entry.url.startsWith('blob:')) continue
+    out[ref] = entry
+    count++
+  }
+  try {
+    if (count === 0) sessionStorage.removeItem(STORAGE_KEY)
+    else sessionStorage.setItem(STORAGE_KEY, JSON.stringify(out))
+  } catch {
+    // Storage quota or private browsing restrictions must never block image display.
+  }
+}
+
+function ensureHydrated() {
+  if (hydrated) return
+  hydrated = true
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as Record<string, { url?: unknown; expiresAt?: unknown }>
+    const now = Date.now()
+    let pruned = false
+    for (const [ref, entry] of Object.entries(parsed)) {
+      if (
+        typeof entry?.url === 'string'
+        && !entry.url.startsWith('blob:')
+        && typeof entry.expiresAt === 'number'
+        && entry.expiresAt > now
+      ) {
+        if (!urlCache.has(ref)) urlCache.set(ref, { url: entry.url, expiresAt: entry.expiresAt })
+      } else {
+        pruned = true
+      }
+    }
+    if (pruned) persistUrlCache()
+  } catch {
+    try { sessionStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+  }
+}
+
+function getFreshCachedUrl(ref: string): string | null {
+  ensureHydrated()
+  const cached = urlCache.get(ref)
+  if (!cached) return null
+  if (cached.expiresAt > Date.now()) return cached.url
+  evictCachedUrl(ref)
+  return null
+}
+
+function clearImageUrlCache(clearStorage = true) {
+  for (const entry of urlCache.values()) revokeIfBlob(entry.url)
+  urlCache.clear()
+  hydrated = false
+  if (clearStorage && typeof sessionStorage !== 'undefined') {
+    try { sessionStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+  }
+}
+
+let lastImageUserId: string | null = useAccount.getState().session?.user?.id ?? null
+useAccount.subscribe((account) => {
+  const nextUserId = account.session?.user?.id ?? null
+  if (nextUserId === lastImageUserId) return
+  const hadUser = lastImageUserId !== null
+  lastImageUserId = nextUserId
+  if (hadUser || nextUserId === null) clearImageUrlCache(true)
+})
+
+/** Clears in-memory image URL cache (and optionally sessionStorage) for unit tests. */
+export function resetImageCacheForTests(clearStorage = true) {
+  clearImageUrlCache(clearStorage)
+  lastImageUserId = useAccount.getState().session?.user?.id ?? null
+}
 
 export const isStorageRef = (ref: string) => ref.startsWith('storage:')
 
@@ -68,11 +175,12 @@ export async function uploadMatImage(itemId: string, set: ImageSet, file: File):
   if (!client) throw new Error('Sign in to continue.')
   const { blob, contentType, ext } = await resizeImage(file)
   const path = `${itemId}/${set}/${crypto.randomUUID()}.${ext}`
-  const { error } = await client.storage.from(BUCKET).upload(path, blob, { contentType })
+  const { error } = await client.storage.from(BUCKET).upload(path, blob, { contentType, cacheControl: '31536000' })
   if (error) throw new Error(error.message)
   const ref = `storage:${path}`
   if (typeof URL.createObjectURL === 'function') {
-    urlCache.set(ref, { url: URL.createObjectURL(blob), expiresAt: Date.now() + SIGNED_TTL_MS })
+    ensureHydrated()
+    setCachedUrl(ref, URL.createObjectURL(blob), Date.now() + SIGNED_TTL_MS)
   }
   return ref
 }
@@ -81,7 +189,9 @@ export async function uploadMatImage(itemId: string, set: ImageSet, file: File):
 export async function deleteMatImages(refs: string[]): Promise<void> {
   const paths = refs.filter(isStorageRef).map((r) => r.slice(8))
   if (paths.length === 0) return
-  for (const ref of refs) if (isStorageRef(ref)) urlCache.delete(ref)
+  ensureHydrated()
+  for (const ref of refs) if (isStorageRef(ref)) evictCachedUrl(ref)
+  persistUrlCache()
   try {
     const client = await initializeSupabase()
     if (client) await client.storage.from(BUCKET).remove(paths)
@@ -106,15 +216,18 @@ async function signQueued() {
   try {
     const client = await initializeSupabase()
     if (!client) throw new Error('Sign in to continue.')
-    const { data, error } = await client.storage.from(BUCKET).createSignedUrls(batch.map((b) => b.ref.slice(8)), 3600)
+    const { data, error } = await client.storage.from(BUCKET).createSignedUrls(batch.map((b) => b.ref.slice(8)), SIGNED_EXPIRES_SEC)
     if (error) throw new Error(error.message)
     const byPath = new Map((data ?? []).map((d) => [d.path, d]))
+    let updated = false
     for (const b of batch) {
       const hit = byPath.get(b.ref.slice(8))
       if (!hit?.signedUrl || hit.error) { b.reject(new Error(hit?.error ?? 'Could not load image.')); continue }
-      urlCache.set(b.ref, { url: hit.signedUrl, expiresAt: Date.now() + SIGNED_TTL_MS })
+      setCachedUrl(b.ref, hit.signedUrl, Date.now() + SIGNED_TTL_MS)
+      updated = true
       b.resolve(hit.signedUrl)
     }
+    if (updated) persistUrlCache()
   } catch (e) {
     const err = e instanceof Error ? e : new Error('Could not load image.')
     for (const b of batch) b.reject(err)
@@ -124,8 +237,8 @@ async function signQueued() {
 /** Resolves either a `/mat/` static hash or a private `storage:` ref into a displayable URL. */
 async function resolveMatImage(ref: string): Promise<string> {
   if (!isStorageRef(ref)) return `/mat/${ref}`
-  const cached = urlCache.get(ref)
-  if (cached && cached.expiresAt > Date.now()) return cached.url
+  const cached = getFreshCachedUrl(ref)
+  if (cached) return cached
   const pending = inflight.get(ref)
   if (pending) return pending
   const run = new Promise<string>((resolve, reject) => {
@@ -139,23 +252,18 @@ async function resolveMatImage(ref: string): Promise<string> {
 }
 
 /** Synchronous URL for `/mat/` hashes and cached uploads; signs `storage:` refs on demand. */
-export function useMatImageSrc(ref: string): string | null {
-  const syncUrl = !isStorageRef(ref)
-    ? `/mat/${ref}`
-    : (() => {
-        const cached = urlCache.get(ref)
-        return cached && cached.expiresAt > Date.now() ? cached.url : null
-      })()
+export function useMatImageSrc(ref: string, enabled = true): string | null {
+  const syncUrl = !isStorageRef(ref) ? `/mat/${ref}` : getFreshCachedUrl(ref)
   const [resolved, setResolved] = useState<{ ref: string; url: string | null } | null>(null)
   useEffect(() => {
-    if (syncUrl !== null) return
+    if (syncUrl !== null || !enabled) return
     let live = true
     void resolveMatImage(ref).then(
       (url) => { if (live) setResolved({ ref, url }) },
       () => { if (live) setResolved({ ref, url: null }) },
     )
     return () => { live = false }
-  }, [ref, syncUrl])
+  }, [ref, syncUrl, enabled])
   if (syncUrl !== null) return syncUrl
   return resolved?.ref === ref ? resolved.url : null
 }

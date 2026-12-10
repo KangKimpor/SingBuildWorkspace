@@ -1,12 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMatItem, createMatSection, deleteMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
-import { cache, remarkKey, useMat } from './store'
+import { cache, remarkKey, resetMatCacheForTests, useMat } from './store'
 import type { MatState } from './store'
 import type { MatItem } from './types'
 
 vi.mock('./api', () => ({
-  fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
+  cachedAccess: vi.fn(() => null), fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
   revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(), createMatSection: vi.fn(), deleteMatItem: vi.fn(),
 }))
 
@@ -27,6 +27,7 @@ const deferred = <T,>() => {
 
 let stored: Map<string, MatState>
 beforeEach(() => {
+  resetMatCacheForTests()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(NOW))
   stored = new Map()
@@ -44,7 +45,7 @@ beforeEach(() => {
     section: { id: 'bp03-id-sec-1', package: 'bp03', sheet: 'id', pos: 3, kind: 'section', data: { cols: { no: '1.1', description: 'Lobby' }, cells: {}, level: 1, end: 3 }, edits: {}, updatedAt: NOW },
   })
 })
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); for (const fn of [fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, createMatSection]) vi.mocked(fn).mockReset() })
+afterEach(() => { resetMatCacheForTests(); vi.useRealTimers(); vi.restoreAllMocks(); for (const fn of [fetchPackage, saveCell, saveFields, saveRemark, revertLogEntry, resetSheetWeek, resetItemWeekApi, createMatItem, createMatSection]) vi.mocked(fn).mockReset() })
 
 async function mount() {
   const hook = renderHook(() => useMat('bp03'))
@@ -65,6 +66,7 @@ test('a second mount sends the cached syncedAt less 10 seconds and merges the ch
   const first = await mount()
   await waitFor(() => expect(stored.has('bp03')).toBe(true))
   first.unmount()
+  resetMatCacheForTests()
   vi.mocked(fetchPackage).mockClear()
   const later = '2026-11-15T04:00:00.000Z'
   vi.mocked(fetchPackage).mockResolvedValue(response({ now: later, items: [item('b', 2, { po: 4 })] }))
@@ -79,6 +81,7 @@ test('merged items keep sheet and position order and a repeated row is harmless'
   const first = await mount()
   await waitFor(() => expect(stored.has('bp03')).toBe(true))
   first.unmount()
+  resetMatCacheForTests()
   vi.mocked(fetchPackage).mockResolvedValue(response({ items: [item('c', 0), item('a', 1)] }))
   const { result } = await mount()
   expect(result.current.state?.items.map((i) => i.id)).toEqual(['c', 'a', 'b'])
@@ -433,4 +436,63 @@ test('a deletion drops the rows the server hid, here and on a list that only loa
   vi.mocked(fetchPackage).mockResolvedValue(response({ removed: ['b'] }))
   await act(() => result.current.refresh())
   expect(result.current.state?.items).toEqual([])
+})
+
+test('module-level cache persists across unmount and remount within FRESH_SWITCH_MS without skeleton or RPC (D-94)', async () => {
+  const first = await mount()
+  const initialState = first.result.current.state
+  expect(initialState?.items.map((i) => i.id)).toEqual(['a', 'b'])
+  first.unmount()
+
+  vi.mocked(fetchPackage).mockClear()
+  vi.mocked(cache.read).mockClear()
+  vi.setSystemTime(Date.parse(NOW) + 30_000)
+
+  const second = renderHook(() => useMat('bp03'))
+  // Warm module memory initializes synchronously on the first render with zero skeleton flash or IDB/RPC calls.
+  expect(second.result.current.state).toBe(initialState)
+  expect(second.result.current.loading).toBe(false)
+  expect(fetchPackage).not.toHaveBeenCalled()
+  expect(cache.read).not.toHaveBeenCalled()
+  second.unmount()
+
+  // Past FRESH_SWITCH_MS (60s), remounting still renders cached state synchronously while running a delta sync.
+  vi.setSystemTime(Date.parse(NOW) + 90_000)
+  vi.mocked(fetchPackage).mockResolvedValueOnce(response({ now: '2026-11-15T03:01:30.000Z', items: [] }))
+  const third = renderHook(() => useMat('bp03'))
+  expect(third.result.current.state).toBe(initialState)
+  await waitFor(() => expect(fetchPackage).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(third.result.current.loading).toBe(false))
+})
+
+test('empty delta loads preserve MatState reference and skip IndexedDB cache writes', async () => {
+  const { result } = await mount()
+  await waitFor(() => expect(stored.has('bp03')).toBe(true))
+  const before = result.current.state
+  vi.mocked(cache.write).mockClear()
+  vi.mocked(fetchPackage).mockResolvedValueOnce(response({ now: '2026-11-15T03:05:00.000Z', items: [], remarks: [], log: [] }))
+
+  await act(() => result.current.refresh())
+  expect(result.current.state).toBe(before)
+  // Flush any pending timer via visibilitychange -> hidden and verify no write was scheduled.
+  const prevState = document.visibilityState
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  document.dispatchEvent(new Event('visibilitychange'))
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(prevState)
+  expect(cache.write).not.toHaveBeenCalled()
+})
+
+test('debounced cache write persists server log and updatedBy committed by withSaved', async () => {
+  const { result } = await mount()
+  await waitFor(() => expect(stored.has('bp03')).toBe(true))
+  vi.mocked(cache.write).mockClear()
+  const logRow = { id: 99, itemId: 'a', at: '2026-11-15T03:01:00.000Z', by: 'u-dara', kind: 'fields' as const, detail: { po: 7 }, before: { po: null } }
+  vi.mocked(saveCell).mockResolvedValueOnce({ log: logRow, byName: 'Dara' })
+
+  await act(() => result.current.setCell('a', 'po', 7))
+  await waitFor(() => expect(cache.write).toHaveBeenCalledTimes(1))
+  const savedState = stored.get('bp03')
+  expect(savedState?.log.map((l) => l.id)).toEqual([99])
+  expect(savedState?.people['u-dara']).toBe('Dara')
+  expect(savedState?.items.find((i) => i.id === 'a')?.updatedBy).toBe('u-dara')
 })

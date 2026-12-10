@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAccount } from '@/data/sync'
 import { openWeek } from '@/nbc/submissions'
 import { createMatItem, createMatSection, deleteMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput, NewMatSectionInput } from './api'
@@ -32,6 +33,7 @@ const DELTA_OVERLAP_MS = 10_000
 const HIDDEN_REFRESH_MS = 5 * 60_000
 // Switching back to a package synced within this window uses memory directly without firing another Supabase RPC (D-94).
 const FRESH_SWITCH_MS = 60_000
+const CACHE_WRITE_DEBOUNCE_MS = 600
 
 function request<T>(req: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
@@ -39,18 +41,35 @@ function request<T>(req: IDBRequest<T>) {
     req.onerror = () => reject(req.error)
   })
 }
-async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {
+let dbPromise: Promise<IDBDatabase> | null = null
+function openDb(): Promise<IDBDatabase> {
+  if (dbPromise) return dbPromise
   const open = indexedDB.open(DB_NAME, DB_VERSION)
   open.onupgradeneeded = (e) => {
     const db = open.result
     if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE)
     else if (e.oldVersion < DB_VERSION) open.transaction?.objectStore(STORE).clear()
   }
-  const db = await request(open)
+  const p = request(open).then((db) => {
+    const reset = () => { if (dbPromise === p) dbPromise = null }
+    db.onversionchange = () => { db.close(); reset() }
+    db.onclose = reset
+    db.onerror = reset
+    return db
+  }, (err) => {
+    if (dbPromise === p) dbPromise = null
+    throw err
+  })
+  dbPromise = p
+  return p
+}
+async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {
+  const db = await openDb()
   try {
     return await request(run(db.transaction(STORE, mode).objectStore(STORE)))
-  } finally {
-    db.close()
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'InvalidStateError') dbPromise = null
+    throw err
   }
 }
 
@@ -88,6 +107,80 @@ async function writeCache(pkg: Pkg, state: MatState) {
   } catch {
     // As above.
   }
+}
+
+// Debounced IndexedDB persistence so rapid edits coalesce into one write, with guaranteed flush on hide/unload.
+const pendingCacheWrites = new Map<Pkg, { state: MatState; timer: ReturnType<typeof setTimeout> }>()
+function flushCacheWrite(pkg?: Pkg) {
+  if (pkg !== undefined) {
+    const pending = pendingCacheWrites.get(pkg)
+    if (!pending) return
+    clearTimeout(pending.timer)
+    pendingCacheWrites.delete(pkg)
+    void writeCache(pkg, pending.state)
+    return
+  }
+  for (const [k, pending] of pendingCacheWrites) {
+    clearTimeout(pending.timer)
+    pendingCacheWrites.delete(k)
+    void writeCache(k, pending.state)
+  }
+}
+function scheduleWriteCache(pkg: Pkg, state: MatState) {
+  if (devDataset()) return
+  const existing = pendingCacheWrites.get(pkg)
+  if (existing) clearTimeout(existing.timer)
+  const timer = setTimeout(() => {
+    pendingCacheWrites.delete(pkg)
+    void writeCache(pkg, state)
+  }, CACHE_WRITE_DEBOUNCE_MS)
+  pendingCacheWrites.set(pkg, { state, timer })
+}
+if (typeof addEventListener === 'function') {
+  addEventListener('pagehide', () => flushCacheWrite())
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushCacheWrite()
+  })
+}
+
+// Module-level memory cache so switching tabs (Overview <-> Material List) and projects (BP02 <-> BP03 <-> BP04)
+// renders synchronously with zero skeleton flash, zero IDB re-read, and honors FRESH_SWITCH_MS (D-94).
+let memoryUserId: string | null = useAccount.getState().session?.user?.id ?? null
+const moduleMemory: Partial<Record<Pkg, MatState>> = {}
+const moduleSyncedAtMs: Partial<Record<Pkg, number>> = {}
+const moduleSyncedAtIso: Partial<Record<Pkg, string>> = {}
+
+function clearModuleMemory() {
+  for (const k of Object.keys(moduleMemory) as Pkg[]) delete moduleMemory[k]
+  for (const k of Object.keys(moduleSyncedAtMs) as Pkg[]) delete moduleSyncedAtMs[k]
+  for (const k of Object.keys(moduleSyncedAtIso) as Pkg[]) delete moduleSyncedAtIso[k]
+  for (const [k, pending] of pendingCacheWrites) {
+    clearTimeout(pending.timer)
+    pendingCacheWrites.delete(k)
+  }
+}
+
+useAccount.subscribe((account) => {
+  const nextUserId = account.session?.user?.id ?? null
+  if (nextUserId === memoryUserId) return
+  const hadUser = memoryUserId !== null
+  memoryUserId = nextUserId
+  if (hadUser || nextUserId === null) clearModuleMemory()
+})
+
+/** Resets module-level Material List cache and pending cache writes (for unit test isolation). */
+export function resetMatCacheForTests() {
+  clearModuleMemory()
+  memoryUserId = useAccount.getState().session?.user?.id ?? null
+}
+
+function isFreshPackage(pkg: Pkg): boolean {
+  const cached = moduleMemory[pkg]
+  if (!cached) return false
+  const lastSync = moduleSyncedAtMs[pkg] ?? 0
+  return Date.now() - lastSync < FRESH_SWITCH_MS && cached.week === openWeek()
 }
 
 function overlapSince(syncedAt: string) {
@@ -150,6 +243,25 @@ function withoutRows(state: MatState, ids: readonly string[]): MatState {
     remarkBy: Object.fromEntries(Object.entries(state.remarkBy).filter(([k]) => keep(k))),
     log: state.log.filter((l) => !gone.has(l.itemId)),
   }
+}
+function isEmptyDelta(base: MatState | null, loaded: MatPackage): boolean {
+  if (!base || base.week !== loaded.week) return false
+  if (loaded.items.length > 0 || loaded.remarks.length > 0) return false
+  if (loaded.removed && loaded.removed.length > 0) {
+    const gone = new Set(loaded.removed)
+    if (base.items.some((i) => gone.has(i.id))) return false
+  }
+  if (loaded.log && loaded.log.length > 0) return false
+  const since = new Date(Date.parse(loaded.now) - LOG_DAYS * 864e5).toISOString()
+  const liveIds = loaded.logIds ? new Set(loaded.logIds) : null
+  if (!base.log.every((l) => l.at > since && (!liveIds || liveIds.has(l.id)))) return false
+  const people = loaded.people
+  if (people) {
+    for (const [k, v] of Object.entries(people)) {
+      if (base.people[k] !== v) return false
+    }
+  }
+  return true
 }
 function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
   const sameWeek = !!base && base.week === loaded.week
@@ -254,17 +366,19 @@ function withRemark(state: MatState, key: string, body: string | undefined): Mat
 }
 
 export function useMat(pkg: Pkg) {
-  // Keep each visited package in state so switching BP03 <-> BP04 renders synchronously without flashing a skeleton,
-  // never renders the previous package's rows under the new key, and skips redundant Supabase RPCs while fresh (D-94).
-  const [byPkg, setByPkg] = useState<Partial<Record<Pkg, MatState>>>({})
-  const state = byPkg[pkg] ?? null
-  const [loading, setLoading] = useState(true)
+  // Keep each visited package in module memory so switching BP02 <-> BP03 <-> BP04 or Overview <-> Material List
+  // renders synchronously without flashing a skeleton, never renders the previous package's rows under the new key,
+  // and skips redundant Supabase RPCs while fresh (D-94).
+  const [byPkg, setByPkg] = useState<Partial<Record<Pkg, MatState>>>(() => {
+    const warm = moduleMemory[pkg]
+    return warm ? { [pkg]: warm } : {}
+  })
+  const state = byPkg[pkg] ?? moduleMemory[pkg] ?? null
+  const [loading, setLoading] = useState(() => !isFreshPackage(pkg))
   const [error, setError] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   // The latest state, read by async code without waiting for a render.
-  const current = useRef<MatState | null>(null)
-  const memory = useRef<Partial<Record<Pkg, MatState>>>({})
-  const syncedAtMs = useRef<Partial<Record<Pkg, number>>>({})
+  const current = useRef<MatState | null>(moduleMemory[pkg] ?? null)
   const live = useRef(pkg)
   // Optimistic writes by cell or remark, applied again over every load so that a load which
   // started before a save committed cannot put the old value back on screen. An entry is
@@ -277,7 +391,7 @@ export function useMat(pkg: Pkg) {
   const commit = useCallback((next: MatState) => {
     const active = live.current
     current.current = next
-    memory.current[active] = next
+    moduleMemory[active] = next
     setByPkg((prev) => prev[active] === next ? prev : { ...prev, [active]: next })
   }, [])
 
@@ -292,19 +406,28 @@ export function useMat(pkg: Pkg) {
         if (cached && !current.current) commit(cached)
       }
       const base = current.current
-      const since = base ? overlapSince(base.syncedAt) : null
+      const since = base ? overlapSince(moduleSyncedAtIso[pkg] ?? base.syncedAt) : null
       const seq = ++fetches.current
       const loaded = await fetchPackage(pkg, since, base?.week === openWeek() ? since : null)
       if (stale()) return
-      let next = applyLoad(current.current, loaded)
       for (const [key, entry] of pending.current) {
         if (entry.ackedAt !== null && seq > entry.ackedAt) pending.current.delete(key)
-        else next = entry.apply(next)
       }
-      syncedAtMs.current[pkg] = Date.now()
+      if (isEmptyDelta(current.current, loaded)) {
+        moduleSyncedAtMs[pkg] = Date.now()
+        moduleSyncedAtIso[pkg] = loaded.now
+        setError(null)
+        return
+      }
+      let next = applyLoad(current.current, loaded)
+      for (const entry of pending.current.values()) {
+        next = entry.apply(next)
+      }
+      moduleSyncedAtMs[pkg] = Date.now()
+      moduleSyncedAtIso[pkg] = loaded.now
       commit(next)
       setError(null)
-      void writeCache(pkg, next)
+      scheduleWriteCache(pkg, next)
     } catch (e) {
       if (!stale()) setError(e instanceof Error ? e.message : 'Could not load the material list.')
     } finally {
@@ -359,7 +482,7 @@ export function useMat(pkg: Pkg) {
       void refresh()
       throw err
     } finally {
-      if (live.current === pkg && current.current) void writeCache(pkg, current.current)
+      if (live.current === pkg && current.current) scheduleWriteCache(pkg, current.current)
     }
   }, [pkg, commit, loaded, inOrder, refresh])
 
@@ -372,30 +495,44 @@ export function useMat(pkg: Pkg) {
 
   const setCell = useCallback(async (id: string, cell: FieldKey, value: FieldValue) => {
     const saved = await edit(id, [fieldPart(id, cell, value, editsOf(id)[cell])], () => saveCell(id, cell, value))
-    if (saved?.log || saved?.net) commit(withSaved(loaded(), saved))
-  }, [edit, fieldPart, editsOf, commit, loaded])
+    if (saved?.log || saved?.net) {
+      const next = withSaved(loaded(), saved)
+      commit(next)
+      if (live.current === pkg) scheduleWriteCache(pkg, next)
+    }
+  }, [pkg, edit, fieldPart, editsOf, commit, loaded])
 
   const setFields = useCallback(async (id: string, patch: Partial<Record<FieldKey, FieldValue>>) => {
     const keys = Object.keys(patch) as FieldKey[]
     if (keys.length === 0) return undefined
     const edits = editsOf(id)
     const saved = await edit(id, keys.map((k) => fieldPart(id, k, patch[k], edits[k])), () => saveFields(id, patch))
-    if (saved?.log || saved?.net) commit(withSaved(loaded(), saved))
+    if (saved?.log || saved?.net) {
+      const next = withSaved(loaded(), saved)
+      commit(next)
+      if (live.current === pkg) scheduleWriteCache(pkg, next)
+    }
     return saved?.log
-  }, [edit, fieldPart, editsOf, commit, loaded])
+  }, [pkg, edit, fieldPart, editsOf, commit, loaded])
 
   const setRemark = useCallback(async (id: string, team: Team, body: string) => {
     const week = loaded().week
     const key = remarkKey(id, team, week)
     const before = loaded().remarks[key]
     const saved = await edit(id, [{ key: `remark:${key}`, apply: (s) => withRemark(s, key, body), restore: (s) => withRemark(s, key, before) }], () => saveRemark(id, team, body))
-    if (saved?.log || saved?.net) commit(withSaved(loaded(), saved, key))
+    if (saved?.log || saved?.net) {
+      const next = withSaved(loaded(), saved, key)
+      commit(next)
+      if (live.current === pkg) scheduleWriteCache(pkg, next)
+    }
     if (saved.week !== week) {
       // The server filed it under its new week: take the copy off the old week and reload.
-      commit(withRemark(loaded(), key, before))
+      const next = withRemark(loaded(), key, before)
+      commit(next)
+      if (live.current === pkg) scheduleWriteCache(pkg, next)
       await refresh()
     }
-  }, [edit, loaded, commit, refresh])
+  }, [pkg, edit, loaded, commit, refresh])
 
   /** Reverts one activity entry cleanly: puts `before` back and removes the log row without writing a second activity entry. */
   const revertLog = useCallback(async (entry: MatLog) => {
@@ -415,11 +552,13 @@ export function useMat(pkg: Pkg) {
       const res = await edit(id, parts, () => revertLogEntry(entry.id))
       if (res?.edits) {
         const cur = loaded()
-        commit({
+        const next: MatState = {
           ...cur,
           log: cur.log.filter((l) => l.id !== entry.id),
           items: cur.items.map((item) => item.id === id ? { ...item, edits: res.edits!, updatedAt: res.updatedAt } : item),
-        })
+        }
+        commit(next)
+        if (live.current === pkg) scheduleWriteCache(pkg, next)
       }
       return
     }
@@ -434,7 +573,7 @@ export function useMat(pkg: Pkg) {
       { key: `remark:${key}`, apply: (s) => withRemark(s, key, nextBody), restore: (s) => withRemark(s, key, prevBody) },
       { key: `log:${entry.id}`, apply: removeLog, restore: restoreLog },
     ], () => revertLogEntry(entry.id))
-  }, [edit, fieldPart, editsOf, loaded, commit])
+  }, [pkg, edit, fieldPart, editsOf, loaded, commit])
 
   /** Reverts every edit and note made this week on one sheet back to their start-of-week values (D-100). */
   const resetWeek = useCallback(async (sheet: Extract<Sheet, 'id' | 'mep'>) => {
@@ -456,7 +595,7 @@ export function useMat(pkg: Pkg) {
     const log = cur.log.filter((l) => !(sheetItemIds.has(l.itemId) && Date.parse(l.at) >= weekStartMs))
     const next: MatState = { ...cur, items, remarks, log }
     commit(next)
-    void writeCache(pkg, next)
+    scheduleWriteCache(pkg, next)
     return res
   }, [pkg, loaded, commit])
 
@@ -484,7 +623,7 @@ export function useMat(pkg: Pkg) {
     const log = cur.log.filter((l) => !(l.itemId === id && Date.parse(l.at) >= weekStartMs))
     const next: MatState = { ...cur, items, remarks, log }
     commit(next)
-    void writeCache(pkg, next)
+    scheduleWriteCache(pkg, next)
     return res
   }, [pkg, inOrder, loaded, commit])
 
@@ -496,7 +635,7 @@ export function useMat(pkg: Pkg) {
     let nextState: MatState = { ...cur, items: nextItems }
     nextState = withSaved(nextState, created)
     commit(nextState)
-    void writeCache(pkg, nextState)
+    scheduleWriteCache(pkg, nextState)
     return inserted
   }, [pkg, loaded, commit])
 
@@ -507,7 +646,7 @@ export function useMat(pkg: Pkg) {
     const { items: nextItems, inserted } = insertIntoSheet(cur.items, input.sheet, input.parentId, created.section)
     const nextState: MatState = { ...cur, items: nextItems }
     commit(nextState)
-    void writeCache(pkg, nextState)
+    scheduleWriteCache(pkg, nextState)
     return inserted
   }, [pkg, loaded, commit])
 
@@ -516,16 +655,18 @@ export function useMat(pkg: Pkg) {
     await inOrder(id, () => deleteMatItem(id))
     const next = withoutRows(loaded(), [id])
     commit(next)
-    void writeCache(pkg, next)
+    scheduleWriteCache(pkg, next)
   }, [pkg, inOrder, loaded, commit])
 
   useEffect(() => {
     live.current = pkg
     pending.current.clear()
-    const cached = memory.current[pkg] ?? null
+    const cached = moduleMemory[pkg] ?? null
     current.current = cached
-    const lastSync = syncedAtMs.current[pkg] ?? 0
-    if (cached && Date.now() - lastSync < FRESH_SWITCH_MS && cached.week === openWeek()) {
+    if (cached) {
+      setByPkg((prev) => prev[pkg] === cached ? prev : { ...prev, [pkg]: cached })
+    }
+    if (isFreshPackage(pkg)) {
       setError(null)
       if (loads.current === 0) setLoading(false)
       return

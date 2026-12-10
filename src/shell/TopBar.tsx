@@ -57,13 +57,24 @@ export function useSyncView() {
   return { online, sync, offline, state, tone, text, icon, retry }
 }
 
+function retrySync() {
+  void import('@/data/sync').then(({ syncWorkspace }) => syncWorkspace(false))
+}
+
+export function shouldShowTopBar(crumb: Crumb, bp: Breakpoint, syncFailed: boolean): boolean {
+  const persistent = bp === 'expanded' || bp === 'large'
+  if (!persistent || syncFailed) return true
+  const hideSearch = crumb.parent === 'Projects Progress' || (!crumb.parent && crumb.label === 'Settings')
+  return !hideSearch
+}
+
 export function TopBar({ crumb, bp }: { crumb: Crumb; bp: Breakpoint }) {
   // Project Progress (with its Material List tab) and Settings keep search on the keyboard shortcut and omit the bar on desktop
   // unless sync fails: a bar holding only a search icon left an empty band above their headings.
   const hideSearch = crumb.parent === 'Projects Progress' || (!crumb.parent && crumb.label === 'Settings')
-  const { sync, tone, retry } = useSyncView()
-  const syncFailed = sync.kind === 'error'
-  const { setDrawerOpen } = useShell()
+  const errorReason = useWorkspace((s) => (s.sync.kind === 'error' ? s.sync.reason : null))
+  const syncFailed = errorReason !== null
+  const setDrawerOpen = useShell((s) => s.setDrawerOpen)
   const persistent = bp === 'expanded' || bp === 'large'
   const showSidebarToggle = !persistent
   const showSearch = !hideSearch
@@ -91,16 +102,16 @@ export function TopBar({ crumb, bp }: { crumb: Crumb; bp: Breakpoint }) {
             <span
               className="sync-pill"
               role="status"
-              data-tone={tone}
+              data-tone="error"
               data-state="error"
-              title={sync.reason}
-              aria-label={`Sync failed: ${sync.reason}`}
+              title={errorReason}
+              aria-label={`Sync failed: ${errorReason}`}
               data-testid="sync-pill"
             >
               <span className="sync-pill-icon" aria-hidden="true">
                 <SyncGlyph state="error" size={17} />
               </span>
-              <button type="button" className="sync-retry" onClick={retry}>
+              <button type="button" className="sync-retry" onClick={retrySync}>
                 Retry
               </button>
             </span>

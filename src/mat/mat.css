@@ -6,9 +6,12 @@ html[data-mat] .canvas { padding-block: 0; }
   --mat-head-group: var(--pp-band);
   --mat-head-work: var(--pp-l1);
   --mat-row-hover: #f8f8f8;
-  /* Hover crosshair, the Project Progress washes: the column under the pointer, and the cell where row and column meet. */
+  /* Hover crosshair, solid fills avoid gradient repaints across 40 cells per mouse move. */
   --mat-col-wash: var(--pp-col-wash, rgb(0 0 0 / 0.02));
   --mat-cross-wash: rgb(0 0 0 / 0.045);
+  --mat-col-fill: #fafafa;
+  --mat-cross-fill: #f0f0f0;
+  --mat-head-hot: #e8eaed;
   display: flex; flex-direction: column; gap: var(--space-12); min-width: 0;
   height: calc(100dvh - var(--h-topbar) - var(--safe-top));
   padding: var(--space-24) var(--space-32);

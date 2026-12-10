@@ -113,12 +113,11 @@ html[data-nbc] .canvas { padding-top: 0; }
 
 /* Expanded editors keep their mounted content and use the whole workspace. */
 .nbc-expand-editor { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border-subtle); background: var(--bg-raised); border-radius: 8px; min-height: 32px; padding: 0 11px; font-size: 12px; font-weight: 500; }
-.shell:has(:is(.nbc-update,.nbc-activities-page)[data-expanded=true]) { --sidebar-col: 0px; }
-.shell:has(:is(.nbc-update,.nbc-activities-page)[data-expanded=true]) :is(.sidebar-slot, .tabbar) { display: none; }
-.nbc-project:has(:is(.nbc-update,.nbc-activities-page)[data-expanded=true]) > :is(.nbc-project-header, .nbc-tabs) { display: none; }
-.nbc-project:has(.nbc-activities-page[data-expanded=true]) { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); padding: 10px 24px; gap: 6px; }
-.nbc-project:has(.nbc-update[data-expanded=true]) { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); padding: 10px 24px; gap: 6px; }
-.canvas:has(.nbc-activities-page[data-expanded=true]) { padding-bottom: 0; }
+html[data-nbc-expanded] .shell { --sidebar-col: 0px; }
+html[data-nbc-expanded] .shell :is(.sidebar-slot, .tabbar) { display: none; }
+html[data-nbc-expanded] .nbc-project > :is(.nbc-project-header, .nbc-tabs) { display: none; }
+html[data-nbc-expanded] .nbc-project { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); padding: 10px 24px; gap: 6px; }
+html[data-nbc-expanded] .canvas { padding-bottom: 0; }
 .nbc-activities-page[data-expanded=true], .nbc-activities-page[data-expanded=true] > .nbc-activities { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .nbc-activities-page[data-expanded=true] .nbc-activities > .nbc-wbs-scroll { flex: 1; max-height: none; min-height: 8rem; border-radius: 12px; }
 .nbc-activities-page[data-expanded=true] .nbc-activities > :not(.nbc-wbs-scroll) { flex-shrink: 0; }

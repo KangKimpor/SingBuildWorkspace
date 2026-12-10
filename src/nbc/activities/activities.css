@@ -15,9 +15,9 @@
 .nbc-activities > .nbc-wbs-scroll { max-height: calc(100dvh - 18.5rem); }
 /* Wider than a phone, Project Progress is one screen: the table takes the height that is left and the counter and legend sit at the bottom, as on Update Progress. */
 @media (min-width: 768px) {
-  .nbc-project:has(.nbc-activities > .nbc-wbs-scroll) { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); }
-  .canvas:has(.nbc-activities > .nbc-wbs-scroll) { padding-bottom: 0; }
-  .nbc-project:has(.nbc-activities > .nbc-wbs-scroll) .nbc-activities-page, .nbc-project:has(.nbc-activities > .nbc-wbs-scroll) .nbc-activities { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  html[data-nbc-activities-table] .nbc-project { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); }
+  html[data-nbc-activities-table] .canvas { padding-bottom: 0; }
+  html[data-nbc-activities-table] .nbc-project .nbc-activities-page, html[data-nbc-activities-table] .nbc-project .nbc-activities { display: flex; flex: 1; flex-direction: column; min-height: 0; }
   .nbc-activities > .nbc-wbs-scroll { flex: 1 1 auto; max-height: none; min-height: 8rem; }
   .nbc-activities > :not(.nbc-wbs-scroll) { flex-shrink: 0; }
 }

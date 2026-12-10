@@ -1,6 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
@@ -33,7 +32,6 @@ export default defineConfig({
   },
   plugins: [
     react(),
-    tailwindcss(),
     versionManifestPlugin(buildVersion),
     VitePWA({
       registerType: 'prompt',
@@ -65,8 +63,24 @@ export default defineConfig({
       workbox: {
         clientsClaim: true,
         // Never precache HTML or version.json so every refresh/open fetches the newest entry document from the network.
+        // Heavy on-demand chunks (PageEditor/BlockNote/emoji data, XLSX exports, Kanban board, QuickAdd, Design, unused brand assets)
+        // stay network-fetched on demand rather than inflating post-paint SW precache bandwidth.
         globPatterns: ['**/*.{js,css,svg,png,webmanifest,woff2}'],
-        globIgnores: ['**/index.html', '**/version.json'],
+        globIgnores: [
+          '**/index.html',
+          '**/version.json',
+          '**/ExportWorkbook*',
+          '**/workbookExport*',
+          '**/Design*',
+          '**/ProjectBoard*',
+          '**/QuickAdd*',
+          '**/task-rules*',
+          '**/PageEditor*',
+          '**/native-*',
+          '**/module-*',
+          '**/Avatar-*',
+          '**/brand/logo.{png,svg}',
+        ],
         navigateFallback: null,
         cleanupOutdatedCaches: true,
       },

@@ -195,19 +195,54 @@ export function computeSheetAverages(rows: MatItem[]): { sheet: Record<string, n
   }
 
   // BP02 (data.avg 'children'): each direct sub-section counts as one value. Last first, so inner sections are ready.
+  const secPosArr = sections.map((s) => s.pos)
   for (let i = sections.length - 1; i >= 0; i--) {
     const sec = sections[i]!
     if (sec.data.avg !== 'children') continue
     const end = sec.data.end ?? Infinity
-    const inside = sections.filter((s) => s.pos > sec.pos && s.pos <= end)
-    const covered = (pos: number, by: MatItem) => pos > by.pos && pos <= (by.data.end ?? by.pos)
-    const direct = inside.filter((s) => !inside.some((o) => o !== s && covered(s.pos, o)))
-    const own = items.filter((item) => item.pos > sec.pos && item.pos <= end && !inside.some((s) => covered(item.pos, s)))
+    const secStart = upperBound(secPosArr, sec.pos)
+    const secEndIdx = end === Infinity ? sections.length : upperBound(secPosArr, end)
+    const direct: MatItem[] = []
+    let maxDirectEnd = -Infinity
+    let pendingEnd = -Infinity
+    let prevPos = -Infinity
+    for (let j = secStart; j < secEndIdx; j++) {
+      const s = sections[j]!
+      if (s.pos > prevPos) {
+        if (pendingEnd > maxDirectEnd) maxDirectEnd = pendingEnd
+        prevPos = s.pos
+      }
+      if (s.pos > maxDirectEnd) direct.push(s)
+      const se = s.data.end ?? s.pos
+      if (se > pendingEnd) pendingEnd = se
+    }
+    const itemStart = upperBound(posArr, sec.pos)
+    const itemEndIdx = end === Infinity ? nItems : upperBound(posArr, end)
+    const own: MatItem[] = []
+    let maxSubEnd = -Infinity
+    let sj = secStart
+    for (let k = itemStart; k < itemEndIdx; k++) {
+      const item = items[k]!
+      while (sj < secEndIdx && sections[sj]!.pos < item.pos) {
+        const se = sections[sj]!.data.end ?? sections[sj]!.pos
+        if (se > maxSubEnd) maxSubEnd = se
+        sj++
+      }
+      if (item.pos > maxSubEnd) own.push(item)
+    }
     const avg: Record<string, number | null> = {}
     for (const cell of PCT_CELLS) {
-      const values = [...own.map((item) => effective(item)[cell]), ...direct.map((s) => byId.get(s.id)![cell])]
-        .filter((value): value is number => typeof value === 'number')
-      avg[cell] = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
+      let sum = 0
+      let cnt = 0
+      for (const item of own) {
+        const v = effective(item)[cell]
+        if (typeof v === 'number') { sum += v; cnt++ }
+      }
+      for (const s of direct) {
+        const v = byId.get(s.id)![cell]
+        if (typeof v === 'number') { sum += v; cnt++ }
+      }
+      avg[cell] = cnt > 0 ? sum / cnt : null
     }
     byId.set(sec.id, avg)
   }
@@ -262,10 +297,15 @@ export function markPatchValue(item: MatItem, next: MatData['mark'] | ''): strin
   return val === src ? null : val
 }
 
+const DAYS_IN_MONTH = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
 function validCalendarDate(year: number, month: number, day: number): boolean {
-  if (month < 1 || month > 12 || day < 1 || day > 31) return false
-  const dt = new Date(Date.UTC(year, month - 1, day))
-  return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day
+  if (month < 1 || month > 12 || day < 1) return false
+  if (month === 2) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+    return day <= (leap ? 29 : 28)
+  }
+  return day <= DAYS_IN_MONTH[month]!
 }
 
 /** True when `value` is a real calendar date formatted as YYYY-MM-DD. */

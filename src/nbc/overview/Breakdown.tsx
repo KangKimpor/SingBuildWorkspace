@@ -18,9 +18,12 @@ export function breakdownRows(field: BreakdownField, activities: NbcActivity[], 
   return [...groups].map(([name, list]) => ({ name, ...summarize(list, previous) })).sort((a, b) => a.progress - b.progress || a.name.localeCompare(b.name))
 }
 
+export type BreakdownRow = ReturnType<typeof breakdownRows>[number]
+
 /** Progress grouped by one activity attribute, furthest behind first. Each row opens the filtered Progress tab. With `limit`, the rest wait behind "Show all". */
-export function Breakdown({ field, activities, previous, tags, limit }: { field: BreakdownField; activities: NbcActivity[]; previous: Map<string, number>; tags: Map<string, Tags>; limit?: number }) {
-  const rows = useMemo(() => breakdownRows(field, activities, previous, tags), [field, activities, previous, tags])
+export function Breakdown({ field, activities, previous, tags, limit, rows: precomputed }: { field: BreakdownField; activities: NbcActivity[]; previous: Map<string, number>; tags: Map<string, Tags>; limit?: number; rows?: BreakdownRow[] }) {
+  const computed = useMemo(() => (precomputed ? null : breakdownRows(field, activities, previous, tags)), [precomputed, field, activities, previous, tags])
+  const rows = precomputed ?? computed!
   const [all, setAll] = useState(false), cut = !all && limit !== undefined && rows.length > limit
   return <section className="nbc-breakdown" aria-label={TITLES[field]}>
     <h3>{TITLES[field]}</h3>

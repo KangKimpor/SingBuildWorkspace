@@ -24,9 +24,14 @@ export function HandlerTable({ projectId, activities, submissions, now }: { proj
     const weights = new Map<string, number>(), mine = new Map<string, NbcActivity[]>()
     for (const a of activities) { weights.set(a.id, a.globalWeight); const list = mine.get(a.handler); if (list) list.push(a); else mine.set(a.handler, [a]) }
     const shares = new Map([...mine].map(([h, list]) => [h, summarize(list)]))
-    // Project weight held by activities with no listed handler; normally none, so the footer only mentions it when it exists.
-    const unassigned = [...shares].filter(([h]) => !(projectHandlers(projectId) as readonly string[]).includes(h)).reduce((sum, [, s]) => sum + s.weight, 0)
-    return { total: summarize(activities).contribution, shares, weights, unassigned }
+    const known = new Set<string>(projectHandlers(projectId))
+    let total = 0, unassigned = 0
+    for (const [h, s] of shares) {
+      total += s.contribution
+      // Project weight held by activities with no listed handler; normally none, so the footer only mentions it when it exists.
+      if (!known.has(h)) unassigned += s.weight
+    }
+    return { total, shares, weights, unassigned }
   }, [activities, projectId])
   const flip = (set: ReadonlySet<string>, key: string) => { const next = new Set(set); if (next.has(key)) next.delete(key); else next.add(key); return next }
   const find = (handler: Handler, week: string) => submissions.find((s) => s.handler === handler && s.weekStart === week)
@@ -81,6 +86,6 @@ export function HandlerTable({ projectId, activities, submissions, now }: { proj
       })}</tbody></table></div>
     <footer className="nbc-handler-footer"><div><span>Total contribution</span><strong>{percent(total)}</strong></div><progress max={1} value={total} aria-label="Total project contribution"/><p>{percent(Math.max(0, 1 - total))} of the project remains.{unassigned > 1e-9 ? ` ${percent(unassigned)} of the project has no handler yet.` : ''}</p></footer>
     {error && <p className="form-error" role="alert">{error}</p>}
-    <SubmissionPeek submission={peek} activities={activities} now={now} onClose={() => setPeek(null)}/>
+    {peek && <SubmissionPeek submission={peek} activities={activities} now={now} onClose={() => setPeek(null)}/>}
   </section>
 }

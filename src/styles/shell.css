@@ -163,7 +163,7 @@
   display: flex;
   flex-direction: column;
 }
-.main:not(:has(> .topbar, > .ptopbar)) {
+.main[data-topbar='none'] {
   --h-topbar: 0px;
   --nbc-tabs-top: 12px;
 }
@@ -350,7 +350,7 @@
   box-shadow: none;
   border-bottom: 1px solid var(--border-subtle);
 }
-.ptopbar:has(> .ptopbar-back) {
+.ptopbar[data-back] {
   padding-left: max(var(--space-4), var(--safe-left));
 }
 .ptopbar .ibtn {

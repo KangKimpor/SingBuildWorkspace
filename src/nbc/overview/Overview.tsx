@@ -40,10 +40,11 @@ export default function Overview({ project, activities, submissions, summaries, 
   const plan = projectPlan(project.id)
   const planned = plan ? plannedProgress(today, plan.points) : null, gap = planned === null ? null : overall - planned, days = plan ? daysToCompletion(today, plan.completion) : null
   const deadline = deadlineNote(current, now)
-  // Phones name the furthest-behind row on the closed breakdown; the roll-up runs only there.
-  const behind = useMemo(() => phone ? breakdownRows(shown, activities, baseline, tags)[0]?.name ?? '' : '', [phone, shown, activities, baseline, tags])
+  const rows = useMemo(() => breakdownRows(shown, activities, baseline, tags), [shown, activities, baseline, tags])
+  // Phones name the furthest-behind row on the closed breakdown; reuse the single memoized roll-up.
+  const behind = phone ? rows[0]?.name ?? '' : ''
   const seg = groups.length > 1 && <div className="nbc-seg" role="group" aria-label="Breakdown grouping">{groups.map(([key, label]) => <button key={key} aria-pressed={shown === key} onClick={() => setGroup(key)}>{label}</button>)}</div>
-  const breakdown = (limit?: number) => <div className="nbc-breakdowns"><Breakdown field={shown} activities={activities} previous={baseline} tags={tags} limit={limit}/></div>
+  const breakdown = (limit?: number) => <div className="nbc-breakdowns"><Breakdown field={shown} activities={activities} previous={baseline} tags={tags} rows={rows} limit={limit}/></div>
   // Phone notes stay on one line in a half-width tile.
   const note = (long: string, short: string) => phone ? short : long
   return <div className="nbc-overview">

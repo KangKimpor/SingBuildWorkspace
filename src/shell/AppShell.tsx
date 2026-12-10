@@ -1,10 +1,10 @@
 import '@/styles/stitch.css'
-import '@/styles/phone.css'
 import {
   lazy,
   Suspense,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -26,8 +26,8 @@ const SidebarContent = lazy(() =>
   import('./SidebarContent').then((module) => ({ default: module.SidebarContent })),
 )
 import { TabBar } from './TabBar'
-import { PhoneTopBar } from './PhoneTopBar'
-import { TopBar } from './TopBar'
+const PhoneTopBar = lazy(() => import('./PhoneTopBar'))
+import { shouldShowTopBar, TopBar } from './TopBar'
 import { useCrumb } from './routes'
 import { breakpointFor, useShell } from './store'
 const WorkspaceOverlays = lazy(() =>
@@ -61,10 +61,12 @@ export function AppShell() {
     (state) =>
       !!(state.commandOpen || state.toast),
   )
-  const hasReminders = useWorkspace(
-    (s) =>
-      s.tasks.some((t) => t.reminder && !t.deletedAt && t.status !== 'Done'),
+  const tasks = useWorkspace((s) => s.tasks)
+  const hasReminders = useMemo(
+    () => tasks.some((t) => t.reminder && !t.deletedAt && t.status !== 'Done'),
+    [tasks],
   )
+  const syncFailed = useWorkspace((s) => s.sync.kind === 'error')
   const scope = useWorkspace((s) => s.scope)
   const lastScope = useRef(scope)
   const root = useRef<HTMLDivElement>(null)
@@ -75,15 +77,21 @@ export function AppShell() {
     if (lastScope.current !== scope) { lastScope.current = scope; navigate('/', { replace: true }) }
   }, [scope, navigate])
   const crumb = useCrumb(pathname)
-  const shell = useShell()
+  const sidebarOpen = useShell((s) => s.sidebarOpen)
+  const sidebarWidth = useShell((s) => s.sidebarWidth)
+  const drawerOpen = useShell((s) => s.drawerOpen)
+  const sheet = useShell((s) => s.sheet)
+  const setDrawerOpen = useShell((s) => s.setDrawerOpen)
+  const setSheet = useShell((s) => s.setSheet)
   const persistent = bp === 'expanded' || bp === 'large'
   const phone = bp === 'compact'
+  const hasTopBar = phone || shouldShowTopBar(crumb, bp, syncFailed)
   // On phones the bottom bar exists only inside a progress project, as that project's views.
   const projectTabs = phone && projectPath.test(pathname)
   const [overlaysReady, setOverlaysReady] = useState(false)
   useEffect(() => {
-    if (shell.drawerOpen || shell.sheet) setOverlaysReady(true)
-  }, [shell.drawerOpen, shell.sheet])
+    if (drawerOpen || sheet) setOverlaysReady(true)
+  }, [drawerOpen, sheet])
 
   useEffect(() => {
     const el = root.current
@@ -146,7 +154,6 @@ export function AppShell() {
   }, [])
 
   // Overlays that do not exist at this breakpoint close when the breakpoint changes.
-  const { setDrawerOpen, setSheet } = shell
   useEffect(() => {
     if (bp !== 'medium') setDrawerOpen(false)
     if (bp !== 'compact') setSheet(null)
@@ -191,9 +198,9 @@ export function AppShell() {
       ref={root}
       className="shell"
       data-bp={bp}
-      data-sidebar={shell.sidebarOpen ? 'open' : 'closed'}
+      data-sidebar={sidebarOpen ? 'open' : 'closed'}
       data-tabbar={projectTabs || undefined}
-      style={{ ['--sidebar-w' as string]: `${shell.sidebarWidth}px` }}
+      style={{ ['--sidebar-w' as string]: `${sidebarWidth}px` }}
     >
       <a className="skip" href="#main">
         Skip to content
@@ -205,8 +212,14 @@ export function AppShell() {
       )}
       {persistent ? <Suspense fallback={null}><Sidebar /></Suspense> : null}
 
-      <div className="main">
-        {phone ? <PhoneTopBar crumb={crumb} /> : <TopBar crumb={crumb} bp={bp} />}
+      <div className="main" data-topbar={hasTopBar ? 'present' : 'none'}>
+        {phone ? (
+          <Suspense fallback={null}>
+            <PhoneTopBar crumb={crumb} />
+          </Suspense>
+        ) : (
+          <TopBar crumb={crumb} bp={bp} />
+        )}
         <main id="main" tabIndex={-1} className="canvas">
           <Outlet context={crumb.meta} />
         </main>
@@ -227,10 +240,10 @@ export function AppShell() {
               side="left"
               className="drawer"
               title="Sidebar"
-              open={shell.drawerOpen}
-              onOpenChange={shell.setDrawerOpen}
+              open={drawerOpen}
+              onOpenChange={setDrawerOpen}
             >
-              <SidebarContent onNavigate={() => shell.setDrawerOpen(false)} />
+              <SidebarContent onNavigate={() => setDrawerOpen(false)} />
             </SideSheet>
           </>
         ) : null}
@@ -239,12 +252,12 @@ export function AppShell() {
           <>
             {overlaysReady && (
               <BottomSheet
-                open={shell.sheet !== null}
-                onOpenChange={(o) => !o && shell.setSheet(null)}
+                open={sheet !== null}
+                onOpenChange={(o) => !o && setSheet(null)}
                 title="Quick add"
               >
                 <Suspense fallback={<p>Loading quick add…</p>}>
-                  <QuickAdd onDone={() => shell.setSheet(null)} />
+                  <QuickAdd onDone={() => setSheet(null)} />
                 </Suspense>
               </BottomSheet>
             )}
@@ -254,12 +267,12 @@ export function AppShell() {
           <SideSheet
             side="right"
             className="rsheet"
-            open={shell.sheet !== null}
-            onOpenChange={(open) => !open && shell.setSheet(null)}
+            open={sheet !== null}
+            onOpenChange={(open) => !open && setSheet(null)}
             title="Quick add"
           >
             <Suspense fallback={<p>Loading quick add…</p>}>
-              <QuickAdd onDone={() => shell.setSheet(null)} />
+              <QuickAdd onDone={() => setSheet(null)} />
             </Suspense>
           </SideSheet>
         )}

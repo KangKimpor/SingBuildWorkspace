@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { handlerComplete } from '../handlers'
-import { canUpdate, changedEntries, submissionId } from '../submissions'
+import { submissionId } from '../submissions'
 import { projectHandlers } from '../types'
 import { Avatar, HandlerChanged } from '../ui/Avatar'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
@@ -10,22 +10,35 @@ interface Props { projectId: string; week: string; activities: NbcActivity[]; su
 /** First step of Update Progress: say who you are before any activity can be edited. */
 export function HandlerGate({ projectId, week, activities, submissions, onChoose }: Props) {
   const [picked, setPicked] = useState<Handler | null>(null)
+  const items = useMemo(() => {
+    const owners = projectHandlers(projectId)
+    const counts = new Map<string, number>()
+    for (const a of activities) {
+      if (a.editable) counts.set(a.handler, (counts.get(a.handler) ?? 0) + 1)
+    }
+    const subById = new Map<string, NbcSubmission>()
+    for (const s of submissions) subById.set(s.id, s)
+    return owners.map((h) => {
+      const submission = subById.get(submissionId(projectId, week, h))
+      const complete = handlerComplete(activities, h)
+      const count = counts.get(h) ?? 0
+      const moved = !!submission && submission.entries.some((e) => Math.abs(e.progress - e.previous) > 1e-12)
+      const status = complete ? 'Complete' : submission?.status === 'confirmed' ? 'Updated' : submission?.status === 'draft' && moved ? 'Draft' : 'Not yet'
+      return { handler: h, complete, count, moved, status }
+    })
+  }, [activities, submissions, projectId, week])
+
   return <div className="nbc-gate">
     <h2>Who is updating?</h2>
     <div className="nbc-gate-list" role="group" aria-label="Handler">
-      {projectHandlers(projectId).map((h) => {
-        const submission = submissions.find((s) => s.id === submissionId(projectId, week, h))
-        const complete = handlerComplete(activities, h)
-        const count = activities.filter((a) => canUpdate(a, h)).length
-        const moved = !!submission && changedEntries(submission.entries).length > 0
-        const status = complete ? 'Complete' : submission?.status === 'confirmed' ? 'Updated' : submission?.status === 'draft' && moved ? 'Draft' : 'Not yet'
-        return <button key={h} aria-pressed={picked === h} disabled={complete} onClick={() => setPicked(h)}>
+      {items.map(({ handler: h, complete, count, moved, status }) => (
+        <button key={h} aria-pressed={picked === h} disabled={complete} onClick={() => setPicked(h)}>
           <span className="nbc-radio" aria-hidden="true"/>
           <Avatar name={h} size="lg"/>
           <span className="nbc-gate-name"><strong>{h}{moved && <> <HandlerChanged/></>}</strong><small>{count} activities</small></span>
           <span className="nbc-pill" data-status={status}>{status}</span>
         </button>
-      })}
+      ))}
     </div>
     <button className="btn-accent nbc-gate-go" disabled={!picked} onClick={() => picked && onChoose(picked)}>{picked ? `Continue as ${picked}` : 'Choose a handler'}</button>
   </div>

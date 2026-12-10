@@ -2,7 +2,7 @@ import { effective, effectiveCol, effectiveImages, effectiveMark, formatCell, fo
 import { batchesOf } from './stage'
 import { remarkKey } from './store'
 import { MARK_LABELS, PCT_CELLS, QTY_CELLS } from './types'
-import type { Batch, CellKey, ColKey, ImageSet, MatItem, Scalar } from './types'
+import type { Batch, CellKey, ColKey, ImageSet, MatEdits, MatItem, Scalar } from './types'
 
 const CELL_KEYS: ReadonlySet<string> = new Set<string>([...QTY_CELLS, ...PCT_CELLS])
 const IMAGE_KEYS: ReadonlySet<string> = new Set<string>(['image', 'sample'])
@@ -10,6 +10,7 @@ const IMAGE_KEYS: ReadonlySet<string> = new Set<string>(['image', 'sample'])
 const REMARK_COLUMNS = [['purchase', 'purchase-now'], ['pm', 'pm-now']] as const
 
 const NONE: ReadonlySet<string> = new Set()
+const EMPTY_EDITS: MatEdits = Object.freeze({})
 
 const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i])
 /** Blank (`null`) and `0` represent the same zero quantity/percentage, so reverting back to 0 clears the Changed mark. */
@@ -46,7 +47,7 @@ function fieldDiffsOf(item: MatItem, week: string): FieldDiffCache {
   if (hit && hit.week === week) return hit
   const fields: string[] = []
   if (item.changedWeek === week) {
-    const base: MatItem = { ...item, edits: item.weekEdits ?? {} }
+    const base: MatItem = { ...item, edits: item.weekEdits ?? EMPTY_EDITS }
     const keys = new Set([...Object.keys(item.edits), ...Object.keys(base.edits)])
     const now = effective(item)
     const then = keys.size ? effective(base) : now
@@ -101,7 +102,7 @@ export function changedCells(items: MatItem[], remarks: Record<string, string>, 
 /** Formatted value a changed cell held at the start of the week (`weekEdits`), for the indicator tooltip. */
 export function previousCellValue(item: MatItem, colKey: string): string {
   if (colKey === 'purchase-now' || colKey === 'pm-now') return 'Empty'
-  const base: MatItem = { ...item, edits: item.weekEdits ?? {} }
+  const base: MatItem = { ...item, edits: item.weekEdits ?? EMPTY_EDITS }
   if (CELL_KEYS.has(colKey)) {
     return formatCell(colKey as CellKey, effective(base)[colKey as CellKey]) || 'Empty'
   }

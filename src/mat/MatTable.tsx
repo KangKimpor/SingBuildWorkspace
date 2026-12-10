@@ -199,7 +199,7 @@ function MatImg({ srcRef, alt }: { srcRef: string; alt: string }) {
   const [failed, setFailed] = useState<string | null>(null)
   if (src && failed === src) return <span className="mat-img-missing" title="Photo could not be loaded"><ImageOff size={14} aria-hidden="true"/></span>
   if (!src) return <span className="mat-img-loading" aria-hidden="true"/>
-  return <img loading="lazy" src={src} alt={alt} onError={() => setFailed(src)}/>
+  return <img loading="lazy" decoding="async" width={30} height={30} src={src} alt={alt} onError={() => setFailed(src)}/>
 }
 
 /** Thumbnails a picture cell shows before folding the rest into a "+N" tile. */
@@ -224,7 +224,7 @@ export function MatPictureDialog({
 /** Full-size picture that fades in once decoded; keyed by src so each new picture starts hidden. */
 function FadeInImg({ src, alt }: { src: string; alt: string }) {
   const [loaded, setLoaded] = useState(false)
-  return <img src={src} alt={alt} data-loaded={loaded} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)}/>
+  return <img decoding="async" src={src} alt={alt} data-loaded={loaded} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)}/>
 }
 
 function PictureDialogBody({
@@ -543,6 +543,8 @@ export interface MatTableProps {
   onRemark: OnRemark
   /** Items to keep while a search or filter is on; a section stays while any of its items is kept. */
   match?: ((item: MatItem) => boolean) | null
+  /** Pre-filtered matching item ids (avoids re-running `match` inside MatTable when parent already filtered). */
+  matchedIds?: ReadonlySet<string> | null
   caption: string
   collapsed?: ReadonlySet<string>
   onToggle?: (id: string) => void
@@ -560,6 +562,7 @@ export const MatTable = memo(function MatTable({
   onCell,
   onRemark,
   match = null,
+  matchedIds = null,
   caption,
   collapsed: controlledCollapsed,
   onToggle: controlledToggle,
@@ -632,19 +635,30 @@ export const MatTable = memo(function MatTable({
   const sums = useMemo(() => computeSheetAverages(items), [items])
 
   // Crosshair, as in Project Progress: hovering a material cell washes its whole column and its header, the row hover marks
-  // the row, and the cell under the pointer gets both. One style rule per hovered column, so virtualised rows that mount
-  // while the pointer rests still pick it up, and no row re-renders.
-  const hotStyle = useRef<HTMLStyleElement>(null), hot = useRef(-1)
+  // the row, and the cell under the pointer gets both. Mutate CSSStyleSheet rules directly with solid fills (avoiding
+  // `<style>.textContent` reparsing and linear-gradient repaints) so virtualised rows pick it up with zero React re-renders.
+  const hotStyle = useRef<HTMLStyleElement>(null), tableRef = useRef<HTMLTableElement>(null), hot = useRef(-1)
   useEffect(() => {
     const el = scrollRef.current
     const mark = (index: number) => {
-      if (index === hot.current || !hotStyle.current) return
+      if (index === hot.current) return
       hot.current = index
       const key = index >= 0 ? viewConfig.columns[index]?.key : undefined
-      hotStyle.current.textContent = key === undefined ? '' : [
-        `.mat-table tbody tr[data-item] > :nth-child(${index + 1}), .mat-table thead th[data-col="${CSS.escape(key)}"] { background-image: linear-gradient(var(--mat-col-wash), var(--mat-col-wash)); }`,
-        `.mat-table tbody tr[data-item]:hover > :nth-child(${index + 1}) { background-image: linear-gradient(var(--mat-cross-wash), var(--mat-cross-wash)); }`,
-      ].join('\n')
+      if (tableRef.current) {
+        if (key === undefined) delete tableRef.current.dataset.hotCol
+        else tableRef.current.dataset.hotCol = key
+      }
+      const sheet = hotStyle.current?.sheet
+      if (!sheet) return
+      while (sheet.cssRules.length > 0) sheet.deleteRule(0)
+      if (key === undefined) return
+      try {
+        sheet.insertRule(`.mat-table tbody tr[data-item] > :nth-child(${index + 1}) { background-color: var(--mat-col-fill); }`, 0)
+        sheet.insertRule(`.mat-table tbody tr[data-item]:hover > :nth-child(${index + 1}) { background-color: var(--mat-cross-fill); }`, 1)
+        sheet.insertRule(`.mat-table thead th[data-col="${CSS.escape(key)}"][data-col] { background-color: var(--mat-head-hot); }`, 2)
+      } catch {
+        // Ignore CSSOM insertRule failures in stripped headless environments.
+      }
     }
     hot.current = -2
     mark(-1)
@@ -661,11 +675,18 @@ export const MatTable = memo(function MatTable({
 
   const rows = useMemo(() => {
     let matchedPos: number[] | null = null
-    if (match) {
+    let keptIds: ReadonlySet<string> | null = matchedIds
+    if (keptIds || match) {
       matchedPos = []
+      const localIds = keptIds ? null : new Set<string>()
       for (const r of items) {
-        if (r.kind === 'item' && match(r)) matchedPos.push(r.pos)
+        if (r.kind !== 'item') continue
+        if (keptIds ? keptIds.has(r.id) : match!(r)) {
+          matchedPos.push(r.pos)
+          localIds?.add(r.id)
+        }
       }
+      if (localIds) keptIds = localIds
       for (let i = 1; i < matchedPos.length; i++) {
         if (matchedPos[i]! < matchedPos[i - 1]!) { matchedPos.sort((a, b) => a - b); break }
       }
@@ -676,7 +697,7 @@ export const MatTable = memo(function MatTable({
       const row = items[i]!
       if (row.pos <= hiddenTo) continue
       if (row.kind === 'item') {
-        if (match && !match(row)) continue
+        if (keptIds && !keptIds.has(row.id)) continue
       } else if (row.kind === 'section' && matchedPos) {
         const end = sectionEnd(items, row, i)
         if (!hasPosInRange(matchedPos, row.pos, end)) continue
@@ -685,7 +706,7 @@ export const MatTable = memo(function MatTable({
       if (row.kind === 'section' && collapsed.has(row.id)) hiddenTo = sectionEnd(items, row, i)
     }
     return shown
-  }, [items, match, collapsed])
+  }, [items, match, matchedIds, collapsed])
 
   const virtual = rows.length > VIRTUAL_THRESHOLD
   // oxlint-disable-next-line react/incompatible-library -- React Compiler is not enabled; this virtualizer is not memoized.
@@ -695,7 +716,7 @@ export const MatTable = memo(function MatTable({
     getItemKey: (index) => rows[index]!.id,
     estimateSize: () => ROW_HEIGHT,
     measureElement: (el) => el.getBoundingClientRect().height || ROW_HEIGHT,
-    overscan: 10,
+    overscan: 6,
     initialRect: { width: 1200, height: 800 },
     useFlushSync: false,
   })
@@ -815,16 +836,25 @@ export const MatTable = memo(function MatTable({
 
   const [frozenTrail, setFrozenTrail] = useState<Crumb[]>([])
   const frozenKeyRef = useRef('')
-  const syncFrozen = useCallback(() => {
+  const lastScrollTopRef = useRef(-1)
+  const syncFrozen = useCallback((force = false) => {
     const el = scrollRef.current
-    if (!el || rows.length === 0 || el.scrollTop <= 2) {
+    if (!el || rows.length === 0) {
+      lastScrollTopRef.current = -1
+      if (frozenKeyRef.current) { frozenKeyRef.current = ''; setFrozenTrail([]) }
+      return
+    }
+    const scrollTop = virtual ? (virtualizer.scrollOffset ?? el.scrollTop) : el.scrollTop
+    if (!force && scrollTop === lastScrollTopRef.current) return
+    lastScrollTopRef.current = scrollTop
+    if (scrollTop <= 2) {
       if (frozenKeyRef.current) { frozenKeyRef.current = ''; setFrozenTrail([]) }
       return
     }
     const CTX_H = 32
     let next: Crumb[] = []
     if (virtual) {
-      const targetY = el.scrollTop + CTX_H
+      const targetY = scrollTop + CTX_H
       const v = virtualizer.getVirtualItems().find((it) => it.end > targetY)
       if (v) next = ancestorsOf[v.index] ?? []
     } else {
@@ -848,7 +878,7 @@ export const MatTable = memo(function MatTable({
     }
   }, [rows, virtual, virtualizer, ancestorsOf, headHeight])
 
-  useLayoutEffect(() => { syncFrozen() }, [syncFrozen])
+  useLayoutEffect(() => { syncFrozen(true) }, [syncFrozen])
 
   const jumpToSection = useCallback((id: string, index: number) => {
     if (virtual) { virtualizer.scrollToIndex(index, { align: 'start' }); return }
@@ -872,7 +902,7 @@ export const MatTable = memo(function MatTable({
   return <div className="mat-scroll-wrap">
     <div className="mat-scroll" ref={scrollRef} onScroll={onScroll}>
       <style ref={hotStyle}/>
-      <table className="mat-table" style={{ width: viewConfig.width }}>
+      <table ref={tableRef} className="mat-table" style={{ width: viewConfig.width }}>
         <caption className="sr-only">{caption}</caption>
         {viewConfig.groups.map((run, i) => <colgroup key={i}>{run.columns.map((c) => <col key={c.key} style={{ width: c.width }}/>)}</colgroup>)}
         <thead ref={headRef}>

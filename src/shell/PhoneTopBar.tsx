@@ -1,3 +1,4 @@
+import '@/styles/phone.css'
 import { ChevronLeft, Search, Settings, X } from '@/components/icons'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -52,7 +53,13 @@ export function PhoneTopBar({ crumb }: { crumb: Crumb }) {
   const searching = !!search && (searchAt === pathname || search.value !== '')
 
   return (
-    <Glass as="header" material="thin" className="ptopbar" data-searching={searching || undefined}>
+    <Glass
+      as="header"
+      material="thin"
+      className="ptopbar"
+      data-searching={searching || undefined}
+      data-back={!searching && header.back ? 'true' : undefined}
+    >
       {searching ? (
         <>
           <Search {...ic} className="ptopbar-search-icon" />
@@ -102,3 +109,5 @@ export function PhoneTopBar({ crumb }: { crumb: Crumb }) {
     </Glass>
   )
 }
+
+export default PhoneTopBar

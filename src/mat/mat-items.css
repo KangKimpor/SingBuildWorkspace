@@ -37,12 +37,8 @@
 .mi :is(.mi-card, .mi-chip, .mi-menu, .mi-btn, .mi-cell, .mi-pipe-stages button):active { transform: scale(0.97); }
 .mi-spacer { flex: 1; }
 .mi-faint { color: var(--mi-ink-3); }
-.mi-muted { color: var(--mi-ink-2); }
 .mi-small { font-size: 12px; }
-.mi-late { color: var(--mi-red); font-weight: 600; }
-.mi-soon { color: var(--mi-orange); font-weight: 600; }
-.mi-early { color: var(--mi-green); }
-.mi-num, .mi-count, .mi-qty, .mi-card-v, .mi-qcell input { font-variant-numeric: tabular-nums; }
+.mi-card-v, .mi-qcell input { font-variant-numeric: tabular-nums; }
 
 /* Stage colors: one hue per stage, text >= 4.5:1 on its tint. */
 /* Stage hues (D-64), vivid like the reference capsules; labels take a deeper shade of the same hue for contrast. */
@@ -115,7 +111,6 @@
 .mi-card[data-attn='consultant'] .mi-dot { background: #d9a300; }
 .mi-card[data-attn='quiet'] .mi-dot { background: #8e8e93; }
 .mi-card-v { font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -0.025em; }
-.mi-card-d { font-size: 11.5px; color: var(--mi-ink-3); }
 .mi-pipe { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px; min-width: 0; border: 1px solid var(--border-subtle); border-radius: 20px; background: var(--bg-raised, #fff); box-shadow: 0 2px 6px rgb(0 0 0 / 0.02), 0 12px 32px rgb(0 0 0 / 0.02); }
 .mi-pipe-h { display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
 .mi-pipe-h b { font-weight: 600; color: var(--mi-ink-2); }
@@ -165,7 +160,6 @@
 /* `.mi button`, `.mi-pop button` and `.mi-panel button` set color: inherit, which out-ranked these blue text buttons. */
 .mi :is(.mi-link, .mi-revert) { color: var(--mi-blue); }
 .mi-link:hover { text-decoration: underline; text-underline-offset: 2px; }
-.mi-count { font-size: 12px; color: var(--mi-ink-3); }
 
 /* List: one grid shared by the header and every row. Scrolls horizontally inside the card on medium desktops so both notes columns stay reachable without overflowing the page. */
 .mi-list { margin-top: 10px; overflow: clip; border: 1px solid var(--border-subtle); border-radius: 22px; background: var(--bg-raised, #fff); box-shadow: 0 2px 6px rgb(0 0 0 / 0.02), 0 12px 32px rgb(0 0 0 / 0.02); }
@@ -206,7 +200,6 @@
 /* Section headers follow the workbook's nesting: each level steps in by 20 px and gets a little quieter, so
    "1 Wall Finishing > 1.1 L23 Club Lounge > 1.1.1 Stone/Marble" reads as a tree. Only the chevron and title button toggle collapse (D-69). */
 .mi-gh { min-width: var(--mi-min); box-sizing: border-box; }
-.mi-row + .mi-gh { box-shadow: inset 0 0.5px 0 var(--mi-sep); }
 .mi-grp { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 4px 16px 4px calc(12px + var(--depth, 0) * 20px); box-sizing: border-box; font-size: 13px; font-weight: 600; letter-spacing: -0.005em; text-align: start; }
 .mi-grp-btn { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; padding: 4px 8px 4px 4px; margin: -4px 0 -4px -4px; border: 0; border-radius: 8px; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: start; cursor: pointer; }
 .mi-grp-btn:hover { background: var(--mi-fill); }
@@ -214,12 +207,9 @@
 .mi-list-body > .mi-gh:first-child .mi-grp { min-height: 40px; padding-top: 6px; }
 .mi-gh[data-depth='1'] .mi-grp { font-size: 13.5px; font-weight: 650; }
 .mi-gh:is([data-depth='2'], [data-depth='3']) .mi-grp { color: var(--mi-ink-2); }
-.mi-grp-l { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .mi-grp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mi-chev { flex: none; width: 16px; color: var(--mi-ink-3); transition: transform 250ms var(--mi-ease); }
 .mi-grp-btn[aria-expanded='false'] .mi-chev { transform: rotate(-90deg); }
-.mi-grp-meta { display: inline-flex; flex: none; align-items: baseline; gap: 10px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; }
-.mi-grp-late { font-size: 12px; font-weight: 600; color: var(--mi-red); }
 .mi-row { position: relative; min-height: 60px; padding-block: 8px; box-sizing: border-box; transition: background-color 120ms; }
 /* Spacers for the rows a virtualized List has not mounted (D-68); they replace content-visibility, which re-laid out rows on every scroll frame. */
 .mi-vpad { pointer-events: none; }
@@ -246,17 +236,12 @@
 .mi-cell { position: relative; display: block; width: calc(100% + 16px); min-width: 0; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; text-align: start; }
 .mi-cell:hover { background: var(--mi-fill); }
 .mi-cell[aria-expanded='true'] { background: var(--mi-fill-2); }
-.mi-cell.mi-inline { display: inline-flex; align-items: center; gap: 7px; width: auto; margin: 0; }
-.mi-next .mi-t { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; line-height: 18px; }
-.mi-next .mi-caret { flex: none; }
-.mi-next .mi-s { display: flex; align-items: baseline; }
 /* Due state as a small tinted label ahead of the plan date: "139d late · due 10 Jul", "In 5d · due 1 Dec". */
 .mi-due { font-weight: 600; white-space: nowrap; }
 .mi-due:not([data-tone]) { font-weight: 500; }
 .mi-due[data-tone='late'] { color: var(--mi-red); }
 .mi-due[data-tone='soon'] { color: var(--mi-orange); }
 .mi-due[data-tone='done'] { color: var(--mi-green); }
-.mi-next .mi-s { gap: 4px; }
 .mi-cell .mi-s { line-height: 17px; }
 .mi-qbar { display: flex; height: 4px; margin: 0; border-radius: 2px; background: var(--mi-fill-2); overflow: hidden; }
 .mi-qbar[data-large] { height: 10px; margin: 0; border-radius: 5px; }
@@ -265,24 +250,14 @@
 :is(.mi-qbar, .mi-legend) i[data-k='shd'] { background: var(--mi-blue); }
 :is(.mi-qbar, .mi-legend) i[data-k='po'] { background: rgb(0 102 204 / 0.25); }
 /* On site: the count first ("12 / 89 m2"), the bar under it, both on one left edge. */
-.mi-qty { display: flex; flex-direction: column; gap: 7px; }
-.mi-qty .mi-qbar { width: min(100%, 120px); }
-.mi-qty-v { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; font-size: 13px; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
-.mi-qty-v b { color: var(--mi-ink); font-weight: 600; }
-.mi-qty-v > span { white-space: pre; }
-.mi-qty-u { margin-inline-start: 4px; font-size: 12px; }
 .mi-who { display: flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap; min-width: 0; }
 .mi-who > span:not(.mi-av) { overflow: hidden; text-overflow: ellipsis; }
 .mi-av { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: hsl(var(--h) 62% 46%); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; }
 .mi-av[data-large] { width: 28px; height: 28px; font-size: 11px; }
 .mi-tx { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12.5px; color: var(--mi-ink); }
-.mi-by { display: block; margin-top: 1px; font-size: 11.5px; color: var(--mi-ink-3); }
 .mi-add { font-size: 12.5px; color: var(--mi-ink-3); opacity: 0.6; transition: opacity 120ms, color 120ms; }
 .mi-row:hover .mi-add, .mi-cell:focus-visible .mi-add { opacity: 1; }
 .mi-cell:hover .mi-add { color: var(--mi-blue); opacity: 1; }
-.mi-team { margin-inline-end: 5px; padding: 1px 5px; border-radius: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
-.mi-team[data-team='purchase'] { background: #e3f0ff; color: #0066cc; }
-.mi-team[data-team='pm'] { background: #f3e8fa; color: #8944ab; }
 .mi-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 10px; padding: 56px 16px; color: var(--mi-ink-2); text-align: center; border: 1px solid var(--border-subtle); border-radius: 22px; background: var(--bg-raised, #fff); box-shadow: 0 2px 6px rgb(0 0 0 / 0.02), 0 12px 32px rgb(0 0 0 / 0.02); }
 
 /* Board: one column per stage; cards lift and follow the pointer from where they were grabbed. */
@@ -324,9 +299,7 @@
 .mi-opt:is(:hover, :focus-visible) { outline: 0; background: var(--mi-accent); color: #fff; }
 .mi-opt:is(:hover, :focus-visible) :is(.mi-opt-h, .mi-faint) { color: rgb(255 255 255 / 0.8); }
 .mi-opt:is(:hover, :focus-visible) .mi-dot { box-shadow: 0 0 0 1.5px #fff; }
-.mi-opt-h { display: block; font-size: 12px; color: var(--mi-ink-3); }
 .mi-opt-chk { display: grid; place-items: center; width: 14px; margin-inline-start: auto; }
-.mi-sep { height: 0.5px; margin: 5px 8px; background: var(--mi-sep); }
 .mi-pad { display: block; padding: 6px 10px 10px; margin: 0; }
 .mi-l { display: block; margin: 2px 2px 6px; font-size: 12px; font-weight: 600; color: var(--mi-ink-2); }
 label.mi-l .mi-field { width: 100%; margin-top: 5px; }
@@ -335,10 +308,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-row2 { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .mi-row2 .mi-btn { height: 32px; }
 .mi-row2 .mi-field { flex: 1; }
-.mi-qchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
-.mi-qchips .mi-chip { height: 26px; padding: 0 10px; font-variant-numeric: tabular-nums; }
 .mi-pad > p.mi-small { margin: 0 2px; }
-.mi-pad .mi-sep { margin: 10px 0; }
 .mi-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 9px; background: var(--mi-fill); color: var(--mi-ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .mi-btn:hover:not(:disabled) { background: var(--mi-fill-2); }
 .mi-btn[data-primary] { background: var(--mi-accent); color: #fff; }
@@ -357,10 +327,10 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
   --mi-ease: cubic-bezier(0.32, 0.72, 0, 1);
   position: fixed; left: 50%; bottom: calc(22px + var(--safe-bottom)); z-index: 90; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; display: flex; align-items: center; gap: 12px;
   padding: 9px 9px 9px 15px; border-radius: 14px; background: rgb(29 29 31 / 0.88); color: #fff; font-size: 13px; min-height: 40px;
-  -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
   transform: translate(-50%, 16px) scale(0.97); opacity: 0; pointer-events: none; transition: transform 320ms var(--mi-ease), opacity 180ms;
 }
-.mi-toast[data-on] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.mi-toast[data-on] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
 .mi-toast button { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border: 0; border-radius: 9px; background: rgb(255 255 255 / 0.16); color: #8cc8ff; font: inherit; font-weight: 650; cursor: pointer; transition: background-color 120ms, transform 90ms ease-out; }
 .mi-toast button:active { transform: scale(0.97); }
 .mi-toast button:focus-visible { outline: 2px solid #8cc8ff; outline-offset: 1px; }
@@ -384,10 +354,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-ibtn { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: rgb(60 60 67 / 0.86); }
 .mi-ibtn:hover { background: rgb(118 118 128 / 0.08); }
 .mi-panel h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 6px 0 12px; font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
-.mi-ph-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 /* The owner sits on its own line; the button's padding is pulled back so the avatar lines up with the title. */
-.mi-ph-owner { display: flex; min-width: 0; margin: 8px 0 0 -8px; }
-.mi-ph-owner .mi-who { min-width: 0; max-width: calc(100% + 8px); }
 .mi-ph-meta { margin: 6px 0 0; }
 .mi-edge { height: 1px; opacity: 0; box-shadow: 0 0.5px 0 rgb(60 60 67 / 0.12); transition: opacity 200ms; }
 .mi-edge[data-on] { opacity: 1; }
@@ -396,61 +363,22 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-sec + .mi-sec { box-shadow: inset 0 0.5px 0 rgb(60 60 67 / 0.12); }
 .mi-sec h4 { display: flex; align-items: center; gap: 8px; min-height: 26px; margin: 0 0 10px; font-size: 12px; font-weight: 650; letter-spacing: 0.01em; color: rgb(60 60 67 / 0.72); }
 .mi-sec h4 .mi-faint { font-weight: 500; }
-.mi-nextcard { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 12px; background: #f5f5f7; }
-.mi-nextcard .mi-t { font-weight: 650; letter-spacing: -0.01em; }
-.mi-nextcard .mi-s { font-size: 12.5px; white-space: normal; }
 .mi-tl { margin: 0; padding: 0; list-style: none; }
-.mi-ms { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) 138px 80px; align-items: center; gap: 10px; padding: 6px 0; }
-.mi-ms:not(:last-child)::after { content: ''; position: absolute; left: 6px; top: 26px; bottom: -12px; width: 2px; background: rgb(60 60 67 / 0.12); }
-.mi-o { z-index: 1; display: grid; place-items: center; width: 14px; height: 14px; border: 2px solid rgb(60 60 67 / 0.22); border-radius: 50%; background: #fff; color: #fff; }
-:is(.mi-ms, .mi-tlp li)[data-state='done'] .mi-o { border-color: #248a3d; background: #248a3d; }
-:is(.mi-ms, .mi-tlp li)[data-state='late'] .mi-o { border-color: #d70015; background: #ffe8ea; }
-:is(.mi-ms, .mi-tlp li)[data-state='skip'] .mi-o { border-style: dashed; border-color: rgb(60 60 67 / 0.34); background: #fff; }
-.mi-ms .mi-t { font-size: 13px; font-weight: 600; }
-.mi-ms[data-state='skip'] .mi-t { color: var(--mi-ink-3); text-decoration: line-through; }
-.mi-ms .mi-s { white-space: normal; overflow-wrap: anywhere; }
-.mi-skip-btn { padding: 0; font-size: 12px; font-weight: 500; }
-.mi-var { font-size: 12px; text-align: end; white-space: nowrap; }
-.mi-date-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.mi-ms > .mi-date-wrap { display: flex; width: 138px; min-width: 0; }
-.mi-ms > .mi-date-wrap .mi-date-btn { flex: 1; min-width: 0; }
-.mi-ms > .mi-date-wrap[data-filled] .mi-date-btn { padding-inline-end: 26px; }
-.mi-date-btn { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; height: 28px; box-sizing: border-box; padding: 0 10px; border-radius: 7px; background: rgb(118 118 128 / 0.08); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
-.mi-date-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.mi-date-wrap[data-plain] .mi-date-btn { min-width: 0; height: auto; padding: 1px 4px; background: none; font-size: 12px; text-decoration: underline dotted rgb(60 60 67 / 0.35); text-underline-offset: 3px; }
-.mi-date-wrap:hover .mi-date-btn { background: rgb(118 118 128 / 0.14); }
-.mi-date-wrap:focus-within .mi-date-btn { background: #fff; box-shadow: 0 0 0 3px rgb(0 113 227 / 0.14), 0 0 0 1px #0071e3; }
-.mi-date-btn[data-empty] { color: rgb(60 60 67 / 0.72); }
-.mi-date-wrap .mi-date { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.mi-date-clear { position: absolute; right: 5px; top: 50%; margin-top: -9px; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: rgb(60 60 67 / 0.6); opacity: 0; }
-.mi-date-wrap:hover .mi-date-clear, .mi-date-clear:focus-visible { opacity: 1; }
-.mi-date-clear:hover { background: rgb(118 118 128 / 0.14); }
-.mi-date { width: 128px; padding: 4px 8px; border: 0; border-radius: 7px; background: rgb(118 118 128 / 0.08); color: #1d1d1f; font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.mi-date[data-plain] { width: auto; padding: 1px 4px; background: none; color: inherit; font-size: 12px; }
-.mi-date:hover { background: rgb(118 118 128 / 0.14); }
-.mi .mi-date:focus { outline: 0; background: #fff; box-shadow: 0 0 0 3px rgb(0 113 227 / 0.14), 0 0 0 1px #0071e3; }
-.mi-date[data-empty] { color: rgb(60 60 67 / 0.72); }
 .mi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12px; color: rgb(60 60 67 / 0.86); font-variant-numeric: tabular-nums; }
 .mi-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .mi-legend i { width: 8px; height: 8px; border-radius: 50%; }
-.mi-recv { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; }
-.mi-recv .mi-btn { height: 32px; }
-.mi-recv .mi-field { width: 90px; background: rgb(118 118 128 / 0.08); }
 .mi-qgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .mi-qcell { padding: 8px 10px; border-radius: 10px; background: #f5f5f7; cursor: text; }
 .mi .mi-qcell:focus-within { background: #fff; box-shadow: 0 0 0 3px rgb(0 113 227 / 0.14), 0 0 0 1px #0071e3; }
 .mi-k { display: block; font-size: 11.5px; font-weight: 600; color: rgb(60 60 67 / 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mi-qcell input { width: 100%; padding: 0; border: 0; outline: 0; background: none; color: #1d1d1f; font: inherit; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .mi-panel .mi-compose { background: #f5f5f7; }
-.mi-cbar { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.mi-thread { margin-top: 6px; }
 .mi-wk { margin: 12px 0 4px; font-size: 11.5px; font-weight: 650; color: rgb(60 60 67 / 0.72); }
 .mi-b { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mi-kv { display: grid; gap: 8px; margin: 0; font-size: 13px; }
 .mi-kv > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; }
 .mi-kv dt { color: rgb(60 60 67 / 0.72); }
 .mi-kv dd { margin: 0; overflow-wrap: anywhere; }
-.mi-src { margin-top: 14px; }
 
 /* Narrow viewports drop the outer columns so the table fits without crowding; desktop widths keep all 8 columns inside .mi-list. */
 .mi-list, .mi-overview { container: mi / inline-size; }
@@ -459,7 +387,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 @container mi-page (max-width: 1300px) {
   .mi-search { flex-basis: 220px; min-width: 170px; }
   .mi-tb-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .mi-menu:has(> .mi-tb-l) { width: 32px; padding: 0; justify-content: center; }
+  .mi-menu.mi-expand-btn { width: 32px; padding: 0; justify-content: center; }
 }
 /* Medium widths (D-73): a narrower sidebar leaves the List about 1,150 to 1,340 px. Rather than scroll sideways, the
    Submission and Procurement capsules stack in one column (the rows are tall enough for two), and the header reads
@@ -498,15 +426,6 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 }
 
 /* Activity (D-58): who changed what, in the toolbar popover and in the panel. */
-.mi-act-opt { align-items: flex-start; }
-.mi-act-opt .mi-av { margin-top: 1px; }
-.mi-act-tx { display: flex; flex-direction: column; min-width: 0; }
-.mi-act-tx .mi-opt-h { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.mi-acts { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.mi-act { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 4px 0; font-size: 12.5px; color: rgb(60 60 67 / 0.86); }
-.mi-act b { font-weight: 600; color: #1d1d1f; }
-.mi-act time { font-size: 12px; color: rgb(60 60 67 / 0.72); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mi-note-by { margin: 8px 0 0; }
 
 /* Panel photos: every picture of the material at a size you can judge the finish from; each opens full size. */
 .mi-gallery { display: flex; gap: 8px; margin: 0 -20px; padding: 0 20px 4px; scroll-padding-inline: 20px; overflow-x: auto; list-style: none; scroll-snap-type: x proximity; scrollbar-width: thin; }
@@ -514,29 +433,9 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-gallery-btn { position: relative; display: grid; place-items: center; width: 112px; height: 112px; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: linear-gradient(135deg, #f0efec, #e2ded7); color: rgb(0 0 0 / 0.3); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.08); cursor: zoom-in; transition: transform 90ms ease-out; }
 .mi-gallery-btn:active { transform: scale(0.97); }
 .mi-gallery-btn img { width: 100%; height: 100%; object-fit: cover; }
-.mi-gallery-tag { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 5px; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 10.5px; font-weight: 600; }
 .mi .mi-thumb:not([data-empty]) { cursor: zoom-in; }
 
 /* Next step popover: one row per way the step can end, each with one-tap dates; then the step's plan date. */
-.mi-step-h { padding: 8px 10px 2px; }
-.mi-step-h b { display: block; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
-.mi-step-h span { display: block; margin-top: 2px; font-size: 12px; color: var(--mi-ink-3); }
-.mi-step-h span[data-tone='late'] { color: var(--mi-red); }
-.mi-step-act { display: grid; gap: 7px; padding: 8px 10px; }
-.mi-step-act + .mi-step-act { border-top: 0.5px solid var(--mi-sep); }
-.mi-step-act > b { font-size: 12.5px; font-weight: 600; }
-.mi-step-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.mi-step-when .mi-chip { height: 28px; padding: 0 11px; font-variant-numeric: tabular-nums; }
-.mi-step-when .mi-chip[data-primary] { background: var(--mi-accent); color: #fff; }
-.mi-step-when .mi-chip[data-primary]:hover { background: var(--mi-accent-press); }
-.mi-step-when .mi-chip small { margin-inline-start: 4px; font-size: 11px; font-weight: 500; opacity: 0.75; }
-.mi-pick { position: relative; display: inline-flex; }
-.mi-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.mi-pick:focus-within .mi-chip { box-shadow: 0 0 0 3px var(--mi-accent-soft), 0 0 0 1px var(--mi-accent); }
-.mi-step-plan { display: flex; align-items: center; gap: 8px; padding: 8px 10px 4px; font-size: 12.5px; color: var(--mi-ink-2); }
-.mi-step-plan .mi-field { flex: 1; }
-.mi-step-links { display: flex; gap: 2px; padding: 2px 4px 2px; }
-.mi-step-links .mi-link { height: 28px; font-size: 12.5px; }
 
 /* Apple pass (D-62): one type scale, symbols that follow the highlight, quieter separators. */
 .mi-opt:is(:hover, :focus-visible) .mi-sicon .b { fill: rgb(255 255 255 / 0.32); }
@@ -545,8 +444,6 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-col h3 .mi-sicon { margin-inline-end: -1px; }
 .mi-card-k { font-size: 13px; font-weight: 600; letter-spacing: -0.005em; }
 .mi-card-v { font-size: 28px; line-height: 1.1; letter-spacing: -0.03em; }
-.mi-card-d { font-size: 12px; }
-.mi-grp-late { font-size: inherit; }
 .mi-name .mi-t { font-size: 14px; }
 .mi-row::after { background: rgb(60 60 67 / 0.09); }
 .mi-kc { border: 1px solid var(--border-subtle); border-radius: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.03); }
@@ -560,17 +457,8 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 /* The step to do wraps to a second line instead of being cut ("Production and shipping"); the quantity boxes keep a
    little more room on their left so the two columns no longer run into each other (D-71). */
 .mi-c-qty { padding-inline-start: 6px; }
-.mi-time .mi-track { margin-bottom: 4px; }
 /* The panel's Timeline in a row of six points (D-66): green with a check when reached, a red ring when overdue, grey when pending. */
-.mi-track { position: relative; display: flex; justify-content: space-between; width: 150px; height: 13px; }
-.mi-track::before { content: ''; position: absolute; left: 6px; right: 6px; top: 5.5px; height: 2px; border-radius: 1px; background: rgb(60 60 67 / 0.16); }
-.mi-track i { position: relative; display: grid; place-items: center; width: 13px; height: 13px; box-sizing: border-box; border: 2px solid rgb(60 60 67 / 0.24); border-radius: 50%; background: #fff; color: #fff; }
-.mi-track i[data-state='done'] { border-color: var(--mi-green); background: var(--mi-green); }
-.mi-track i[data-state='late'] { border-color: var(--mi-red); }
-.mi-track i[data-state='skip'] { border-style: dashed; border-color: rgb(60 60 67 / 0.34); background: #fff; }
 .mi-time .mi-s { display: flex; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
-.mi-time-l { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 17px; color: var(--mi-ink); overflow-wrap: anywhere; }
-.mi-time-k { margin-inline-end: 5px; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--mi-ink-3); }
 
 /* Quantity column (D-69): a 2×2 grid so every label ("Total by BOQ", "Approved SHD") and full value read cleanly without clipping. */
 .mi-qstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
@@ -586,22 +474,17 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 [data-set='image'] { --set: #0066cc; }
 [data-set='sample'] { --set: #248a3d; }
 .mi-photos { display: grid; gap: 14px; }
-.mi-photo-set h4 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
 .mi-photo-k { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; letter-spacing: -0.005em; color: var(--mi-ink); text-transform: none; }
 .mi-photo-k::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--set); }
-.mi-photo-set h4 .mi-faint { font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; }
 .mi-gallery-btn[data-set] { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--set) 70%, transparent); }
 
 /* Activity: each change can be reverted after a confirmation. */
-.mi-act-row { display: flex; align-items: center; gap: 6px; padding-inline-end: 4px; }
-.mi-act-row .mi-opt { flex: 1; min-width: 0; }
 .mi-revert { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 26px; padding: 0 10px 0 8px; border: 0; border-radius: 999px; background: rgb(118 118 128 / 0.1); color: var(--mi-blue); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .mi-revert:hover, .mi-revert:focus-visible { background: rgb(0 113 227 / 0.12); }
 @media (hover: hover) {
   :is(.mi-act-row, .mi-act) .mi-revert { opacity: 0; transition: opacity 120ms; }
   :is(.mi-act-row, .mi-act):is(:hover, :focus-within) .mi-revert { opacity: 1; }
 }
-.mi-pop-foot { margin-top: 4px; padding-top: 8px; border-top: 0.5px solid var(--mi-sep); }
 
 /* Revert confirmation. It renders in a portal, outside .mi, so it carries the few tokens it uses. */
 .mi-confirm-scrim { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 0.24); }
@@ -632,33 +515,12 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-qunit { margin-inline-start: 3px; font-size: 10.5px; font-style: normal; font-weight: 500; color: var(--mi-ink-3); }
 
 /* Notes column (D-66): a Purchase block and a PM block, each listing this week, last week and the week before when written. */
-.mi-notes { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.mi-nt { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
-.mi-nt > .mi-team { flex: none; margin: 1px 0 0; }
-.mi-nl-list { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.mi-nl { overflow: hidden; font-size: 12.5px; line-height: 17px; color: var(--mi-ink-2); white-space: nowrap; text-overflow: ellipsis; }
-.mi-nl[data-week='now'] { color: var(--mi-ink); }
 /* A lone note gets two lines; several stay one line each. */
-.mi-nl:only-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-.mi-ship { justify-self: start; padding-inline: 10px; font-size: 12.5px; }
 .mi-qbox[data-text] b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 11.5px; line-height: 14px; white-space: normal; overflow-wrap: anywhere; }
 
 /* Timeline popover (D-67): the panel's steps, a pending one opens to mark it reached. */
-.mi-tlp { margin: 0; padding: 2px 4px 4px; list-style: none; }
-.mi-tlp li { position: relative; }
-.mi-tlp-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; text-align: start; }
-.mi-tlp-row:not(:disabled):hover, .mi-tlp li[data-open] > .mi-tlp-row { background: var(--mi-fill); }
-.mi-tlp-row:disabled { cursor: default; opacity: 1; }
-.mi-tlp-t { font-size: 13px; font-weight: 600; }
-.mi-tlp li[data-state='done'] .mi-tlp-t { color: var(--mi-ink-2); font-weight: 500; }
-.mi-tlp li[data-state='skip'] .mi-tlp-t { color: var(--mi-ink-3); font-weight: 500; text-decoration: line-through; }
-.mi-tlp .mi-due { font-size: 12px; text-align: end; white-space: nowrap; }
-.mi-tlp .mi-due:not([data-tone]) { color: var(--mi-ink-3); font-weight: 500; }
-.mi-tlp .mi-due[data-tone='done'] { color: var(--mi-ink-3); font-weight: 500; }
-.mi-tlp .mi-o { width: 14px; height: 14px; }
 .mi-kc-step { color: var(--mi-ink); font-weight: 600; }
 /* A plan date nobody has set is red, so it is not forgotten. */
-.mi-ms .mi-date-wrap[data-plain] .mi-date-btn[data-empty] { color: var(--mi-red); font-weight: 600; text-decoration-color: rgb(215 0 21 / 0.5); }
 .mi-fold { display: inline-flex; gap: 2px; }
 .mi-menu.mi-icon { width: 32px; padding: 0; justify-content: center; }
 /* Board card footer: the step and its state stacked on the right, wrapping rather than cut. */
@@ -667,42 +529,9 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-kc-f .mi-due { white-space: normal; text-align: end; }
 
 /* Step editor in the timeline popover (D-67): a card with one clear primary action, then the plan date. */
-.mi-tlp-act { display: grid; gap: 8px; margin: 2px 4px 8px 31px; padding: 12px; border-radius: 12px; background: rgb(118 118 128 / 0.07); }
-.mi-sa { display: grid; gap: 8px; }
-.mi-sa-h { display: grid; gap: 2px; }
-.mi-sa-h b { font-size: 12.5px; font-weight: 650; }
-.mi-sa-h span, .mi-sa-note { margin: 0; font-size: 12px; line-height: 1.35; color: var(--mi-ink-3); }
-.mi-sa-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.mi-sa-main, .mi-sa-btn { display: inline-flex; align-items: center; gap: 5px; height: 32px; box-sizing: border-box; padding: 0 11px; border: 0; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.mi-pop .mi-sa-main, .mi-sa-main { background: var(--mi-accent); color: #fff; }
-.mi-sa-main:hover { background: var(--mi-accent-press); }
-.mi-sa-main:disabled { opacity: 0.45; }
-.mi-sa-btn { background: #fff; color: var(--mi-ink); box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.16); }
-.mi-sa-btn:hover { background: rgb(118 118 128 / 0.08); }
-.mi-sa-main small, .mi-sa-btn small { margin-inline-start: 2px; font-size: 11.5px; font-weight: 500; opacity: 0.75; }
-.mi-pick:focus-within .mi-sa-btn { box-shadow: inset 0 0 0 1px var(--mi-accent), 0 0 0 3px var(--mi-accent-soft); }
-.mi-sa-alt { justify-self: start; height: auto; padding: 0; font-size: 12.5px; }
-.mi-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; border-top: 0.5px solid rgb(60 60 67 / 0.14); }
-.mi-plan-l { font-size: 12.5px; font-weight: 600; color: var(--mi-ink-2); }
-.mi-plan-field { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 12px; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.16); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mi-ink); }
-.mi-plan-field svg { color: var(--mi-ink-3); }
-.mi-plan-field[data-empty] { color: var(--mi-red); }
-.mi-plan-field input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.mi-plan-field:focus-within { box-shadow: inset 0 0 0 1px var(--mi-accent), 0 0 0 3px var(--mi-accent-soft); }
-.mi-plan-act { display: inline-flex; gap: 6px; margin-inline-start: auto; }
 /* The day buttons: "Done today" across the full width, Yesterday and Pick a date as an equal pair beneath it. */
-.mi-tlp-act .mi-sa-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.mi-tlp-act .mi-sa-row > .mi-sa-main:first-child { grid-column: 1 / -1; justify-content: center; height: 36px; font-size: 13.5px; }
-.mi-tlp-act .mi-sa-row > :is(.mi-sa-btn, .mi-pick) { justify-content: center; }
-.mi-tlp-act .mi-pick > .mi-sa-btn { width: 100%; justify-content: center; }
 
 /* Timeline popover is read-only but for plan dates (D-67). */
-.mi-tlp-hint { margin: 0 10px 4px; font-size: 12px; color: var(--mi-ink-3); }
-div.mi-tlp-row { cursor: default; }
-.mi-tlp-now { margin-inline-start: 6px; padding: 1px 6px; border-radius: 5px; background: rgb(0 113 227 / 0.1); color: var(--mi-blue); font-size: 10.5px; font-weight: 650; vertical-align: 1px; }
-.mi-tlp-act .mi-plan { padding-top: 0; border-top: 0; }
-.mi-tlp-skip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 0.5px solid rgb(60 60 67 / 0.14); }
-.mi-tlp-skip:first-child { padding-top: 0; border-top: 0; }
 
 /* Note popover (D-78): one team's note for this week. A title naming the team, the week and the material; a roomy editor
    that grows with the text; the keys and a pill Save; then the team's past notes folded into a row at the foot. */
@@ -746,9 +575,7 @@ div.mi-tlp-row { cursor: default; }
    pipeline card is tighter, so the list starts higher on the page. */
 .mi-overview { gap: 10px; margin: 2px 0 6px; }
 .mi-card { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 14px 10px 14px; border-radius: 14px; }
-.mi-card-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mi-card-k { font-size: 13px; line-height: 18px; white-space: nowrap; }
-.mi-card-d { overflow: hidden; font-size: 11.5px; line-height: 15px; white-space: nowrap; text-overflow: ellipsis; }
 .mi-card-v { flex: none; font-size: 24px; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .mi-card[data-zero]:not([aria-pressed='true']) .mi-card-v { color: var(--mi-ink-3); font-weight: 600; }
 .mi-pipe { gap: 7px; padding: 10px 14px 8px; border-radius: 14px; }
@@ -776,7 +603,7 @@ div.mi-tlp-row { cursor: default; }
 .mi-af-bar .mi-seg { display: flex; margin: 0; }
 .mi-af-bar .mi-seg button { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 5px; }
 .mi-af-n { font-size: 11px; font-weight: 500; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
-.mi-af-dh { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 14px 4px; background: rgb(252 252 253 / 0.94); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+.mi-af-dh { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 14px 4px; background: rgb(252 252 253 / 0.96);
   font-size: 11px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mi-ink-3); }
 .mi-panel .mi-af-dh { position: static; padding: 8px 0 2px; background: none; }
 .mi-af-list { display: grid; margin: 0; padding: 0 6px; list-style: none; }
@@ -852,7 +679,6 @@ div.mi-tlp-row { cursor: default; }
 .mi-tm-bar i[data-state='late'] { background: #ff3b30; }
 .mi-tm-bar i[data-state='skip'] { background: repeating-linear-gradient(135deg, rgb(118 118 128 / 0.3) 0 2px, rgb(118 118 128 / 0.08) 2px 4px); }
 .mi-tm-n { flex: none; min-width: 22px; font-size: 10.5px; font-weight: 600; line-height: 14px; color: var(--mi-ink-3); text-align: end; font-variant-numeric: tabular-nums; }
-.mi-tm-line { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 18px; font-size: 11.5px; line-height: 18px; color: var(--mi-ink-3); white-space: nowrap; }
 .mi-tm-d { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mi-tm-chip { flex: none; height: 18px; padding: 0 6px; border-radius: 5px; font-weight: 650; line-height: 18px; font-variant-numeric: tabular-nums; }
 .mi-tm-chip[data-tone='late'] { background: rgb(215 0 21 / 0.09); color: #c4000f; }
@@ -927,39 +753,6 @@ div.mi-tlp-row { cursor: default; }
 
 /* Panel timeline (D-82): a group per status, headed by its capsule. Each step is a dot, a title (what to do when it is the
    current step, with a "Now" tag), one line of plain words with editable dates, and a right-hand result. */
-.mi-tg { margin-top: 10px; }
-.mi-tg + .mi-tg { margin-top: 16px; }
-.mi-tg-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 4px; font-size: 11.5px; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase; color: var(--mi-ink-3); }
-.mi-tg-h .mi-stage { --r: 7px; gap: 4px; height: 22px; padding: 0 8px 0 4px; font-size: 11.5px; letter-spacing: -0.01em; text-transform: none; }
-.mi-tg-h .mi-stage .mi-sicon { width: 15px; height: 15px; }
-.mi-st-list { margin: 0; padding: 0; list-style: none; }
-.mi-st { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 8px 0; }
-.mi-st:not(:last-child)::after { content: ''; position: absolute; left: 6px; top: 28px; bottom: -8px; width: 2px; border-radius: 1px; background: rgb(60 60 67 / 0.12); }
-.mi-st[data-state='done']:not(:last-child)::after { background: #34c759; }
-.mi-st .mi-o { margin-top: 2px; }
-.mi-st[data-state='done'] .mi-o { border-color: #34c759; background: #34c759; }
-.mi-st[data-state='skip'] .mi-o { border-style: dashed; border-color: rgb(60 60 67 / 0.34); }
-.mi-st[data-state='now'] { --tm: var(--mi-accent); }
-.mi-st[data-tone='soon'] { --tm: #ff9500; }
-.mi-st[data-tone='late'] { --tm: #ff3b30; }
-.mi-st[data-state='now'] .mi-o { border: 4px solid var(--tm); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm) 20%, transparent); }
-.mi-st-main { display: grid; gap: 2px; min-width: 0; }
-.mi-st-t { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; line-height: 18px; letter-spacing: -0.01em; color: var(--mi-ink); }
-.mi-st[data-state='next'] .mi-st-t { color: var(--mi-ink-3); font-weight: 500; }
-.mi-st[data-state='skip'] .mi-st-t { color: var(--mi-ink-3); font-weight: 500; text-decoration: line-through; text-decoration-color: rgb(60 60 67 / 0.35); }
-.mi-st-now { height: 17px; padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, var(--tm) 12%, #fff); color: color-mix(in srgb, var(--tm) 80%, #000); font-size: 10.5px; font-weight: 700; line-height: 17px; letter-spacing: 0.02em; text-transform: uppercase; }
-.mi-st-d { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 12px; line-height: 18px; color: var(--mi-ink-3); }
-.mi-st-bit { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
-.mi-st-miss { color: var(--mi-ink-3); }
-.mi-st-d .mi-date-wrap[data-plain] .mi-date-btn { color: var(--mi-ink-2); }
-.mi-st-d .mi-date-wrap[data-plain] .mi-date-btn[data-empty] { color: var(--mi-blue); font-weight: 500; text-decoration: none; }
-.mi-st-d .mi-skip-btn { font-size: 12px; }
-.mi-st-r { padding-top: 1px; font-size: 12px; white-space: nowrap; }
-.mi-st-var { font-weight: 600; font-variant-numeric: tabular-nums; }
-.mi-st-var[data-tone='late'] { color: #c4000f; }
-.mi-st-var[data-tone='early'] { color: var(--mi-green); }
-.mi-st-tag { color: var(--mi-ink-3); }
-.mi-st-tag[data-tone='done'] { color: var(--mi-green); font-weight: 600; }
 
 /* Omitted materials (D-82): an amber "Omitted" tag on the List row and Board card, the row quieter (the tag and name keep
    full strength), the timeline saying "Omitted" instead of a step, and a banner on the panel. */
@@ -976,16 +769,12 @@ div.mi-tlp-row { cursor: default; }
 /* Section headers: the top level is a tinted band with its number in a small chip; every level shows how many materials it
    holds and how many are late, right after its name, so the tree reads as finished structure rather than loose labels. */
 .mi-grp { justify-content: flex-start; gap: 10px; }
-.mi-grp-l { align-items: center; }
 .mi-grp-btn:hover { background: rgb(118 118 128 / 0.1); }
-.mi-grp-meta { align-items: center; gap: 8px; font-size: 12px; }
-.mi-grp-late { height: 18px; padding: 0 6px; border-radius: 5px; background: rgb(215 0 21 / 0.08); color: #c4000f; font-size: 11.5px; font-weight: 650; line-height: 18px; font-variant-numeric: tabular-nums; }
 .mi-gh[data-depth='0'] { background: rgb(118 118 128 / 0.05); box-shadow: inset 0 0.5px 0 var(--mi-sep), inset 0 -0.5px 0 var(--mi-sep); }
 .mi-list-body > .mi-gh[data-depth='0']:first-child { box-shadow: inset 0 -0.5px 0 var(--mi-sep); }
 .mi-gh[data-depth='0'] .mi-grp, .mi-list-body > .mi-gh[data-depth='0']:first-child .mi-grp { min-height: 44px; padding-block: 6px; }
 .mi-gh[data-depth='1'] .mi-grp { min-height: 38px; padding-top: 8px; }
 .mi-gh:is([data-depth='2'], [data-depth='3']) .mi-grp { font-weight: 600; }
-.mi-gh:not([data-depth='0']) .mi-grp-meta { font-size: 11.5px; }
 
 /* Panel header: Submission and Procurement each in a labelled card (track name, capsule). */
 .mi-ph-stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -996,8 +785,6 @@ div.mi-tlp-row { cursor: default; }
 .mi-ph-stage .mi-stage { max-width: 100%; }
 
 /* Timeline: a missing plan date on a step still to come is red; on a step already done it stays quiet. */
-.mi-st:not([data-state='done']) .mi-st-d .mi-date-wrap[data-plain] .mi-date-btn[data-empty] { color: #c4000f; font-weight: 600; }
-.mi-st[data-state='done'] .mi-st-d .mi-date-wrap[data-plain] .mi-date-btn[data-empty] { color: var(--mi-ink-3); font-weight: 500; }
 /* Seven steps (D-88: Production finished joins them) in the List's bar. */
 .mi-tm-bar { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 
@@ -1049,7 +836,6 @@ div.mi-tlp-row { cursor: default; }
    title with air above it, its number in grey before the name; each level below steps in and gets smaller and quieter. The
    count is plain grey text at the far right, and lateness a red word with a dot beside it. The chevron points right when
    the section is closed and turns down when it opens. */
-.mi-row + .mi-gh { box-shadow: inset 0 0.5px 0 var(--mi-sep); }
 .mi-grp { align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 22px 0 calc(12px + var(--depth, 0) * 22px); color: var(--mi-ink); }
 .mi-grp-btn { align-items: baseline; gap: 4px; padding: 3px 8px 3px 2px; margin: -3px 0 -3px -2px; border-radius: 8px; }
 .mi-grp-btn:hover { background: none; }
@@ -1057,15 +843,10 @@ div.mi-tlp-row { cursor: default; }
 .mi-grp-btn:focus-visible { outline: 2px solid var(--mi-accent); outline-offset: 1px; }
 .mi-chev { align-self: center; width: 18px; color: var(--mi-ink-3); transform: rotate(90deg); transition: transform 320ms var(--mi-ease), color 120ms; }
 .mi-grp-btn[aria-expanded='false'] .mi-chev { transform: none; }
-.mi-grp-l { align-items: baseline; gap: 9px; }
-.mi-grp-meta, .mi-gh:not([data-depth='0']) .mi-grp-meta { display: inline-flex; align-items: baseline; gap: 14px; font-size: 13px; font-weight: 400; letter-spacing: -0.005em; }
-.mi-grp-late { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 0; border-radius: 0; background: none; color: var(--mi-red); font-size: inherit; font-weight: 600; line-height: inherit; font-variant-numeric: tabular-nums; }
-.mi-grp-late i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .mi-gh[data-depth='0'] .mi-grp, .mi-list-body > .mi-gh[data-depth='0']:first-child .mi-grp { min-height: 60px; padding-block: 22px 8px; font-size: 19px; font-weight: 700; line-height: 24px; letter-spacing: -0.022em; }
 .mi-list-body > .mi-gh[data-depth='0']:first-child .mi-grp { min-height: 52px; padding-top: 14px; }
 .mi-gh[data-depth='1'] .mi-grp { min-height: 44px; padding-block: 14px 4px; font-size: 15px; font-weight: 650; line-height: 20px; letter-spacing: -0.012em; }
 .mi-gh:is([data-depth='2'], [data-depth='3']) .mi-grp { min-height: 36px; padding-block: 10px 2px; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--mi-ink-2); }
-.mi-gh:is([data-depth='2'], [data-depth='3']) .mi-grp-meta { font-size: 12px; }
 .mi-gh[data-depth='0'] .mi-chev { width: 20px; }
 
 /* More room between Timeline and Quantity: the Quantity column is wider by the gap it keeps on its left. */
@@ -1074,10 +855,6 @@ div.mi-tlp-row { cursor: default; }
   .mi-grid > .mi-c-qty { padding-inline-start: 4px; }
 }
 
-/* Procurement cell: a material split into batches says how they stand under its capsule. */
-.mi .mi-cell.mi-stage-cell:has(.mi-bn) { flex-direction: column; gap: 3px; }
-.mi-bn { font-size: 11px; font-weight: 500; line-height: 14px; color: var(--mi-ink-3); white-space: nowrap; }
-
 /* The List bar: one segment per step, grouped (Submission, Order, each batch) with a wider gap between groups. */
 .mi-tm-bar { display: flex; gap: 5px; grid-template-columns: none; }
 .mi-tm-g { display: grid; flex-basis: 0; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
@@ -1085,9 +862,6 @@ div.mi-tlp-row { cursor: default; }
 /* Panel timeline: each group an inset card (Submission, Order, each batch) with its title, the batch quantity and where it
    stands, then the steps on a rail. */
 .mi-tl { display: grid; gap: 12px; }
-.mi-tg, .mi-tg + .mi-tg { margin: 0; border-radius: 14px; background: #f5f5f7; }
-.mi-tg-h { justify-content: flex-start; gap: 8px; min-height: 22px; margin: 0; padding: 11px 12px 2px 14px; font-size: 13px; letter-spacing: normal; text-transform: none; }
-.mi-tg-t { font-size: 13px; font-weight: 650; letter-spacing: -0.01em; color: var(--mi-ink); }
 .mi-tg-q { display: inline-flex; align-items: baseline; gap: 3px; height: 22px; padding: 0 7px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 0.5px var(--mi-sep-2); font-size: 12px; color: var(--mi-ink-3); cursor: text; }
 .mi-tg-q:focus-within { box-shadow: 0 0 0 1px var(--mi-accent), 0 0 0 3px var(--mi-accent-soft); }
 .mi .mi-tg-q input { width: auto; min-width: 2ch; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; font: inherit; font-weight: 600; line-height: 22px; color: var(--mi-ink); font-variant-numeric: tabular-nums; field-sizing: content; }
@@ -1096,23 +870,9 @@ div.mi-tlp-row { cursor: default; }
 .mi-tg-st[data-st='production'], .mi-tg-st[data-st='waiting'] { background: rgb(255 149 0 / 0.14); color: #a34400; }
 .mi-tg-st[data-st='shipping'] { background: rgb(0 113 227 / 0.1); color: #0058b0; }
 .mi-tg-st[data-st='onsite'] { background: rgb(52 199 89 / 0.16); color: #1d7a35; }
-.mi-panel .mi-tg-x { width: 24px; height: 24px; margin-right: -4px; color: var(--mi-ink-3); }
-.mi-tg .mi-st-list { padding: 2px 12px 6px 14px; }
-.mi-st-borrow { color: var(--mi-ink-3); }
-.mi-st-r { display: flex; align-items: center; gap: 8px; }
-.mi-panel .mi-st-do { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px 0 8px; border: 0; border-radius: 12px; background: var(--mi-accent); color: #fff; font-size: 12px; font-weight: 600; transition: background-color 120ms, transform 100ms ease-out; }
-.mi-panel .mi-st-do:hover { background: var(--mi-accent-press); }
-.mi-panel .mi-st-do:active { transform: scale(0.96); }
-.mi-panel .mi-tl-add { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px dashed rgb(60 60 67 / 0.2); border-radius: 14px; background: none; color: var(--mi-blue); text-align: start; transition: background-color 120ms, border-color 120ms; }
-.mi-panel .mi-tl-add:hover { border-color: rgb(0 102 204 / 0.4); background: rgb(0 113 227 / 0.04); }
-.mi-tl-add-ic { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: rgb(0 113 227 / 0.1); }
-.mi-tl-add-t { display: grid; font-size: 13px; font-weight: 600; line-height: 17px; }
-.mi-tl-add-t span { font-size: 11.5px; font-weight: 400; color: var(--mi-ink-3); }
 
 /* Timeline popover: the same groups under small headings, scrolling inside when there are many batches. */
 .mi-tlp-scroll { max-height: min(60vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
-.mi-tlp-gh { padding: 8px 12px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mi-ink-3); }
-.mi-tlp-g + .mi-tlp-g { margin-top: 2px; box-shadow: inset 0 0.5px 0 var(--mi-sep); }
 
 /* ---------------- D-90: Project Progress section headers + Apple-design timeline overhaul ---------------- */
 
@@ -1125,7 +885,6 @@ div.mi-tlp-row { cursor: default; }
   box-shadow: none;
   transition: background-color 150ms ease;
 }
-.mi-row + .mi-gh { box-shadow: none; }
 .mi-gh:hover { background-color: #f8f8f9; }
 .mi-gh[data-depth='0'],
 .mi-list-body > .mi-gh[data-depth='0']:first-child {
@@ -1301,7 +1060,7 @@ div.mi-tlp-row { cursor: default; }
 .mi-tlp-head {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none;
   padding: 12px 14px 10px; border-bottom: 0.5px solid var(--mi-sep);
-  background: rgb(252 252 253 / 0.86); -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%);
+  background: rgb(252 252 253 / 0.96);
 }
 .mi-tlp-htx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mi-tlp-title { font-size: 14px; font-weight: 700; line-height: 18px; letter-spacing: -0.015em; color: var(--mi-ink); }
@@ -1316,180 +1075,20 @@ div.mi-tlp-row { cursor: default; }
   flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain;
   padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;
 }
-.mi-tlp-g { border-radius: 12px; background: rgb(118 118 128 / 0.055); padding: 6px 8px 6px; margin: 0; box-shadow: none; }
-.mi-tlp-g + .mi-tlp-g { margin-top: 0; box-shadow: none; }
-.mi-tlp-gh {
-  display: flex; align-items: center; gap: 7px; padding: 2px 4px 5px;
-  font-size: 11.5px; font-weight: 650; letter-spacing: -0.005em; text-transform: none; color: var(--mi-ink);
-}
-.mi-tlp-gt { color: var(--mi-ink); }
-.mi .mi-tlp-skip-link {
-  padding: 2px 6px; border: 0; border-radius: 6px; background: transparent;
-  color: var(--mi-blue); font-size: 11.5px; font-weight: 550;
-}
-.mi .mi-tlp-skip-link:hover { background: rgb(0 113 227 / 0.08); }
-.mi-tlp-skipped { margin: 0; padding: 2px 4px 4px; font-size: 12px; color: var(--mi-ink-3); }
-.mi-tlp-list { margin: 0; padding: 0; list-style: none; }
-.mi-tlp-item { position: relative; border-radius: 9px; }
-.mi-tlp-item:not(:last-child)::after {
-  content: ''; position: absolute; left: 12px; top: 25px; bottom: -7px; width: 2px; border-radius: 1px;
-  background: rgb(60 60 67 / 0.12); pointer-events: none;
-}
-.mi-tlp-item[data-state='done']:not(:last-child)::after { background: #34c759; }
-.mi-tlp-row-wrap { display: flex; align-items: center; gap: 6px; }
-.mi-tlp-row {
-  position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px;
-  flex: 1 1 auto; min-width: 0; width: 100%; padding: 6px 6px 6px 5px; border: 0; border-radius: 8px;
-  background: transparent; text-align: start; transition: background-color 120ms;
-}
-.mi-tlp-row:hover { background: rgb(118 118 128 / 0.08); }
-.mi-tlp-item[data-open] .mi-tlp-row { background: rgb(118 118 128 / 0.07); }
-.mi-tlp-item .mi-o { width: 14px; height: 14px; box-sizing: border-box; }
-.mi-tlp-item[data-state='done'] .mi-o { border-color: #34c759; background: #34c759; }
-.mi-tlp-item[data-state='now'] { --tm: var(--mi-accent); }
-.mi-tlp-item[data-tone='soon'] { --tm: #ff9500; }
-.mi-tlp-item[data-tone='late'] { --tm: #ff3b30; }
-.mi-tlp-item[data-state='now'] .mi-o { border: 3.5px solid var(--tm); background: #fff; box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--tm) 22%, transparent); }
-.mi-tlp-t { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--mi-ink); }
-.mi-tlp-t > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mi-tlp-item[data-state='next'] .mi-tlp-t { font-weight: 500; color: var(--mi-ink-2); }
-.mi-tlp-now {
-  flex: none; margin: 0; padding: 1px 5px; border-radius: 5px;
-  background: color-mix(in srgb, var(--tm, var(--mi-accent)) 12%, #fff);
-  color: color-mix(in srgb, var(--tm, var(--mi-accent)) 82%, #000);
-  font-size: 10px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase;
-}
-.mi-tlp-r { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mi-tlp-date { font-weight: 550; color: var(--mi-ink-2); }
-.mi-tlp-plan { color: var(--mi-ink-3); }
-.mi-pop .mi-tlp-do {
-  flex: none; display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px 0 6px; margin-inline-end: 2px;
-  border: 0; border-radius: 11px; background: var(--mi-accent); color: #fff; font-size: 11.5px; font-weight: 600;
-  transition: background-color 120ms, transform 90ms ease-out;
-}
-.mi-pop .mi-tlp-do:hover { background: var(--mi-accent-press); }
-.mi-pop .mi-tlp-do:active { transform: scale(0.95); }
-.mi-tlp-drawer {
-  margin: 4px 2px 6px 26px; padding: 9px 10px; border-radius: 10px; background: #fff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.07);
-  display: grid; gap: 8px;
-}
-.mi-tlp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.mi-tlp-field { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
-.mi-tlp-fl { font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); }
-.mi-tlp-exp { font-size: 12px; font-weight: 500; line-height: 24px; color: var(--mi-ink-2); font-variant-numeric: tabular-nums; }
-.mi-tlp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 6px; border-top: 0.5px solid var(--mi-sep); }
-.mi-tlp-acts:empty { display: none; }
-.mi-pop .mi-tlp-btn {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border: 0; border-radius: 7px;
-  background: rgb(118 118 128 / 0.1); color: var(--mi-ink); font-size: 11.5px; font-weight: 600;
-  transition: background-color 120ms, transform 90ms ease-out;
-}
-.mi-pop .mi-tlp-btn:hover { background: rgb(118 118 128 / 0.16); }
-.mi-pop .mi-tlp-btn:active { transform: scale(0.96); }
-.mi-pop .mi-tlp-btn[data-warn] { background: rgb(215 0 21 / 0.09); color: #c4000f; }
-.mi-pop .mi-tlp-btn[data-warn]:hover { background: rgb(215 0 21 / 0.15); }
-.mi-tlp-note { font-size: 11.5px; color: var(--mi-ink-3); }
 .mi-tlp-foot {
   display: flex; align-items: center; gap: 8px; flex: none; padding: 9px 12px;
-  border-top: 0.5px solid var(--mi-sep); background: rgb(252 252 253 / 0.92);
-  -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%);
+  border-top: 0.5px solid var(--mi-sep); background: rgb(252 252 253 / 0.96);
 }
-.mi-pop .mi-tlp-foot-btn {
-  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border: 0; border-radius: 7px;
-  background: rgb(118 118 128 / 0.1); color: var(--mi-ink-2); font-size: 12px; font-weight: 600;
-  transition: background-color 120ms, color 120ms, transform 90ms ease-out;
-}
-.mi-pop .mi-tlp-foot-btn:hover { background: rgb(118 118 128 / 0.16); color: var(--mi-ink); }
-.mi-pop .mi-tlp-foot-btn:active { transform: scale(0.97); }
-.mi-pop .mi-tlp-open { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; }
 
 /* Detail Panel Timeline: macro phase overview bar + refined inset phase cards + calm date pills. */
-.mi-tl-ov {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
-  padding: 10px 12px; border-radius: 14px; background: #f5f5f7;
-}
-.mi-tl-ov-p { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.mi-tl-ov-h { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
-.mi-tl-ov-l { font-size: 11px; font-weight: 650; letter-spacing: -0.005em; color: var(--mi-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mi-tl-ov-n { display: inline-flex; align-items: center; flex: none; font-size: 10.5px; font-weight: 600; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
-.mi-tl-ov-bar { display: block; height: 4px; border-radius: 2px; background: rgb(118 118 128 / 0.18); overflow: hidden; }
-.mi-tl-ov-bar i { display: block; height: 100%; border-radius: 2px; background: rgb(118 118 128 / 0.35); transition: width 320ms var(--mi-ease), background-color 200ms; }
-.mi-tl-ov-p[data-state='done'] .mi-tl-ov-l { color: var(--mi-ink); }
-.mi-tl-ov-p[data-state='done'] .mi-tl-ov-n { color: var(--mi-green); }
-.mi-tl-ov-p[data-state='done'] .mi-tl-ov-bar i { background: #34c759; }
-.mi-tl-ov-p[data-state='now'] .mi-tl-ov-l,
-.mi-tl-ov-p[data-state='now'] .mi-tl-ov-n { color: var(--mi-blue); }
-.mi-tl-ov-p[data-state='now'] .mi-tl-ov-bar i { background: var(--mi-accent); }
-.mi-tl-ov-p[data-state='soon'] .mi-tl-ov-l,
-.mi-tl-ov-p[data-state='soon'] .mi-tl-ov-n { color: var(--mi-orange); }
-.mi-tl-ov-p[data-state='soon'] .mi-tl-ov-bar i { background: #ff9500; }
-.mi-tl-ov-p[data-state='late'] .mi-tl-ov-l,
-.mi-tl-ov-p[data-state='late'] .mi-tl-ov-n { color: #c4000f; }
-.mi-tl-ov-p[data-state='late'] .mi-tl-ov-bar i { background: #ff3b30; }
-.mi-tl-ov-p[data-state='part'] .mi-tl-ov-bar i { background: #34c759; }
-.mi-tl-ov-p[data-state='skip'] .mi-tl-ov-l { color: var(--mi-ink-3); text-decoration: line-through; }
-.mi-tl-ov-p[data-state='skip'] .mi-tl-ov-bar { background: repeating-linear-gradient(135deg, rgb(118 118 128 / 0.22) 0 2px, transparent 2px 4px); }
-
-.mi-tg[data-skipped] { padding-bottom: 10px; }
-.mi-tg-skip-note { margin: 2px 14px 0; font-size: 12px; color: var(--mi-ink-3); }
 .mi-tg-st[data-st='late'] { background: rgb(215 0 21 / 0.1); color: #c4000f; }
 
-.mi-st { grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 9px 0; }
-.mi-st:not(:last-child)::after { left: 7px; top: 27px; bottom: -9px; }
-.mi-st .mi-o { width: 16px; height: 16px; box-sizing: border-box; margin-top: 2px; }
-.mi-st-main { display: grid; gap: 6px; min-width: 0; }
-.mi-st-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.mi-st-t { min-width: 0; }
-.mi-st-t > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mi-st[data-state='next'] .mi-st-t { color: var(--mi-ink-2); font-weight: 500; }
-.mi-st-rev {
-  flex: none; height: 17px; padding: 0 6px; border-radius: 5px; background: rgb(215 0 21 / 0.1);
-  color: #c4000f; font-size: 10px; font-weight: 700; line-height: 17px; letter-spacing: 0.02em; text-transform: uppercase;
-}
-.mi-st-r { padding-top: 0; gap: 6px; }
-.mi-st-badge {
-  height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 600; line-height: 20px;
-  font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.mi-st-badge[data-tone='done'],
-.mi-st-badge[data-tone='early'] { background: rgb(52 199 89 / 0.14); color: #1d7a35; }
-.mi-st-badge[data-tone='late'] { background: rgb(215 0 21 / 0.09); color: #c4000f; }
-.mi-panel .mi-st-undo {
-  display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
-  background: transparent; color: var(--mi-ink-3); opacity: 0; transition: opacity 120ms, background-color 120ms, color 120ms;
-}
-.mi-st:is(:hover, :focus-within) .mi-st-undo { opacity: 1; }
-.mi-panel .mi-st-undo:hover { background: rgb(118 118 128 / 0.14); color: var(--mi-ink); }
-@media (hover: none) { .mi-panel .mi-st-undo { opacity: 0.85; } }
-.mi-panel .mi-st-rev-btn {
-  height: 24px; padding: 0 9px; border: 0; border-radius: 12px; background: rgb(215 0 21 / 0.09);
-  color: #c4000f; font-size: 11.5px; font-weight: 600; transition: background-color 120ms, transform 90ms ease-out;
-}
-.mi-panel .mi-st-rev-btn:hover { background: rgb(215 0 21 / 0.16); }
-.mi-panel .mi-st-rev-btn:active { transform: scale(0.96); }
-.mi-panel .mi-st-ghost {
-  display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px 0 6px;
-  border: 0.5px solid rgb(60 60 67 / 0.2); border-radius: 11px; background: #fff; color: var(--mi-ink-2);
-  font-size: 11.5px; font-weight: 600; opacity: 0; transition: opacity 120ms, background-color 120ms, color 120ms, border-color 120ms;
-}
-.mi-st:is(:hover, :focus-within) .mi-st-ghost { opacity: 1; }
-.mi-panel .mi-st-ghost:hover { border-color: var(--mi-accent); background: rgb(0 113 227 / 0.08); color: var(--mi-blue); }
-@media (hover: none) { .mi-panel .mi-st-ghost { opacity: 0.85; } }
-
-.mi-st-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.mi-st-pair { display: inline-flex; align-items: center; gap: 6px; }
-.mi-st-k { font-size: 11px; font-weight: 600; color: var(--mi-ink-3); }
-.mi-st-exp { font-size: 12px; font-weight: 500; color: var(--mi-ink-2); font-variant-numeric: tabular-nums; }
-.mi-st-borrow { font-size: 11.5px; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
-.mi-st-note { font-size: 11.5px; color: var(--mi-ink-3); }
-
 @media (prefers-reduced-motion: reduce) {
-  .mi-chev, .mi-tl-ov-bar i, .mi-dp, .mi-dp-face, .mi-tm-segs i { transition: none; }
+  .mi-chev, .mi-dp, .mi-dp-face, .mi-tm-segs i { transition: none; }
   .mi-grp-btn:active, .mi-dp:active { transform: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .mi-tlp-head, .mi-tlp-foot { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .mi-tlp-head, .mi-tlp-foot { background: #fff; }
 }
 
 /* ---------------- D-91: red Set plan reminder + multi-batch Procurement statuses ---------------- */
@@ -1550,7 +1149,6 @@ div.mi-tlp-row { cursor: default; }
 }
 .mi-ph-byline .mi-who { padding: 3px 6px 3px 3px; margin: -3px 0 -3px -3px; border-radius: 999px; }
 .mi-ph-byline .mi-av { width: 20px; height: 20px; font-size: 9.5px; }
-.mi-ph-dot { color: var(--mi-ink-3); font-size: 12px; }
 .mi-ph-byline .mi-ph-meta { margin: 0; }
 .mi-ph-stages { gap: 10px; align-items: stretch; }
 .mi-panel .mi-ph-stage { padding: 11px 13px 12px; border-radius: 14px; gap: 7px; }
@@ -1600,50 +1198,19 @@ div.mi-tlp-row { cursor: default; }
 .mi-photo-drop:has(:focus-visible) { outline: 2px solid var(--mi-accent); outline-offset: 2px; }
 :is(.mi-photo-add-tile, .mi-photo-drop)[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
 .mi-photo-err { margin: 8px 0 0; font-size: 12px; font-weight: 500; color: #d70015; }
-.mi-photo-empty { margin: 0; padding: 24px 6px; font-size: 11.5px; color: var(--mi-ink-3); text-align: center; }
 
 /* Timeline cards: uniform 10px rhythm and internal padding aligned with Status, Photos, Notes and Details cards. */
 .mi-tl { gap: 10px; }
-.mi-tg-h { padding: 11px 14px 4px; }
-.mi-tg .mi-st-list { padding: 2px 14px 8px; }
 
 /* Apple-design Split into batches / Add another batch row: solid inset grouped control, no dashed wireframe border. */
-.mi-panel .mi-tl-add {
-  display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 14px;
-  border: 0; border-radius: 14px; background: #f5f5f7; color: var(--mi-ink); text-align: start;
-  box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.08);
-  transition: background-color 140ms ease, transform 90ms ease-out, box-shadow 140ms ease;
-}
-.mi-panel .mi-tl-add:hover {
-  background: #ebebef;
-  box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.14);
-}
-.mi-panel .mi-tl-add:active { transform: scale(0.985); }
-.mi-tl-add-ic {
-  display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
-  background: rgb(0 113 227 / 0.12); color: var(--mi-accent);
-  transition: background-color 150ms ease, color 150ms ease;
-}
-.mi-panel .mi-tl-add:hover .mi-tl-add-ic { background: var(--mi-accent); color: #fff; }
-.mi-tl-add-t { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; line-height: 17px; letter-spacing: -0.01em; color: var(--mi-ink); }
-.mi-tl-add-t span { font-size: 11.5px; font-weight: 450; color: var(--mi-ink-3); }
-.mi-tl-add-chev { flex: none; color: var(--mi-ink-3); transition: transform 160ms var(--mi-ease), color 140ms ease; }
-.mi-panel .mi-tl-add:hover .mi-tl-add-chev { transform: translateX(2px); color: var(--mi-ink-2); }
 
 /* Destructive confirm button for batch removal dialog. */
 .mi-btn[data-danger] { background: #d70015; color: #fff; }
 .mi-btn[data-danger]:hover:not(:disabled) { background: #b80011; }
 
-@media (prefers-reduced-motion: reduce) {
-  .mi-panel .mi-tl-add, .mi-tl-add-ic, .mi-tl-add-chev { transition: none; }
-  .mi-panel .mi-tl-add:active, .mi-panel .mi-tl-add:hover .mi-tl-add-chev { transform: none; }
-}
-
 /* ---------------- D-100: workflow smoothness — completion dates, plan highlights, clear activity, omit & add ---------------- */
 
 /* Toolbar: Reset week chip and primary Add material button. */
-.mi-chip-danger { background: rgb(215 0 21 / 0.1); color: #b80010; }
-.mi-chip-danger:hover { background: rgb(215 0 21 / 0.16); }
 .mi-toolbar .mi-add-btn { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; }
 
 /* List Timeline cell: missing plan date stands out as a clear rose pill instead of muted grey text. */
@@ -1656,21 +1223,6 @@ div.mi-tlp-row { cursor: default; }
 .mi-tm-segs i[data-state='missing'] { background: #ff3b30; opacity: 0.65; }
 
 /* Prominent plan-date callout banner in Timeline popover and Detail Panel. */
-.mi-plan-callout {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none;
-  padding: 10px 14px;
-  background: #fff4f5;
-  border-bottom: 0.5px solid rgb(215 0 21 / 0.2);
-}
-.mi-plan-callout-card {
-  border: 0; border-radius: 14px;
-  box-shadow: inset 0 0 0 1px rgb(215 0 21 / 0.2);
-}
-.mi-plan-callout-tx { display: grid; gap: 1px; min-width: 0; }
-.mi-plan-callout-tx b { font-size: 12px; font-weight: 700; color: #b0000d; letter-spacing: -0.01em; }
-.mi-plan-callout-tx span { font-size: 11.5px; line-height: 1.35; color: #5c1a20; }
-.mi-plan-callout-tx strong { font-weight: 650; color: #1d1d1f; }
-.mi-plan-callout .mi-dp { flex: none; }
 
 /* Prominent missing plan date pill. */
 .mi-dp[data-prominent] { height: 28px; }
@@ -1688,11 +1240,6 @@ div.mi-tlp-row { cursor: default; }
   border-color: #c4000f;
   background: #fff1f2;
   color: #9e000b;
-}
-.mi-tlp-miss {
-  padding: 1px 6px; border-radius: 5px;
-  background: rgb(215 0 21 / 0.08); color: #b80010;
-  font-size: 10.5px; font-weight: 650;
 }
 
 /* Completion-date step inside Submission, Procurement & Board popovers. */
@@ -1729,39 +1276,8 @@ div.mi-tlp-row { cursor: default; }
 .mi-sd-row .mi-btn { height: 32px; padding: 0 14px; }
 
 /* Inline Done completion-date bar on Timeline steps (Popover + Detail Panel). */
-.mi-done-bar {
-  display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px;
-  background: #fff; box-shadow: inset 0 0 0 1px rgb(0 113 227 / 0.25);
-}
-.mi-done-bar-l { font-size: 11px; font-weight: 650; color: var(--mi-ink-2); }
-.mi-done-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.mi-done-q {
-  height: 26px; padding: 0 9px; border: 0; border-radius: 7px;
-  background: rgb(0 113 227 / 0.1); color: #0055b3; font-size: 11.5px; font-weight: 600;
-}
-.mi-done-q:hover { background: var(--mi-accent); color: #fff; }
-.mi-done-in {
-  height: 26px; padding: 0 7px; border: 0; border-radius: 7px;
-  background: rgb(118 118 128 / 0.1); color: var(--mi-ink); font: inherit; font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-.mi-done-bar .mi-btn { height: 26px; padding: 0 10px; border-radius: 7px; font-size: 11.5px; }
-.mi-done-x {
-  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
-  background: transparent; color: var(--mi-ink-3); margin-inline-start: auto;
-}
-.mi-done-x:hover { background: rgb(118 118 128 / 0.14); color: var(--mi-ink); }
 
 /* Detail panel Omit / Restore controls. */
-.mi-panel .mi-omit-btn {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px;
-  border: 0; border-radius: 999px; background: rgb(118 118 128 / 0.1); color: var(--mi-ink-2);
-  font-size: 11.5px; font-weight: 600; white-space: nowrap;
-  transition: background-color 120ms, color 120ms, transform 90ms ease-out;
-}
-.mi-panel .mi-omit-btn:hover { background: rgb(255 184 0 / 0.22); color: #7a4f00; }
-.mi-panel .mi-omit-btn[data-omitted] { background: rgb(255 184 0 / 0.22); color: #7a4f00; }
-.mi-panel .mi-omit-btn[data-omitted]:hover { background: rgb(0 113 227 / 0.12); color: #0055b3; }
 .mi-omit-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin: 12px 0 0; padding: 10px 12px; border-radius: 12px;
@@ -1778,12 +1294,6 @@ div.mi-tlp-row { cursor: default; }
 /* Activity feed: header with Reset week action + clear category badges. */
 .mi-af-title { justify-content: space-between; align-items: center; }
 .mi-af-title > div { display: flex; align-items: baseline; gap: 8px; }
-.mi-pop .mi-af-reset {
-  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px;
-  border: 0; border-radius: 8px; background: rgb(215 0 21 / 0.09); color: #b80010;
-  font-size: 11.5px; font-weight: 650; white-space: nowrap;
-}
-.mi-pop .mi-af-reset:hover { background: rgb(215 0 21 / 0.16); }
 .mi-ae-who { display: inline; }
 .mi-ae-cat {
   display: inline-block; margin-inline-end: 6px; padding: 0 5px; border-radius: 4px;
@@ -1799,7 +1309,7 @@ div.mi-tlp-row { cursor: default; }
 .mi-ae-cat[data-cat='add'] { background: rgb(52 199 89 / 0.16); color: #1d7a35; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mi-pop .mi-sd-qbtn, .mi-panel .mi-omit-btn, .mi-panel .mi-reset-item-btn, .mi-chg-reset { transition: none; }
+  .mi-pop .mi-sd-qbtn, .mi-chg-reset { transition: none; }
   .mi-pop .mi-sd-qbtn:active { transform: none; }
 }
 
@@ -1829,94 +1339,19 @@ div.mi-tlp-row { cursor: default; }
 @media (hover: hover) {
   .mi-row:not(:hover):not(:focus-within):not([data-sel]) .mi-chg-reset { opacity: 0.72; }
 }
-.mi-panel .mi-reset-item-btn {
-  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px;
-  border: 0; border-radius: 999px; background: rgb(215 0 21 / 0.08); color: #b80010;
-  font-size: 11.5px; font-weight: 600; white-space: nowrap;
-  transition: background-color 120ms, color 120ms, transform 90ms ease-out;
-}
-.mi-panel .mi-reset-item-btn:hover { background: rgb(215 0 21 / 0.16); color: #9e000b; }
 
 /* Flat simplified Timeline popover: crisp white surface, hairline phase dividers, auto-collapsed done phases,
    1-click inline plan pills, and a clean active step without nested cards or redundant Actual boxes. */
 .mi-pop[data-type='next'] { background: rgb(255 255 255 / 0.96); }
 .mi-tlp-scroll { padding: 4px 0; gap: 0; }
-.mi-tlp-g {
-  border-radius: 0; background: transparent; padding: 8px 12px; margin: 0;
-  box-shadow: none;
-}
-.mi-tlp-g + .mi-tlp-g {
-  margin-top: 0; box-shadow: none;
-  border-top: 0.5px solid var(--mi-sep);
-}
-.mi-tlp-g-done { padding: 3px 8px; }
-.mi-tlp-g-skip { padding: 6px 12px; }
-.mi-tlp-done-row {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 6px;
-  border: 0; border-radius: 8px; background: transparent; text-align: start;
-  transition: background-color 120ms;
-}
-.mi-tlp-done-row:hover { background: rgb(118 118 128 / 0.07); }
-.mi-tlp-done-row .mi-o { flex: none; width: 14px; height: 14px; border-color: #34c759; background: #34c759; color: #fff; }
-.mi-tlp-done-t { font-size: 12.5px; font-weight: 600; color: var(--mi-ink); }
-.mi-tlp-done-meta {
-  margin-inline-start: auto; font-size: 11.5px; font-weight: 500;
-  color: var(--mi-green); font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.mi-tlp-done-chev { flex: none; color: var(--mi-ink-3); }
-.mi-tlp-gh { padding: 0 2px 6px; gap: 6px; }
-.mi-tlp-g-skip .mi-tlp-gh { padding-bottom: 0; }
-.mi-tlp-gh-btn {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 0;
-  border: 0; border-radius: 6px; background: transparent; color: var(--mi-ink); font: inherit;
-}
-.mi-tlp-gh-btn:hover { color: var(--mi-blue); }
-.mi-tlp-gh-btn svg { color: var(--mi-ink-3); }
-.mi-tlp-gt { font-size: 11px; font-weight: 650; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); }
-.mi-tlp-skip-tag { font-size: 11.5px; font-weight: 500; color: var(--mi-ink-3); }
 
 /* Rail lines in the simplified popover. */
-.mi-tlp-item:not(:last-child)::after { left: 11px; top: 24px; bottom: -6px; }
-.mi-tlp-now-item:not(:last-child)::after { left: 17px; top: 28px; bottom: -6px; }
 
 /* Active step: flat gentle tint band (not a nested card) with inline Plan pill and Done button. */
-.mi-tlp-now-item {
-  margin: 2px -4px; padding: 8px 10px; border-radius: 10px;
-  background: rgb(0 113 227 / 0.055);
-}
-.mi-tlp-now-item[data-tone='late'] { background: rgb(215 0 21 / 0.045); }
-.mi-tlp-now-item[data-tone='soon'] { background: rgb(255 149 0 / 0.065); }
-.mi-tlp-now-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mi-tlp-now-top .mi-o { flex: none; }
-.mi-tlp-now-top .mi-tlp-t { flex: 1 1 auto; font-size: 13px; }
-.mi-tlp-now-sub {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  margin-top: 6px; padding-inline-start: 22px;
-}
-.mi-tlp-pair { display: inline-flex; align-items: center; gap: 6px; }
-.mi-tlp-pair .mi-tlp-fl { font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--mi-ink-3); }
-.mi-tlp-done-wrap { margin-top: 8px; padding-inline-start: 22px; }
 
 /* Upcoming step rows: 1-click inline Plan date pill on the right, calm by default. */
-.mi-tlp-next-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 2px 2px 4px; }
-.mi-tlp-next-btn {
-  display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0;
-  padding: 4px 4px 4px 0; border: 0; border-radius: 7px; background: transparent; text-align: start;
-  transition: background-color 120ms;
-}
-.mi-tlp-next-btn:not(:disabled):hover { background: rgb(118 118 128 / 0.07); }
-.mi-tlp-next-btn:disabled { cursor: default; }
-.mi-tlp-next-btn .mi-o { flex: none; }
-.mi-tlp-next-r { flex: none; }
-.mi-tlp-next-r .mi-dp { height: 22px; }
-.mi-tlp-next-r .mi-dp-face { font-size: 11px; padding: 0 7px; }
-.mi-tlp-next-r .mi-dp[data-filled] .mi-dp-face { padding-inline-end: 20px; }
 
 /* Expanded done-step inline edit bar (no nested white card). */
-.mi-tlp-inline {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  padding: 4px 4px 8px 26px;
-}
 
 /* One column template (D-102), replacing the eight overrides stacked by D-80…D-98. The notes columns are the widest because
    notes are what gets read across the row (D-129); the name flexes after them; stage, timeline and quantity columns are fixed so capsules,
@@ -1940,8 +1375,8 @@ div.mi-tlp-row { cursor: default; }
 /* Material cell (D-102): when a row carries tags (Omitted, Changed, Reset) they sit on their own line and the code ·
    supplier · area line keeps the full column instead of shrinking to a fragment beside them. Reset, a rarely used and
    destructive action, shows only while the row is hovered or focused. */
-.mi-name .mi-s:has(> .mi-chg-tag, > .mi-omit-tag) { flex-wrap: wrap; row-gap: 3px; }
-.mi-name .mi-s:has(> .mi-chg-tag, > .mi-omit-tag) > .mi-sub { flex: 1 0 100%; white-space: nowrap; }
+.mi-name .mi-s[data-tagged] { flex-wrap: wrap; row-gap: 3px; }
+.mi-name .mi-s[data-tagged] > .mi-sub { flex: 1 0 100%; white-space: nowrap; }
 @media (hover: hover) {
   .mi-row .mi-chg-reset { opacity: 0; transition: opacity 120ms ease-out; }
   .mi-row:is(:hover, :focus-within) .mi-chg-reset, .mi-row .mi-chg-reset:focus-visible { opacity: 1; }
@@ -2174,8 +1609,7 @@ div.mi-tlp-row { cursor: default; }
 
 /* ---------------- D-106: overview text in black ---------------- */
 /* The attention cards and the pipeline read in full ink: labels, hints, counts (zero counts included) and the legend. */
-.mi .mi-card-k, .mi .mi-card-d, .mi .mi-card-v, .mi .mi-pipe-h, .mi .mi-pipe-h b,
-.mi .mi-pipe-stages button, .mi .mi-pipe-stages button b { color: var(--mi-ink); }
+.mi .mi-card-k, .mi .mi-card-v, .mi .mi-pipe-h, .mi .mi-pipe-h b, .mi .mi-pipe-stages button, .mi .mi-pipe-stages button b { color: var(--mi-ink); }
 .mi .mi-card[data-zero]:not([aria-pressed='true']) .mi-card-v { color: var(--mi-ink); }
 .mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']), .mi .mi-pipe-stages button[data-zero]:not([aria-pressed='true']) b { color: var(--mi-ink); opacity: 1; }
 .mi .mi-pipe-stages button[aria-pressed='true'], .mi .mi-pipe-stages button[aria-pressed='true'] b { color: var(--mi-accent); }

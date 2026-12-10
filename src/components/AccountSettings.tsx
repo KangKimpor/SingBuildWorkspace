@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, Check, Cloud, Download, LockKeyhole, RefreshCw } from '@/components/icons'
 import { supabase } from '@/lib/supabase'
-import { syncWorkspace, useAccount } from '@/data/sync'
+import { useAccount } from '@/data/account'
 import { contentOf, useWorkspace } from '@/data'
 import './account-settings.css'
 import { ALLOWED_EMAIL_DOMAIN } from '@/lib/emailDomain'
@@ -135,7 +135,7 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
           <button
             className="btn-secondary"
             disabled={!!busy}
-            onClick={() => void run('sync', () => syncWorkspace(true, true))}
+            onClick={() => void run('sync', () => import('@/data/sync').then((m) => m.syncWorkspace(true, true)))}
           >
             <RefreshCw size={16} />
             Retry / reconnect

@@ -107,12 +107,3 @@
     animation: rm-fade-out var(--duration-fast) ease forwards;
   }
 }
-/* Desktop modals: fade only. */
-@media (min-width: 768px) and (prefers-reduced-motion: reduce) {
-  .event-editor[data-state='open'] {
-    animation: rm-fade-in var(--duration-fast) ease;
-  }
-  .event-editor[data-state='closed'] {
-    animation: rm-fade-out var(--duration-fast) ease forwards;
-  }
-}

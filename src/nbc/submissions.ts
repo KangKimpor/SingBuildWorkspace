@@ -43,24 +43,24 @@ export const changedEntries = (entries: SubmissionEntry[]) => entries.filter((e)
  * remarks. Large BOQ drafts (BP02) also compact unchanged entries on save, so an omitted
  * entry matches an untouched entry (`progress === previous` and empty remark).
  */
+const isUntouchedEntry = (e: SubmissionEntry) => Math.abs(e.progress - e.previous) <= 1e-12 && !e.remark.trim()
+
 export function sameDraftIntent(a: NbcSubmission, b: NbcSubmission) {
   if (a.status !== b.status || a.note !== b.note) return false
-  if (a.entries.length === b.entries.length) {
-    const authored = (s: NbcSubmission) => s.entries.map((e) => JSON.stringify([e.activityId, e.progress, e.remark])).sort()
-    const left = authored(a), right = authored(b)
-    return left.every((entry, index) => entry === right[index])
-  }
-  const mapA = new Map(a.entries.map((e) => [e.activityId, e]))
-  const mapB = new Map(b.entries.map((e) => [e.activityId, e]))
-  const ids = new Set([...mapA.keys(), ...mapB.keys()])
-  const untouched = (e: SubmissionEntry) => Math.abs(e.progress - e.previous) <= 1e-12 && !e.remark.trim()
-  for (const id of ids) {
-    const left = mapA.get(id), right = mapB.get(id)
-    if (left && right) {
+  if (a.entries === b.entries) return true
+  const mapB = new Map<string, SubmissionEntry>()
+  for (const e of b.entries) mapB.set(e.activityId, e)
+  for (const left of a.entries) {
+    const right = mapB.get(left.activityId)
+    if (right) {
       if (Math.abs(left.progress - right.progress) > 1e-12 || left.remark !== right.remark) return false
-    } else if (!untouched((left ?? right)!)) {
+      mapB.delete(left.activityId)
+    } else if (!isUntouchedEntry(left)) {
       return false
     }
+  }
+  for (const right of mapB.values()) {
+    if (!isUntouchedEntry(right)) return false
   }
   return true
 }
@@ -69,13 +69,14 @@ export function weekLabel(week: string) {
   return `${format(week)} – ${format(addDays(week, 6))}`
 }
 // One index per store array (they are replaced, never mutated): the Overview asks for a status per handler and week.
-const indexes = new WeakMap<readonly NbcActivity[], { ids: Set<string>; assigned: Map<string, Set<string>> }>()
-function activityIndex(activities: NbcActivity[]) {
+const indexes = new WeakMap<readonly NbcActivity[], { ids: Set<string>; byId: Map<string, NbcActivity>; assigned: Map<string, Set<string>> }>()
+function activityIndex(activities: readonly NbcActivity[]) {
   let index = indexes.get(activities)
   if (!index) {
-    index = { ids: new Set(), assigned: new Map() }
+    index = { ids: new Set(), byId: new Map(), assigned: new Map() }
     for (const a of activities) {
       index.ids.add(a.id)
+      index.byId.set(a.id, a)
       if (!a.editable) continue
       let own = index.assigned.get(a.handler)
       if (!own) index.assigned.set(a.handler, own = new Set())
@@ -84,6 +85,9 @@ function activityIndex(activities: NbcActivity[]) {
     indexes.set(activities, index)
   }
   return index
+}
+export function activityById(activities: readonly NbcActivity[]): ReadonlyMap<string, NbcActivity> {
+  return activityIndex(activities).byId
 }
 export function submissionStatus(s: NbcSubmission | undefined, week: string, activities: NbcActivity[], now = Date.now()) {
   if (s?.confirmedAt && s.compacted) {
@@ -98,9 +102,12 @@ export function submissionStatus(s: NbcSubmission | undefined, week: string, act
 }
 
 export function validateEntries(entries: SubmissionEntry[], activities: NbcActivity[], handler: Handler) {
-  if (!projectHandlers(activities[0]?.projectId).includes(handler) || new Set(entries.map((e) => e.activityId)).size !== entries.length) throw new Error('Invalid handler or duplicate activities.')
-  const byId = new Map(activities.map((a) => [a.id, a]))
+  if (!projectHandlers(activities[0]?.projectId).includes(handler)) throw new Error('Invalid handler or duplicate activities.')
+  const seen = new Set<string>()
+  const byId = activityById(activities)
   for (const e of entries) {
+    if (seen.has(e.activityId)) throw new Error('Invalid handler or duplicate activities.')
+    seen.add(e.activityId)
     const activity = byId.get(e.activityId)
     if (!activity || !canUpdate(activity, handler)) throw new Error('Update only your own activities.')
     percentage(e.previous); percentage(e.progress)

@@ -37,7 +37,7 @@ type DraftCols = Record<SourceCol, string>
 function PanelImg({ srcRef, alt }: { srcRef: string; alt: string }) {
   const src = useMatImageSrc(srcRef)
   if (!src) return <span className="mat-img-loading" aria-hidden="true"/>
-  return <img src={src} alt={alt}/>
+  return <img loading="lazy" decoding="async" width={72} height={72} src={src} alt={alt}/>
 }
 
 function initialCols(item: MatItem): DraftCols {

@@ -400,4 +400,45 @@ describe('BP02 formulas and sections', () => {
     expect(sums.byId.get('bp02-id-3')!.placed).toBe(0.25)
     expect(sums.byId.get('bp02-id-1')!.placed).toBe(0.625) // (1 + 0.25) / 2, not the 0.5 of its three materials
   })
+
+  it('a section marked avg children ignores deeply nested grandchildren and only counts direct sub-sections and own items', () => {
+    const row = (pos: number, kind: 'item' | 'section', data: Partial<MatItem['data']>): MatItem => ({
+      ...make({}), id: `bp02-id-${pos}`, package: 'bp02', pos, kind, data: { cols: {}, cells: {}, ...data },
+    })
+    const items = [
+      row(1, 'section', { end: 8, level: 0, avg: 'children' }),
+      row(2, 'item', { cells: { placed: v(1) } }),
+      row(3, 'section', { end: 7, level: 1, avg: 'children' }),
+      row(4, 'section', { end: 5, level: 2 }),
+      row(5, 'item', { cells: { placed: v(0) } }),
+      row(6, 'section', { end: 7, level: 2 }),
+      row(7, 'item', { cells: { placed: v(0.5) } }),
+      row(8, 'item', { cells: { placed: v(0.5) } }),
+    ]
+    const sums = computeSheetAverages(items)
+    // Section 3 has direct children 4 (0) and 6 (0.5) -> avg 0.25
+    expect(sums.byId.get('bp02-id-3')!.placed).toBe(0.25)
+    // Section 1 has own items 2 (1) and 8 (0.5) + direct section 3 (0.25) -> avg (1 + 0.5 + 0.25) / 3
+    expect(sums.byId.get('bp02-id-1')!.placed).toBeCloseTo(1.75 / 3)
+  })
+})
+
+describe('validCalendarDate arithmetic via isIsoDate and parseDateTextInput', () => {
+  it('handles leap years, century non-leap years, 400-year leap years, and month lengths accurately', () => {
+    expect(isIsoDate('2024-02-29')).toBe(true)
+    expect(isIsoDate('2025-02-29')).toBe(false)
+    expect(isIsoDate('2000-02-29')).toBe(true)
+    expect(isIsoDate('1900-02-29')).toBe(false)
+    expect(isIsoDate('2025-04-30')).toBe(true)
+    expect(isIsoDate('2025-04-31')).toBe(false)
+    expect(isIsoDate('2025-06-31')).toBe(false)
+    expect(isIsoDate('2025-09-31')).toBe(false)
+    expect(isIsoDate('2025-11-31')).toBe(false)
+    expect(isIsoDate('2025-12-31')).toBe(true)
+    expect(isIsoDate('2025-00-10')).toBe(false)
+    expect(isIsoDate('2025-13-01')).toBe(false)
+    expect(isIsoDate('2025-01-00')).toBe(false)
+    expect(parseDateTextInput('29 Feb 2024')).toBe('2024-02-29')
+    expect(parseDateTextInput('29 Feb 2025')).toBe('29 Feb 2025')
+  })
 })

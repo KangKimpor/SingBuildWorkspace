@@ -487,16 +487,32 @@ export const useWorkspace = create<Workspace>((set, get) => {
     setTaskViews: (taskViews) => commit({ taskViews }),
   }
 })
+const EMPTY_LIST: never[] = []
+function normalizeList<T>(list: T[] | undefined, normalizeItem: (item: T) => T): T[] {
+  if (!list || list.length === 0) return list ?? EMPTY_LIST
+  let out: T[] | undefined
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]!
+    const next = normalizeItem(item)
+    if (next !== item) {
+      if (!out) out = list.slice(0, i)
+      out.push(next)
+    } else if (out) {
+      out.push(item)
+    }
+  }
+  return out ?? list
+}
 export function contentOf(s: Content): Content {
   return {
-    nbc_activities: s.nbc_activities ?? [],
-    nbc_submissions: (s.nbc_submissions ?? []).map(sundayWeekSubmission),
-    nbc_summaries: (s.nbc_summaries ?? []).map(sundayWeekSummary),
+    nbc_activities: s.nbc_activities ?? EMPTY_LIST,
+    nbc_submissions: normalizeList(s.nbc_submissions, sundayWeekSubmission),
+    nbc_summaries: normalizeList(s.nbc_summaries, sundayWeekSummary),
     pages: s.pages,
     projects: s.projects,
     tasks: s.tasks,
     scratchpad: s.scratchpad,
-    taskViews: s.taskViews ?? [],
+    taskViews: s.taskViews ?? EMPTY_LIST,
   }
 }
 export function pageTree(
@@ -521,27 +537,66 @@ export function usePages(): PageNode[] {
   return pageTree(pages.filter((p) => !tasks.some((t) => t.pageId === p.id)))
 }
 // Every sidebar, breadcrumb and overlay render asked for this list, and each NBC project summed its
-// activities with a filter over the whole BOQ. One shared result per set of store arrays, one pass.
-let projectsCache: { tasks: Task[]; projects: ProjectSummary[]; activities?: NbcActivity[]; value: ProjectSummary[] } | null = null
+// activities with a filter over the whole BOQ. Cache the NBC roll-up on `nbc_activities` alone so
+// task edits never re-scan 17k activities or clone NBC project summaries.
+let nbcProgressCache: { activities: NbcActivity[] | undefined; byProject: Map<string, number> } | null = null
+function nbcProgressByProject(activities: NbcActivity[] | undefined): Map<string, number> {
+  if (nbcProgressCache && nbcProgressCache.activities === activities) return nbcProgressCache.byProject
+  const byProject = new Map<string, number>()
+  for (const a of activities ?? []) {
+    if (a.editable) byProject.set(a.projectId, (byProject.get(a.projectId) ?? 0) + a.globalWeight * a.progress)
+    else if (!byProject.has(a.projectId)) byProject.set(a.projectId, 0)
+  }
+  nbcProgressCache = { activities, byProject }
+  return byProject
+}
+let projectsCache: {
+  tasks: Task[]
+  projects: ProjectSummary[]
+  activities: NbcActivity[] | undefined
+  byId: Map<string, { source: ProjectSummary; item: ProjectSummary }>
+  value: ProjectSummary[]
+} | null = null
 function projectList(tasks: Task[], projects: ProjectSummary[], activities: NbcActivity[] | undefined) {
   if (projectsCache && projectsCache.tasks === tasks && projectsCache.projects === projects && projectsCache.activities === activities) return projectsCache.value
-  const nbc = new Map<string, number>()
-  for (const a of activities ?? []) nbc.set(a.projectId, (nbc.get(a.projectId) ?? 0) + (a.editable ? a.globalWeight * a.progress : 0))
-  const value = projects
-    .filter((p) => p.status !== 'Archived')
-    .map((project) => {
-      const list = tasks.filter(
-        (t) => t.projectId === project.id && !t.deletedAt,
-      )
-      return {
-        ...project,
-        progress: project.nbcBp03 ? nbc.get(project.id) ?? project.progress : list.length
-          ? list.filter((t) => t.status === 'Done').length / list.length
-          : 0,
+  const nbc = nbcProgressByProject(activities)
+  let taskCounts: Map<string, { total: number; done: number }> | undefined
+  const taskProgress = (projectId: string) => {
+    if (!taskCounts) {
+      taskCounts = new Map()
+      for (const t of tasks) {
+        if (t.deletedAt) continue
+        const entry = taskCounts.get(t.projectId)
+        if (entry) {
+          entry.total++
+          if (t.status === 'Done') entry.done++
+        } else {
+          taskCounts.set(t.projectId, { total: 1, done: t.status === 'Done' ? 1 : 0 })
+        }
       }
-    })
-  projectsCache = { tasks, projects, activities, value }
-  return value
+    }
+    const entry = taskCounts.get(projectId)
+    return entry && entry.total ? entry.done / entry.total : 0
+  }
+  const prevById = projectsCache?.byId
+  const nextById = new Map<string, { source: ProjectSummary; item: ProjectSummary }>()
+  const value: ProjectSummary[] = []
+  let unchanged = !!projectsCache
+  for (const project of projects) {
+    if (project.status === 'Archived') continue
+    const progress = project.nbcBp03 ? (nbc.get(project.id) ?? project.progress) : taskProgress(project.id)
+    const prev = prevById?.get(project.id)
+    const item = prev && prev.source === project && prev.item.progress === progress
+      ? prev.item
+      : { ...project, progress }
+    nextById.set(project.id, { source: project, item })
+    if (unchanged && projectsCache!.value[value.length] !== item) unchanged = false
+    value.push(item)
+  }
+  if (unchanged && projectsCache!.value.length !== value.length) unchanged = false
+  const result = unchanged ? projectsCache!.value : value
+  projectsCache = { tasks, projects, activities, byId: nextById, value: result }
+  return result
 }
 export function useProjects() {
   const { tasks, projects, nbc_activities } = useWorkspace(

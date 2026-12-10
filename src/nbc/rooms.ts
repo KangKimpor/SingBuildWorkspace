@@ -75,3 +75,34 @@ export function visibleRoomRows(floor: RoomFloor, show: (row: RoomRow) => boolea
     return keep.has(row.activity.id)
   })
 }
+
+const rootMaps = new WeakMap<readonly NbcActivity[], Map<string, string>>()
+
+/** Cached `activityId -> rootId` (floor/panel id) map per immutable activities array. */
+export function activityRootMap(activities: readonly NbcActivity[]): ReadonlyMap<string, string> {
+  let roots = rootMaps.get(activities)
+  if (!roots) {
+    const byId = new Map<string, NbcActivity>()
+    for (const a of activities) byId.set(a.id, a)
+    roots = new Map()
+    for (const a of activities) {
+      if (roots.has(a.id)) continue
+      const chain: string[] = []
+      let cur: NbcActivity | undefined = a
+      let rid = a.id
+      while (cur) {
+        const hit = roots.get(cur.id)
+        if (hit !== undefined) { rid = hit; break }
+        chain.push(cur.id)
+        rid = cur.id
+        if (!cur.parentId) break
+        const parent = byId.get(cur.parentId)
+        if (!parent) break
+        cur = parent
+      }
+      for (const id of chain) roots.set(id, rid)
+    }
+    rootMaps.set(activities, roots)
+  }
+  return roots
+}

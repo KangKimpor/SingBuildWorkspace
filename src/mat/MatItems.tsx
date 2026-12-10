@@ -13,7 +13,7 @@ import { DeleteDialog } from './DeleteDialog'
 import type { MatResetItemWeekResult, NewMatItemInput, NewMatSectionInput } from './api'
 import { ChangedChip } from '@/components/ChangedChip'
 import { HandlerSelect } from './HandlerSelect'
-import { deleteMatImages, MAX_IMAGES_PER_SET, uploadMatImage, useMatImageSrc } from './images'
+import { deleteMatImages, isStorageRef, MAX_IMAGES_PER_SET, uploadMatImage, useMatImageSrc } from './images'
 import { canonicalOwners, ownerKey, ownerList, ownerName } from './owners'
 import type { MatPicture } from './MatSourcePanel'
 import { changedCells } from './changes'
@@ -67,7 +67,14 @@ function fullDate(iso: string): string {
   if (hit === undefined) { hit = DAY_MONTH_YEAR.format(asDate(iso)); FULL_DATE_CACHE.set(iso, hit) }
   return hit
 }
-const weekName = (week: string, current: string) => week === current ? 'This week' : week === addDaysIso(current, -7) ? 'Last week' : `Week of ${shortDate(week)}`
+let lastWeekFor = ''
+let lastWeekVal = ''
+function lastWeekOf(current: string): string {
+  if (current !== lastWeekFor) { lastWeekFor = current; lastWeekVal = addDaysIso(current, -7) }
+  return lastWeekVal
+}
+const weekName = (week: string, current: string, lastWeek = lastWeekOf(current)) =>
+  week === current ? 'This week' : week === lastWeek ? 'Last week' : `Week of ${shortDate(week)}`
 /** "just now", "5m ago", "3h ago", "2d ago", "3w ago". */
 function ago(at: string, now = Date.now()) {
   const m = Math.round((now - Date.parse(at)) / 6e4)
@@ -265,6 +272,53 @@ export interface MatItemsProps {
   onToggleExpand?: () => void
 }
 
+let lastNotesCache = new Map<string, Note[]>()
+
+function buildNotesMap(remarks: Record<string, string>, remarkBy?: Record<string, string>, people?: Record<string, string>): Map<string, Note[]> {
+  const out = new Map<string, Note[]>()
+  for (const [key, body] of Object.entries(remarks)) {
+    if (!body.trim()) continue
+    const firstColon = key.indexOf(':'), lastColon = key.lastIndexOf(':')
+    const id = key.slice(0, firstColon), team = key.slice(firstColon + 1, lastColon), week = key.slice(lastColon + 1)
+    const list = out.get(id) ?? []
+    const author = remarkBy?.[key]
+    list.push({ team: team as Team, week, body, by: author ? people?.[author] ?? 'Someone' : undefined })
+    out.set(id, list)
+  }
+  for (const [id, list] of out) {
+    list.sort((a, b) => b.week.localeCompare(a.week) || (a.team === 'pm' ? -1 : 1))
+    const old = lastNotesCache.get(id)
+    if (
+      old
+      && old.length === list.length
+      && old.every((n, i) => {
+        const m = list[i]!
+        return n.team === m.team && n.week === m.week && n.body === m.body && n.by === m.by
+      })
+    ) {
+      out.set(id, old)
+    }
+  }
+  lastNotesCache = out
+  return out
+}
+
+let lastBoardColumns: Partial<Record<StageId, MatItem[]>> = {}
+
+function buildBoardColumns(list: MatItem[], derived: Map<string, Derived>): Record<StageId, MatItem[]> {
+  const out = Object.fromEntries(STAGES.map((s) => [s.id, [] as MatItem[]])) as Record<StageId, MatItem[]>
+  for (const i of list) out[derived.get(i.id)!.stage].push(i)
+  for (const s of STAGES) {
+    const next = out[s.id]
+    const old = lastBoardColumns[s.id]
+    if (old && old.length === next.length && old.every((item, idx) => item === next[idx])) {
+      out[s.id] = old
+    }
+  }
+  lastBoardColumns = out
+  return out
+}
+
 /** The List and Board views of one material sheet (D-57): every value is edited in place, every change can be undone. */
 export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onAddSection, onDelete, onOpenSource, onPicture, expanded, onToggleExpand }: MatItemsProps) {
   const rows = useMemo(() => state.items.filter((i) => i.sheet === sheet), [state.items, sheet])
@@ -273,21 +327,9 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   const tree = useMemo(() => sectionTree(rows), [rows])
   const hasAppSections = useMemo(() => tree.sections.some((s) => s.appCreated), [tree.sections])
   const changed = useMemo(() => changedCells(rows, state.remarks, state.week), [rows, state.remarks, state.week])
-  // Decoupled from `byId` so editing any row field keeps the same Note[] references for all rows with notes (D-94).
-  const notes = useMemo(() => {
-    const out = new Map<string, Note[]>()
-    for (const [key, body] of Object.entries(state.remarks)) {
-      if (!body.trim()) continue
-      const firstColon = key.indexOf(':'), lastColon = key.lastIndexOf(':')
-      const id = key.slice(0, firstColon), team = key.slice(firstColon + 1, lastColon), week = key.slice(lastColon + 1)
-      const list = out.get(id) ?? []
-      const author = state.remarkBy?.[key]
-      list.push({ team: team as Team, week, body, by: author ? state.people?.[author] ?? 'Someone' : undefined })
-      out.set(id, list)
-    }
-    for (const list of out.values()) list.sort((a, b) => b.week.localeCompare(a.week) || (a.team === 'pm' ? -1 : 1))
-    return out
-  }, [state.remarks, state.remarkBy, state.people])
+  // Decoupled from `byId` and preserves Note[] array refs per untouched item so editing one note only re-renders that row (D-94).
+  const notes = useMemo(() => buildNotesMap(state.remarks, state.remarkBy, state.people), [state.remarks, state.remarkBy, state.people])
+  const lastWeek = useMemo(() => addDaysIso(state.week, -7), [state.week])
   const hasOwner = sheet !== 'mep'
   const people = useMemo(() => state.people ?? {}, [state.people])
   /** This sheet's recent activity, newest first. */
@@ -320,7 +362,8 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   /** Set by the List while it shows: a scroll that works with rows not yet mounted. */
   const listHandle = useRef<ListHandle | null>(null)
   const [pop, setPop] = useState<Pop | null>(null)
-  const [toast, setToast] = useState<Toast | null>(null)
+  const toastRef = useRef<Toast | null>(null)
+  const setToastRef = useRef<((t: Toast | null) => void) | null>(null)
   const [flash, setFlash] = useState<ReadonlySet<string>>(() => new Set())
   const searchRef = useRef<HTMLInputElement>(null)
   const q = useDeferredValue(query).trim().toLowerCase()
@@ -340,7 +383,13 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
 
   // ---- edits: snapshot, save, toast with clean undo ----
   const toastKey = useRef(0)
-  const say = useCallback((message: string, undo?: Toast['undo']) => { const key = ++toastKey.current; setToast({ message, undo, key }); return key }, [])
+  const say = useCallback((message: string, undo?: Toast['undo']) => {
+    const key = ++toastKey.current
+    const next: Toast = { message, undo, key }
+    toastRef.current = next
+    setToastRef.current?.(next)
+    return key
+  }, [])
   // Saves every row, keeps Undo for the rows that saved (capturing returned logs so Undo removes the log cleanly), and only replaces the toast if no newer one has taken its place.
   const apply = useCallback(async (changes: { item: MatItem; patch: Patch }[], message: string) => {
     const real = changes.map((c) => ({ item: c.item, patch: effectivePatch(c.item, c.patch) })).filter((c) => Object.keys(c.patch).length)
@@ -358,19 +407,14 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     say(real.length === 1 ? 'Could not save. The change was put back.' : `Could not save ${failed} of ${real.length}. Those were put back.`, kept.length ? kept : undefined)
   }, [onFields, say])
   const undo = useCallback(async () => {
-    const back = toast?.undo
+    const back = toastRef.current?.undo
     if (!back) return
     const key = say('Undone')
     const results = await Promise.allSettled(back.map((b) => (
       b.log?.before && onRevertLog ? onRevertLog(b.log) : onFields(b.id, b.patch)
     )))
     if (results.some((r) => r.status === 'rejected') && toastKey.current === key) say('Could not undo every change.')
-  }, [toast, onFields, onRevertLog, say])
-  useEffect(() => {
-    if (!toast) return
-    const t = setTimeout(() => setToast((cur) => cur?.key === toast.key ? null : cur), toast.undo ? 8000 : 1800)
-    return () => clearTimeout(t)
-  }, [toast])
+  }, [onFields, onRevertLog, say])
   useEffect(() => {
     if (!flash.size) return
     const t = setTimeout(() => setFlash(new Set()), 1200)
@@ -531,7 +575,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       const inField = e.target instanceof HTMLElement && !!e.target.closest('input,textarea,select,[contenteditable=true]')
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !inField && toast?.undo) { e.preventDefault(); void undo(); return }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !inField && toastRef.current?.undo) { e.preventDefault(); void undo(); return }
       // Escape closes the innermost thing first; preventDefault keeps it from also leaving full screen.
       if (e.key === 'Escape') {
         if (pop) { e.preventDefault(); setPop(null); return }
@@ -546,30 +590,18 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [pop, open, nav, toast, undo])
+  }, [pop, open, nav, undo])
 
   const toggleGroup = useCallback((k: string) => setCollapsed((old) => {
     const n = new Set(old); if (!n.delete(k)) n.add(k); return n
   }), [])
   const onAttn = useCallback((a: AttentionId) => { setAttn((cur) => cur === a ? '' : a); setStage('') }, [])
   const onStage = useCallback((s: StageId) => { setStage((cur) => cur === s ? '' : s); setAttn('') }, [])
-  // ---- hover card: a material's full details after a short dwell on its name (D-103) ----
-  const [info, setInfo] = useState<{ id: string; anchor: HTMLElement } | null>(null)
-  const infoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // ---- hover card: isolated in InfoCardHost so 450 ms dwell timers never re-render MatItems (D-103) ----
+  const infoHandle = useRef<((id: string | null, anchor?: HTMLElement) => void) | null>(null)
   const hoverInfo = useCallback((id: string | null, anchor?: HTMLElement) => {
-    clearTimeout(infoTimer.current)
-    if (id && anchor) infoTimer.current = setTimeout(() => setInfo({ id, anchor }), 450)
-    else infoTimer.current = setTimeout(() => setInfo(null), 140)
+    infoHandle.current?.(id, anchor)
   }, [])
-  const keepInfo = useCallback(() => clearTimeout(infoTimer.current), [])
-  useEffect(() => () => clearTimeout(infoTimer.current), [])
-  useEffect(() => {
-    if (!info) return
-    const hide = () => { clearTimeout(infoTimer.current); setInfo(null) }
-    addEventListener('scroll', hide, true)
-    addEventListener('pointerdown', hide, true)
-    return () => { removeEventListener('scroll', hide, true); removeEventListener('pointerdown', hide, true) }
-  }, [info])
   const actions = useMemo<RowActions>(() => ({
     openPop, openPanel: setOpen, openPicture: onPicture,
     askResetItem: onResetItemWeek ? setResettingItemId : undefined,
@@ -578,11 +610,13 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   const canRevert = useCallback((l: MatLog) => !!l.before && byId.has(l.itemId)
     && (l.kind === 'fields' || (l.before as { week?: string }).week === state.week), [byId, state.week])
   const notifyCopied = useCallback(() => { say('Note copied') }, [say])
-  const ctx: RowCtx = { today, week: state.week, changed, notes, people, activity, hasOwner, flash, open, pop, derived, actions, openPop, openPanel: setOpen, canRevert, askRevert: setReverting, ownerOf, onCopyNote: notifyCopied }
+  const ctx = useMemo<RowCtx>(() => ({
+    today, week: state.week, lastWeek, changed, notes, people, activity, hasOwner, flash, open, pop, derived,
+    actions, openPop, openPanel: setOpen, canRevert, askRevert: setReverting, ownerOf, onCopyNote: notifyCopied,
+  }), [today, state.week, lastWeek, changed, notes, people, activity, hasOwner, flash, open, pop, derived, actions, openPop, canRevert, ownerOf, notifyCopied])
   const openItem = open ? byId.get(open) ?? null : null
   const popItem = pop?.id ? byId.get(pop.id) ?? null : null
   const resettingItem = resettingItemId ? byId.get(resettingItemId) ?? null : null
-  const infoItem = info && !pop && !open ? byId.get(info.id) ?? null : null
 
   return <div className="mi" data-view={view}>
     <Overview scope={scope} derived={derived} attn={attn} stage={stage} onAttn={onAttn} onStage={onStage}/>
@@ -593,7 +627,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
           onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}/>
         <kbd aria-hidden="true">/</kbd>
       </label>
-      {hasOwner && <HandlerSelect value={ownerOf(owner)} handlers={owners} items={items} changed={changedOnly ? changed : null} onChange={setOwner}/>}
+      {hasOwner && <HandlerSelect value={ownerOf(owner)} handlers={owners} items={items} byId={byId} changed={changedOnly ? changed : null} onChange={setOwner}/>}
       {view === 'list' && <MenuButton label="Group" value={GROUPS.find((g) => g[0] === group)![1]} active={pop?.type === 'group'} onOpen={(el) => openPop('group', null, el)}/>}
       <ChangedChip pressed={changedOnly} count={changed.size} onToggle={() => setChangedOnly((v) => !v)}/>
       {attn && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setAttn('')}>{ATTENTION.find((a) => a.id === attn)!.label}<X size={12} aria-label="Clear"/></button>}
@@ -610,7 +644,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       {onAddItem && <button type="button" className="mi-btn mi-add-btn" data-primary onClick={() => setAdding(true)}>
         <Plus size={14} strokeWidth={2.5} aria-hidden="true"/>Add material
       </button>}
-      {onToggleExpand && <button type="button" className="mi-menu" aria-pressed={!!expanded} title={expanded ? 'Leave full screen (Esc)' : 'Full screen'} onClick={onToggleExpand}>
+      {onToggleExpand && <button type="button" className="mi-menu mi-expand-btn" aria-pressed={!!expanded} title={expanded ? 'Leave full screen (Esc)' : 'Full screen'} onClick={onToggleExpand}>
         {expanded ? <Minimize2 size={14} aria-hidden="true"/> : <Maximize2 size={14} aria-hidden="true"/>}<span className="mi-tb-l">{expanded ? 'Collapse' : 'Expand'}</span>
       </button>}
     </div>
@@ -687,16 +721,78 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
         canRevert={canRevert} onRevert={(l) => { closePop(); setReverting(l) }}/>
     </Popover>}
 
-    {infoItem && info && <InfoCard item={infoItem} d={derived.get(infoItem.id)!} anchor={info.anchor} section={tree.pathOf.get(infoItem.id) ?? []} ownerOf={ownerOf}
-      onEnter={keepInfo} onLeave={() => hoverInfo(null)}/>}
+    <InfoCardHost handleRef={infoHandle} byId={byId} derived={derived} pathOf={tree.pathOf} ownerOf={ownerOf} suppressed={!!pop || !!open}/>
 
-    {/* On the body, above every popover, panel and dialog, so Undo is always in reach (D-113). */}
-    {createPortal(<div className="mi-toast" data-on={toast ? '' : undefined} role="status">
-      <span>{toast?.message}</span>
-      {toast?.undo && <button type="button" onClick={() => void undo()}><Undo2 size={13} aria-hidden="true"/>Undo</button>}
-    </div>, document.body)}
+    {/* On the body, above every popover, panel and dialog, so Undo is always in reach (D-113). Only mounted while active so idle pages pay no backdrop-filter layer. */}
+    <ToastHost setRef={setToastRef} toastRef={toastRef} onUndo={undo}/>
   </div>
 }
+
+const InfoCardHost = memo(function InfoCardHost({
+  handleRef, byId, derived, pathOf, ownerOf, suppressed,
+}: {
+  handleRef: { current: ((id: string | null, anchor?: HTMLElement) => void) | null }
+  byId: Map<string, MatItem>
+  derived: Map<string, Derived>
+  pathOf: Map<string, SectionInfo[]>
+  ownerOf: (name: string) => string
+  suppressed: boolean
+}) {
+  const [info, setInfo] = useState<{ id: string; anchor: HTMLElement } | null>(null)
+  const infoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const hoverInfo = useCallback((id: string | null, anchor?: HTMLElement) => {
+    clearTimeout(infoTimer.current)
+    if (id && anchor) infoTimer.current = setTimeout(() => setInfo({ id, anchor }), 450)
+    else infoTimer.current = setTimeout(() => setInfo(null), 140)
+  }, [])
+  const keepInfo = useCallback(() => clearTimeout(infoTimer.current), [])
+  useLayoutEffect(() => {
+    handleRef.current = hoverInfo
+    return () => { handleRef.current = null }
+  }, [handleRef, hoverInfo])
+  useEffect(() => () => clearTimeout(infoTimer.current), [])
+  useEffect(() => {
+    if (!info) return
+    const hide = () => { clearTimeout(infoTimer.current); setInfo(null) }
+    addEventListener('scroll', hide, true)
+    addEventListener('pointerdown', hide, true)
+    return () => { removeEventListener('scroll', hide, true); removeEventListener('pointerdown', hide, true) }
+  }, [info])
+  const infoItem = info && !suppressed ? byId.get(info.id) ?? null : null
+  if (!infoItem || !info) return null
+  return <InfoCard item={infoItem} d={derived.get(infoItem.id)!} anchor={info.anchor} section={pathOf.get(infoItem.id) ?? []} ownerOf={ownerOf}
+    onEnter={keepInfo} onLeave={() => hoverInfo(null)}/>
+})
+
+const ToastHost = memo(function ToastHost({
+  setRef, toastRef, onUndo,
+}: {
+  setRef: { current: ((t: Toast | null) => void) | null }
+  toastRef: { current: Toast | null }
+  onUndo: () => Promise<void>
+}) {
+  const [toast, setToast] = useState<Toast | null>(null)
+  useLayoutEffect(() => {
+    setRef.current = setToast
+    return () => { setRef.current = null }
+  }, [setRef])
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => {
+      setToast((cur) => {
+        if (cur?.key !== toast.key) return cur
+        if (toastRef.current?.key === toast.key) toastRef.current = null
+        return null
+      })
+    }, toast.undo ? 8000 : 1800)
+    return () => clearTimeout(t)
+  }, [toast, toastRef])
+  if (!toast) return null
+  return createPortal(<div className="mi-toast" data-on="" role="status">
+    <span>{toast.message}</span>
+    {toast.undo && <button type="button" onClick={() => void onUndo()}><Undo2 size={13} aria-hidden="true"/>Undo</button>}
+  </div>, document.body)
+})
 
 /** A batch as it is saved: no empty fields, no "rest of the order" null. */
 function cleanBatch(b: Batch): Batch {
@@ -879,6 +975,7 @@ interface RowActions {
 interface RowCtx {
   today: string
   week: string
+  lastWeek: string
   people: Record<string, string>
   activity: MatLog[]
   changed: ReadonlyMap<string, ReadonlySet<string>>
@@ -971,7 +1068,7 @@ interface ListHandle { reveal: (id: string) => void; revealSection: (sectionId: 
 const LIST_VIRTUAL_THRESHOLD = 40
 const STICKY_CTX_H = 36
 
-function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onToggleGroup }: {
+const ListView = memo(function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onToggleGroup }: {
   list: MatItem[]; group: Group; tree: SectionTree; filtering: boolean; collapsed: ReadonlySet<string>; ctx: RowCtx
   handle: { current: ListHandle | null }; onToggleGroup: (key: string) => void
 }) {
@@ -1035,6 +1132,8 @@ function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onTogg
     scrollMargin: frame.margin,
     scrollPaddingStart: frame.cover + STICKY_CTX_H + 8,
     overscan: 6,
+    initialRect: { width: 1200, height: 800 },
+    useFlushSync: false,
   })
   const shown = virtual ? virtualizer.getVirtualItems() : null
   const padTop = shown?.length ? shown[0]!.start - frame.margin : 0
@@ -1158,14 +1257,14 @@ function ListView({ list, group, tree, filtering, collapsed, ctx, handle, onTogg
     {rowsOnScreen.map(({ e, index }) => e.kind === 'head'
       ? <SectionRow key={e.key} entry={e} columns={columns} expanded={!collapsed.has(e.key)}
           index={virtual ? index : undefined} measure={measure} onToggle={onToggleGroup}/>
-      : <Row key={e.item.id} item={e.item} d={derived.get(e.item.id)!} notes={ctx.notes.get(e.item.id)} week={ctx.week}
+      : <Row key={e.item.id} item={e.item} d={derived.get(e.item.id)!} notes={ctx.notes.get(e.item.id)} week={ctx.week} lastWeek={ctx.lastWeek}
           changed={ctx.changed.has(e.item.id)} sel={ctx.open === e.item.id} flash={ctx.flash.has(e.item.id)}
           popType={ctx.pop?.id === e.item.id ? ctx.pop.type : undefined} popKey={ctx.pop?.id === e.item.id ? ctx.pop.field ?? ctx.pop.team ?? ctx.pop.batchId : undefined} actions={ctx.actions}
           index={virtual ? index : undefined} measure={measure}/>)}
     {padBottom > 0 && <div className="mi-vpad" style={{ height: padBottom }} aria-hidden="true"/>}
     </div>
   </div>
-}
+})
 
 type HeadEntry = Extract<Entry, { kind: 'head' }>
 const SectionRow = memo(function SectionRow({ entry: e, columns, expanded, index, measure, onToggle }: {
@@ -1183,23 +1282,49 @@ const SectionRow = memo(function SectionRow({ entry: e, columns, expanded, index
   </div></div>
 })
 
+/** Shared IntersectionObserver so offscreen Board cards defer Storage URL signing until scrolled near the viewport. */
+const photoObserverCbs = new WeakMap<Element, () => void>()
+let photoObserver: IntersectionObserver | null = null
+function observePhoto(el: Element, onVisible: () => void): () => void {
+  if (typeof IntersectionObserver === 'undefined') { onVisible(); return () => {} }
+  if (!photoObserver) {
+    photoObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const cb = photoObserverCbs.get(entry.target)
+        if (cb) {
+          photoObserverCbs.delete(entry.target)
+          photoObserver?.unobserve(entry.target)
+          cb()
+        }
+      }
+    }, { rootMargin: '200px' })
+  }
+  photoObserverCbs.set(el, onVisible)
+  photoObserver.observe(el)
+  return () => {
+    photoObserverCbs.delete(el)
+    photoObserver?.unobserve(el)
+  }
+}
+
 /** A material photo: the workbook thumbnail or an uploaded one. Falls back to the placeholder icon if it cannot load. */
-const Photo = memo(function Photo({ src: ref, size = 44 }: { src: string; size?: number }) {
-  const src = useMatImageSrc(ref)
+const Photo = memo(function Photo({ src: ref, size = 44, enabled = true }: { src: string; size?: number; enabled?: boolean }) {
+  const src = useMatImageSrc(ref, enabled)
   const [failed, setFailed] = useState<string | null>(null)
   if (!src || failed === src) return <ImageIcon size={16} aria-hidden="true"/>
   return <img src={src} width={size} height={size} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(src)}/>
 })
 
 interface RowProps {
-  item: MatItem; d: Derived; notes: Note[] | undefined; week: string; changed: boolean; sel: boolean; flash: boolean
+  item: MatItem; d: Derived; notes: Note[] | undefined; week: string; lastWeek: string; changed: boolean; sel: boolean; flash: boolean
   /** The open popover on this row, and which quantity, note team or batch it is for. */
   popType: PopType | undefined; popKey: QtyField | Team | string | undefined; actions: RowActions
   /** Set when the List is virtualized: the entry index the virtualizer measures this row under. */
   index?: number; measure?: (el: HTMLElement | null) => void
 }
 /** Memoized on plain props: opening a popover on one row re-renders that row, not all of them. */
-const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popType, popKey, actions, index, measure }: RowProps) {
+const Row = memo(function Row({ item, d, notes, week, lastWeek, changed, sel, flash, popType, popKey, actions, index, measure }: RowProps) {
   const { subStage: sub, proc, qty: q, name } = d
   const cell = (type: PopType, opts?: PopOpts) => (e: ReactMouseEvent<HTMLButtonElement>) => { e.stopPropagation(); actions.openPop(type, item.id, e.currentTarget, opts) }
   // Opens the status selector at the missing date, from the status cell it belongs to (D-113).
@@ -1233,7 +1358,7 @@ const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popTy
     <span className="mi-name" role="cell" onPointerEnter={(e) => { if (e.pointerType === 'mouse') actions.hoverInfo(item.id, e.currentTarget) }}
       onPointerLeave={() => actions.hoverInfo(null)}>
       <button type="button" className="mi-t" onClick={(e) => { e.stopPropagation(); actions.hoverInfo(null); actions.openPanel(item.id) }}>{name}</button>
-      <span className="mi-s">
+      <span className="mi-s" data-tagged={(d.omitted || changed) || undefined}>
         {d.omitted && <span className="mi-omit-tag" title="Omitted: out of scope, not counted as late">Omitted</span>}
         {changed && <span className="mi-chg-tag" title="Changed in the app this week">Changed</span>}
         {changed && actions.askResetItem && <button type="button" className="mi-chg-reset" aria-label="Reset this week's changes"
@@ -1275,10 +1400,10 @@ const Row = memo(function Row({ item, d, notes, week, changed, sel, flash, popTy
     {(['purchase', 'pm'] as Team[]).map((team) => {
       const own = notes?.filter((n) => n.team === team) ?? []
       return <span key={team} role="cell" className="mi-c-note"><button type="button" className="mi-cell mi-note" data-empty={!own.length || undefined} aria-haspopup="dialog" aria-expanded={popType === 'note' && popKey === team}
-        aria-label={`${TEAM_LABEL[team]} notes: ${own.length ? own.map((n) => `${weekName(n.week, week)}, ${n.body}`).join('. ') : 'none'}. ${own.some((n) => n.week === week) ? 'Edit' : 'Add'} this week's note`}
+        aria-label={`${TEAM_LABEL[team]} notes: ${own.length ? own.map((n) => `${weekName(n.week, week, lastWeek)}, ${n.body}`).join('. ') : 'none'}. ${own.some((n) => n.week === week) ? 'Edit' : 'Add'} this week's note`}
         onClick={cell('note', { team })}>
         {/* An empty cell is a small "Add note" pill (D-73), not a full-width grey hover band. */}
-        {own.length ? <LatestNote note={own[0]!} week={week}/> : <span className="mi-add"><Plus size={12} strokeWidth={2.4} aria-hidden="true"/>Add note</span>}
+        {own.length ? <LatestNote note={own[0]!} week={week} lastWeek={lastWeek}/> : <span className="mi-add"><Plus size={12} strokeWidth={2.4} aria-hidden="true"/>Add note</span>}
       </button></span>
     })}
   </div>
@@ -1290,11 +1415,7 @@ function BoardView({ list, ctx, onDrop }: { list: MatItem[]; ctx: RowCtx; onDrop
   const [drag, setDrag] = useState<{ id: string; w: number } | null>(null)
   const [over, setOver] = useState<StageId | null>(null)
   const { derived } = ctx
-  const columns = useMemo(() => {
-    const out = Object.fromEntries(STAGES.map((s) => [s.id, [] as MatItem[]])) as Record<StageId, MatItem[]>
-    for (const i of list) out[derived.get(i.id)!.stage].push(i)
-    return out
-  }, [list, derived])
+  const columns = useMemo(() => buildBoardColumns(list, derived), [list, derived])
   // The drag in progress (its window listeners) and the settle springs, so a new drag or an unmount can stop them.
   const active = useRef<{ stop: () => void } | null>(null)
   const settle = useRef<AnimationPlaybackControls[]>([])
@@ -1366,14 +1487,26 @@ const BoardColumn = memo(function BoardColumn({ stage, label, rows, over, ghost,
       <BoardCard item={item} d={derived.get(item.id)!} changed={changed.has(item.id)} today={today}/>
     </div>)}
   </section>
-})
+}, (a, b) => a.stage === b.stage && a.label === b.label && a.rows === b.rows
+  && a.over === b.over && a.ghost === b.ghost && a.today === b.today
+  && a.onStart === b.onStart && a.onOpen === b.onOpen
+  && a.rows.every((item) => a.derived.get(item.id) === b.derived.get(item.id) && a.changed.has(item.id) === b.changed.has(item.id)))
 const BoardCard = memo(function BoardCard({ item, d, changed, today }: { item: MatItem; d: Derived; changed: boolean; today: string }) {
   const { qty: q, owner, current } = d
+  const phRef = useRef<HTMLSpanElement>(null)
+  const needsGate = !!d.photo && isStorageRef(d.photo) && typeof IntersectionObserver !== 'undefined'
+  const [photoVisible, setPhotoVisible] = useState(!needsGate)
+  useEffect(() => {
+    if (photoVisible || !needsGate) return
+    const el = phRef.current
+    if (!el) return
+    return observePhoto(el, () => setPhotoVisible(true))
+  }, [photoVisible, needsGate, d.photo])
   // The material's first photo beside its name, as in the List; the card itself stays the drag handle, so the photo is not a button.
   return <>
     <span className="mi-kc-h">
-      <span className="mi-kc-ph" data-empty={!d.photo || undefined} aria-hidden="true">
-        {d.photo ? <Photo src={d.photo} size={36}/> : <ImageIcon size={15}/>}{d.photos > 1 && <span className="mi-thumb-n">{d.photos}</span>}
+      <span ref={phRef} className="mi-kc-ph" data-empty={!d.photo || undefined} aria-hidden="true">
+        {d.photo ? <Photo src={d.photo} size={36} enabled={photoVisible}/> : <ImageIcon size={15}/>}{d.photos > 1 && <span className="mi-thumb-n">{d.photos}</span>}
       </span>
       <span className="mi-kc-tx">
         <span className="mi-t">{d.name}</span>
@@ -2036,9 +2169,9 @@ const QTY_LABEL: Record<QtyField, string> = { total: 'Total by BOQ', po: 'Ordere
  * One team's note for its List column (D-80): the latest note, up to four lines (D-129). It stays until a newer note replaces it;
  * the popover shows the two before it.
  */
-function LatestNote({ note, week }: { note: Note; week: string }) {
+function LatestNote({ note, week, lastWeek }: { note: Note; week: string; lastWeek: string }) {
   return <span className="mi-nl-one" data-old={note.week !== week || undefined}
-    title={`${weekName(note.week, week)}${note.by ? ` · ${note.by}` : ''}\n${note.body}`}>{note.body}</span>
+    title={`${weekName(note.week, week, lastWeek)}${note.by ? ` · ${note.by}` : ''}\n${note.body}`}>{note.body}</span>
 }
 /**
  * A crisp Apple date pill (D-90): shows the formatted date ("10 Jul 2026") or a quiet placeholder ("Set plan" / "Add date"),
@@ -2124,6 +2257,7 @@ function Panel(props: PanelProps) {
   const grab = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !live.current || (e.target as HTMLElement).closest('button,input,textarea,a')) return
     const el = e.currentTarget, sx = e.clientX, pointer = e.pointerId
+    const panelW = ref.current?.offsetWidth ?? 520
     let moved = false, base = 0
     el.setPointerCapture(pointer)
     const move = (ev: PointerEvent) => {
@@ -2135,15 +2269,15 @@ function Panel(props: PanelProps) {
         anim.current?.stop()
         base = x.get() - dx
       }
-      const raw = base + dx, w = ref.current?.offsetWidth ?? 520
-      x.set(raw < 0 ? -(-raw * w * 0.55) / (w + 0.55 * -raw) : raw)
+      const raw = base + dx
+      x.set(raw < 0 ? -(-raw * panelW * 0.55) / (panelW + 0.55 * -raw) : raw)
     }
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== pointer) return
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up)
       if (!moved) return
       const v = x.getVelocity(), projected = x.get() + (v / 1000) * 0.998 / (1 - 0.998)
-      if (projected > (ref.current?.offsetWidth ?? 520) * 0.45) { exitVelocity.current = v; onClose() }
+      if (projected > panelW * 0.45) { exitVelocity.current = v; onClose() }
       else { anim.current = spring(0, v, Math.abs(v) > 300 ? 0.15 : 0) }
     }
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
@@ -2156,19 +2290,15 @@ function Panel(props: PanelProps) {
 
 function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, onToggleOmit, onDelete, onNote, onOpenSource, onAddPhotos, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
   const sub = submissionOf(item), proc = procurementOf(item), q = qtyOf(item), owner = ctx.ownerOf(text(item, 'pic'))
-  const [team, setTeam] = useState<Team>('purchase')
-  const [draft, setDraft] = useState('')
   const [edge, setEdge] = useState(false)
   const [uploading, setUploading] = useState<ImageSet | null>(null)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState<ImageSet | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const thisWeek = remarks[remarkKey(item.id, team, week)] ?? ''
-  useEffect(() => { setDraft(thisWeek) }, [item.id, team, thisWeek])
   useEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; setPhotoError(null); setDragOver(null) }, [item.id])
-  const thread = (ctx.notes.get(item.id) ?? []).filter((n) => n.team === team && n.week !== week)
-  const thisWeekBy = (ctx.notes.get(item.id) ?? []).find((n) => n.team === team && n.week === week)?.by
-  const history = ctx.activity.filter((l) => l.itemId === item.id).slice(0, 12)
+  const history = useMemo(() => ctx.activity.filter((l) => l.itemId === item.id).slice(0, 12), [ctx.activity, item.id])
+  const itemById = useMemo(() => new Map([[item.id, item]]), [item])
+  const itemStones = ctx.derived.get(item.id)?.stones ?? stonesOf(item, ctx.today)
   const omitted = effectiveMark(item) === 'omit'
   const bnote = batchNote(item)
   const storedList = storedBatches(item)
@@ -2334,7 +2464,7 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
         <button type="button" className="mi-omit-restore" onClick={() => onToggleOmit(item)}>Restore material</button>
       </div>}
       <div className="mi-sec">
-        <h4>Timeline<span className="mi-spacer"/><span className="mi-faint">{omitted ? 'Kept for reference' : timelineCountLabel(stonesOf(item, ctx.today))}</span></h4>
+        <h4>Timeline<span className="mi-spacer"/><span className="mi-faint">{omitted ? 'Kept for reference' : timelineCountLabel(itemStones)}</span></h4>
         <div className="mi-tl"><TimelineView item={item} today={ctx.today} omitted={omitted} variant="panel"/></div>
       </div>
       <div className="mi-sec">
@@ -2346,35 +2476,11 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
             <QtyField key={`${item.id}:${k}`} label={l} value={q[k as 'total']} guard={k === 'total'} onSave={(v) => onQty(item, k, v)}/>)}
         </div>
       </div>
-      <div className="mi-sec">
-        <h4>Notes<span className="mi-spacer"/><span className="mi-seg" role="group" aria-label="Team">
-          {(['purchase', 'pm'] as Team[]).map((t) => <button key={t} type="button" aria-pressed={team === t} onClick={() => setTeam(t)}>{TEAM_LABEL[t]}</button>)}
-        </span></h4>
-        {/* This week's note as one composer card (D-88): the week and author on top, the text, then the keys and Save. */}
-        <div className="mi-nc" data-team={team}>
-          <div className="mi-nc-top"><span className="mi-nc-wk">This week</span><span className="mi-faint">Week of {shortDate(week)}</span>
-            {thisWeekBy && thisWeek.trim() && <><span className="mi-spacer"/><span className="mi-faint">Written by {thisWeekBy}</span></>}</div>
-          <textarea className="mi-compose" aria-label={`${TEAM_LABEL[team]} note for this week`} placeholder={`What happened this week? (${TEAM_LABEL[team]})`} value={draft} maxLength={2000}
-            onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void onNote(item.id, team, draft) } }}/>
-          <div className="mi-nc-foot"><span className="mi-np-keys" aria-hidden="true"><kbd>↵</kbd> Save<span className="mi-np-dot">·</span><kbd>⇧</kbd><kbd>↵</kbd> New line</span><span className="mi-spacer"/>
-            <button type="button" className="mi-btn" data-primary disabled={draft.trim() === thisWeek.trim()} onClick={() => void onNote(item.id, team, draft)}>{thisWeek.trim() && !draft.trim() ? 'Remove note' : 'Save'}</button></div>
-        </div>
-        <div className="mi-nh">
-          <div className="mi-nh-t">Earlier weeks<span className="mi-faint">Kept as they were written</span></div>
-          {thread.length ? <ol className="mi-nh-list" aria-label={`Earlier ${TEAM_LABEL[team]} notes`}>
-            {thread.map((n) => <li key={n.week}>
-              <div className="mi-wk">{weekName(n.week, week)}{n.by && <span className="mi-faint"> · {n.by}</span>}</div>
-              <div className="mi-nh-body">
-                <div className="mi-b">{n.body}</div>
-                <CopyNoteButton text={n.body} label={`Copy ${weekName(n.week, week)} note`} onCopied={ctx.onCopyNote}/>
-              </div>
-            </li>)}
-          </ol> : <p className="mi-nh-none">No earlier {TEAM_LABEL[team]} notes.</p>}
-        </div>
-      </div>
+      <PanelNotes itemId={item.id} week={week} lastWeek={ctx.lastWeek} remarks={remarks} itemNotes={ctx.notes.get(item.id)}
+        onNote={onNote} onCopyNote={ctx.onCopyNote}/>
       <div className="mi-sec">
         <h4>Activity</h4>
-        <ActivityFeed entries={history} people={ctx.people} byId={new Map([[item.id, item]])} canRevert={ctx.canRevert} onRevert={ctx.askRevert}/>
+        <ActivityFeed entries={history} people={ctx.people} byId={itemById} canRevert={ctx.canRevert} onRevert={ctx.askRevert}/>
       </div>
       <div className="mi-sec">
         <h4>Details</h4>
@@ -2396,6 +2502,45 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
     </div>
   </>
 }
+
+/** Isolated Notes composer and history so typing in Notes does not re-render TimelineView, ActivityFeed, Photos, or QtyFields. */
+const PanelNotes = memo(function PanelNotes({ itemId, week, lastWeek, remarks, itemNotes, onNote, onCopyNote }: {
+  itemId: string; week: string; lastWeek: string; remarks: Record<string, string>; itemNotes: Note[] | undefined
+  onNote: (id: string, team: Team, body: string) => Promise<void>; onCopyNote?: () => void
+}) {
+  const [team, setTeam] = useState<Team>('purchase')
+  const thisWeek = remarks[remarkKey(itemId, team, week)] ?? ''
+  const [draft, setDraft] = useState(thisWeek)
+  useEffect(() => { setDraft(thisWeek) }, [itemId, team, thisWeek])
+  const thread = useMemo(() => (itemNotes ?? []).filter((n) => n.team === team && n.week !== week), [itemNotes, team, week])
+  const thisWeekBy = useMemo(() => (itemNotes ?? []).find((n) => n.team === team && n.week === week)?.by, [itemNotes, team, week])
+  return <div className="mi-sec">
+    <h4>Notes<span className="mi-spacer"/><span className="mi-seg" role="group" aria-label="Team">
+      {(['purchase', 'pm'] as Team[]).map((t) => <button key={t} type="button" aria-pressed={team === t} onClick={() => setTeam(t)}>{TEAM_LABEL[t]}</button>)}
+    </span></h4>
+    {/* This week's note as one composer card (D-88): the week and author on top, the text, then the keys and Save. */}
+    <div className="mi-nc" data-team={team}>
+      <div className="mi-nc-top"><span className="mi-nc-wk">This week</span><span className="mi-faint">Week of {shortDate(week)}</span>
+        {thisWeekBy && thisWeek.trim() && <><span className="mi-spacer"/><span className="mi-faint">Written by {thisWeekBy}</span></>}</div>
+      <textarea className="mi-compose" aria-label={`${TEAM_LABEL[team]} note for this week`} placeholder={`What happened this week? (${TEAM_LABEL[team]})`} value={draft} maxLength={2000}
+        onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void onNote(itemId, team, draft) } }}/>
+      <div className="mi-nc-foot"><span className="mi-np-keys" aria-hidden="true"><kbd>↵</kbd> Save<span className="mi-np-dot">·</span><kbd>⇧</kbd><kbd>↵</kbd> New line</span><span className="mi-spacer"/>
+        <button type="button" className="mi-btn" data-primary disabled={draft.trim() === thisWeek.trim()} onClick={() => void onNote(itemId, team, draft)}>{thisWeek.trim() && !draft.trim() ? 'Remove note' : 'Save'}</button></div>
+    </div>
+    <div className="mi-nh">
+      <div className="mi-nh-t">Earlier weeks<span className="mi-faint">Kept as they were written</span></div>
+      {thread.length ? <ol className="mi-nh-list" aria-label={`Earlier ${TEAM_LABEL[team]} notes`}>
+        {thread.map((n) => <li key={n.week}>
+          <div className="mi-wk">{weekName(n.week, week, lastWeek)}{n.by && <span className="mi-faint"> · {n.by}</span>}</div>
+          <div className="mi-nh-body">
+            <div className="mi-b">{n.body}</div>
+            <CopyNoteButton text={n.body} label={`Copy ${weekName(n.week, week, lastWeek)} note`} onCopied={onCopyNote}/>
+          </div>
+        </li>)}
+      </ol> : <p className="mi-nh-none">No earlier {TEAM_LABEL[team]} notes.</p>}
+    </div>
+  </div>
+})
 
 function QtyField({ label, value, onSave, guard }: { label: string; value: number; onSave: (v: number) => void; guard?: boolean }) {
   const [v, setV] = useState(NUM.format(value))
@@ -2600,11 +2745,10 @@ const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digi
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 /** "Today", "Yesterday", or "Mon 24 Nov" for the day an entry was made, in local time. */
-function dayLabel(at: string, now = new Date()) {
+function dayLabel(at: string, todayKey: string, yesterdayKey: string) {
   const d = new Date(at), key = localDay(d)
-  if (key === localDay(now)) return 'Today'
-  const y = new Date(now); y.setDate(y.getDate() - 1)
-  return key === localDay(y) ? 'Yesterday' : WEEKDAY.format(d)
+  if (key === todayKey) return 'Today'
+  return key === yesterdayKey ? 'Yesterday' : WEEKDAY.format(d)
 }
 
 /** What one entry changed: human-readable diff rows (no internal percentage noise or "(workbook)" jargon), or the note's text. */
@@ -2638,7 +2782,7 @@ const ACT_PAGE = 30
  * Who changed what, newest first, under day headings (D-73, D-80, D-100). Each entry has a clear category tag and plain-English
  * description without internal field names. Undo restores the previous state cleanly and removes the entry from the log.
  */
-function ActivityFeed({ entries, people, byId, showItem, filterable, canRevert, onRevert, onOpenItem }: {
+const ActivityFeed = memo(function ActivityFeed({ entries, people, byId, showItem, filterable, canRevert, onRevert, onOpenItem }: {
   entries: MatLog[]; people: Record<string, string>; byId: Map<string, MatItem>; showItem?: boolean; filterable?: boolean
   canRevert: (entry: MatLog) => boolean; onRevert: (entry: MatLog) => void; onOpenItem?: (id: string) => void
 }) {
@@ -2646,26 +2790,64 @@ function ActivityFeed({ entries, people, byId, showItem, filterable, canRevert, 
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(ACT_PAGE)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const nameOf = (l: MatLog) => l.by ? people[l.by] ?? 'Someone' : 'Someone'
+  const nameOf = useCallback((l: MatLog) => l.by ? people[l.by] ?? 'Someone' : 'Someone', [people])
   const q = useDeferredValue(query).trim().toLowerCase()
-  const counts = { all: entries.length, fields: entries.filter((l) => l.kind === 'fields').length, remark: entries.filter((l) => l.kind === 'remark').length }
-  const hay = (l: MatLog) => {
+  const counts = useMemo(() => {
+    let fields = 0, remark = 0
+    for (const l of entries) {
+      if (l.kind === 'fields') fields++
+      else if (l.kind === 'remark') remark++
+    }
+    return { all: entries.length, fields, remark }
+  }, [entries])
+  const list = useMemo(() => entries.filter((l) => {
+    if (filter !== 'all' && l.kind !== filter) return false
+    if (!q) return true
     const item = byId.get(l.itemId)
-    return `${nameOf(l)} ${describeLog(l, item)} ${item ? `${text(item, 'description')} ${codeOf(item)}` : ''} ${typeof l.detail.body === 'string' ? l.detail.body : ''}`.toLowerCase()
-  }
-  const list = entries.filter((l) => (filter === 'all' || l.kind === filter) && (!q || hay(l).includes(q)))
+    const hay = `${nameOf(l)} ${describeLog(l, item)} ${item ? `${text(item, 'description')} ${codeOf(item)}` : ''} ${typeof l.detail.body === 'string' ? l.detail.body : ''}`.toLowerCase()
+    return hay.includes(q)
+  }), [entries, filter, q, byId, nameOf])
   type Group = { key: string; itemId: string; rows: MatLog[] }
-  const days: { label: string; groups: Group[] }[] = []
-  for (const l of list) {
-    const label = dayLabel(l.at)
-    let day = days.at(-1)
-    if (day?.label !== label) { day = { label, groups: [] }; days.push(day) }
-    const g = showItem ? day.groups.find((x) => x.itemId === l.itemId) : undefined
-    if (g) g.rows.push(l); else day.groups.push({ key: `${label}:${l.itemId}:${l.id}`, itemId: l.itemId, rows: [l] })
-  }
-  const total = days.reduce((n, d) => n + d.groups.length, 0)
-  let budget = limit
-  const shownDays = days.flatMap((d) => { if (budget <= 0) return []; const groups = d.groups.slice(0, budget); budget -= groups.length; return [{ ...d, groups }] })
+  const { days, total } = useMemo(() => {
+    const now = new Date()
+    const todayKey = localDay(now)
+    const yesterdayDate = new Date(now)
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1)
+    const yesterdayKey = localDay(yesterdayDate)
+    const out: { label: string; groups: Group[] }[] = []
+    let groupByItem = new Map<string, Group>()
+    let count = 0
+    for (const l of list) {
+      const label = dayLabel(l.at, todayKey, yesterdayKey)
+      let day = out.at(-1)
+      if (day?.label !== label) {
+        day = { label, groups: [] }
+        out.push(day)
+        groupByItem = new Map()
+      }
+      const g = showItem ? groupByItem.get(l.itemId) : undefined
+      if (g) {
+        g.rows.push(l)
+      } else {
+        const next: Group = { key: `${label}:${l.itemId}:${l.id}`, itemId: l.itemId, rows: [l] }
+        day.groups.push(next)
+        if (showItem) groupByItem.set(l.itemId, next)
+        count++
+      }
+    }
+    return { days: out, total: count }
+  }, [list, showItem])
+  const shownDays = useMemo(() => {
+    let budget = limit
+    const out: typeof days = []
+    for (const d of days) {
+      if (budget <= 0) break
+      const groups = d.groups.slice(0, budget)
+      budget -= groups.length
+      out.push({ ...d, groups })
+    }
+    return out
+  }, [days, limit])
   const toggle = (key: string) => setOpen((old) => { const next = new Set(old); if (next.has(key)) next.delete(key); else next.add(key); return next })
   const when = (at: string, label: string) => label === 'Today' ? ago(at) : TIME.format(new Date(at))
   const entry = (l: MatLog, label: string, withItem: boolean) => {
@@ -2724,7 +2906,7 @@ function ActivityFeed({ entries, people, byId, showItem, filterable, canRevert, 
     {total > limit && <button type="button" className="mi-af-more" onClick={() => setLimit((n) => n + ACT_PAGE)}>Show {Math.min(ACT_PAGE, total - limit)} more</button>}
     {filterable && entries.length > 0 && <p className="mi-af-keep">Activity is kept for two weeks. Undoing removes the entry cleanly.</p>}
   </div>
-}
+})
 
 /* ---------------- timeline (D-90, D-100): unified stages across List cell, Popover and Detail Panel ---------------- */
 interface TimelineActions {
@@ -2852,7 +3034,7 @@ function TimelinePop({ item, today, onEditDates }: { item: MatItem; today: strin
  * One timeline for the popover and the panel (D-103), for looking only (D-111): stages and dates are changed from the
  * Submission and Procurement popovers. Finished phases fold to one line; the step to do now is a tinted row.
  */
-function TimelineView({ item, today, omitted, variant }: { item: MatItem; today: string; omitted: boolean; variant: 'pop' | 'panel' }) {
+const TimelineView = memo(function TimelineView({ item, today, omitted, variant }: { item: MatItem; today: string; omitted: boolean; variant: 'pop' | 'panel' }) {
   const stones = stonesOf(item, today), current = omitted ? null : currentStone(stones), sub = submissionOf(item)
   const ordered = stones.some((s) => s.key === 'ordered' && s.done)
   const { batches } = batchesOf(item), many = batches.length > 1, q = qtyOf(item), qtys = batchQty(batches, orderBase(q))
@@ -2941,7 +3123,7 @@ function TimelineView({ item, today, omitted, variant }: { item: MatItem; today:
       </section>
     })}
   </div>
-}
+})
 /** A batch's quantity in its header, typed in place; an unset one shows its share of the order in grey. */
 function BatchQty({ value, set, unit, onSave }: { value: number; set: boolean; unit: string; onSave: (v: number) => void }) {
   const [v, setV] = useState(NUM.format(value))

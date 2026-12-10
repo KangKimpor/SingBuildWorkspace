@@ -1,4 +1,5 @@
 import { expect, test, vi, beforeEach } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
 
 const cloud = vi.hoisted(() => {
   type Row = { id: string; data: Record<string, unknown>; updated_at: string }
@@ -17,12 +18,21 @@ const cloud = vi.hoisted(() => {
       return row
     },
   }
+  let signSeq = 0
+  const storage = {
+    createSignedUrl: vi.fn(async (path: string, ttl: number) => ({
+      error: null,
+      data: { signedUrl: `https://cdn.example/${path}?ttl=${ttl}&sig=${++signSeq}` },
+    })),
+    upload: vi.fn(async () => ({ error: null, data: { path: 'uploaded' } })),
+  }
   const client = {
     auth: {
       onAuthStateChange: vi.fn(),
       getSession: vi.fn(async () => ({ data: { session: session(state.scope) }, error: null })),
     },
     realtime: { setAuth: vi.fn(async () => {}) },
+    storage: { from: vi.fn(() => storage) },
     channel: vi.fn(() => ({
       on: vi.fn().mockReturnThis(),
       subscribe: vi.fn((fn) => { queueMicrotask(() => fn('SUBSCRIBED')) }),
@@ -90,7 +100,7 @@ const cloud = vi.hoisted(() => {
       },
     })),
   }
-  return { state, client }
+  return { state, client, storage }
 })
 
 vi.mock('@/lib/supabase', () => ({
@@ -253,4 +263,182 @@ test('an acknowledged own write is never downloaded again when its broadcast arr
   receiveChangeNotice('pages', { collection: 'pages', rows: [{ id, updated_at: saved.updatedAt! }] })
   await new Promise((resolve) => setTimeout(resolve, NOTICE_DELAY_MS + 50))
   expect(cloud.state.queries.filter((q) => q.table === 'kw_pages')).toHaveLength(0)
+})
+
+test('flushNotices re-checks versions after activeRun so Confirm/Reopen rows already fetched by refreshCollections are not downloaded twice', async () => {
+  const { applyRemotePatch, receiveChangeNotice, refreshCollections, NOTICE_DELAY_MS } = await import('@/data/sync')
+  const subId = 'nbc-bp03:2026-11-22:Tola'
+  const v1 = cloud.state.row('nbc_submissions', subId, {
+    projectId: 'nbc-bp03',
+    weekStart: '2026-11-22',
+    handler: 'Tola',
+    status: 'draft',
+    entries: [],
+  })
+  applyRemotePatch({
+    projects: [{ id: 'nbc-bp03', name: 'BP03', nbcBp03: true, workspace: 'team', color: 'blue', progress: 0, description: '', target: '', status: 'Active' }],
+    nbc_submissions: [{ ...v1.data, updatedAt: v1.updated_at } as never],
+  })
+  await refreshCollections(['nbc_submissions'], { full: true, projectId: 'nbc-bp03' })
+
+  // Simulate Confirm: server writes v2 and broadcasts UPSERT while local versions still hold v1.
+  const v2 = cloud.state.row('nbc_submissions', subId, {
+    projectId: 'nbc-bp03',
+    weekStart: '2026-11-22',
+    handler: 'Tola',
+    status: 'confirmed',
+    entries: [],
+  })
+  receiveChangeNotice('nbc_submissions', { collection: 'nbc_submissions', rows: [{ id: subId, updated_at: v2.updated_at }] }, 'nbc-bp03')
+
+  // Immediately after Confirm, submission-actions runs refreshCollections, which downloads v2 and updates versions.
+  await refreshCollections(['nbc_submissions'], { projectId: 'nbc-bp03' })
+  cloud.state.queries.length = 0
+
+  // When flushNotices wakes up after NOTICE_DELAY_MS, v2 is already rendered -> zero duplicate fetches!
+  await new Promise((resolve) => setTimeout(resolve, NOTICE_DELAY_MS + 50))
+  expect(cloud.state.queries.filter((q) => q.table === 'kw_nbc_submissions')).toHaveLength(0)
+})
+
+test('project-scoped pull uses laterStamp(projectWatermark, globalWatermark) instead of stale per-project watermark', async () => {
+  const { applyRemotePatch, refreshCollections, syncWorkspace } = await import('@/data/sync')
+  const act1 = cloud.state.row('nbc_activities', 'nbc-bp03:1', {
+    projectId: 'nbc-bp03', wbs: '1', parentId: null, order: 0, name: 'A1', editable: true, relativeWeight: 1, globalWeight: 1, progress: 0.1, history: [],
+  })
+  applyRemotePatch({
+    projects: [{ id: 'nbc-bp03', name: 'BP03', nbcBp03: true, workspace: 'team', color: 'blue', progress: 0, description: '', target: '', status: 'Active' }],
+    nbc_activities: [{ ...act1.data, updatedAt: act1.updated_at } as never],
+  })
+  // Seed per-project watermark at T1.
+  await refreshCollections(['nbc_activities'], { full: true, projectId: 'nbc-bp03' })
+
+  // Advance global nbc_activities watermark much further ahead (T2 = T1 + 5 minutes).
+  const t2 = new Date(Date.parse(act1.updated_at) + 5 * 60_000).toISOString()
+  cloud.state.records.set('account-test:nbc_activities:nbc-bp03:2', {
+    id: 'nbc-bp03:2',
+    data: { id: 'nbc-bp03:2', projectId: 'nbc-bp03', wbs: '2', parentId: null, order: 1, name: 'A2', editable: true, relativeWeight: 1, globalWeight: 1, progress: 0.2, history: [] },
+    updated_at: t2,
+  })
+  await syncWorkspace(true)
+  cloud.state.queries.length = 0
+
+  // Next project-scoped refresh must query from T2 (minus 10s overlap), not stale T1!
+  await refreshCollections(['nbc_activities'], { projectId: 'nbc-bp03' })
+  const actQuery = cloud.state.queries.find((q) => q.table === 'kw_nbc_activities' && q.projectId === 'nbc-bp03')
+  expect(actQuery).toBeDefined()
+  expect(Date.parse(actQuery!.gt!)).toBe(Date.parse(t2) - 10_000)
+})
+
+test('0-change delta pull keeps nbc_activities array reference intact', async () => {
+  const { useWorkspace } = await import('@/data')
+  const { applyRemotePatch, refreshCollections } = await import('@/data/sync')
+  const act = cloud.state.row('nbc_activities', 'nbc-bp03:ref', {
+    projectId: 'nbc-bp03', wbs: '1', parentId: null, order: 0, name: 'Stable', editable: true, relativeWeight: 1, globalWeight: 1, progress: 0.5, history: [],
+  })
+  applyRemotePatch({
+    projects: [{ id: 'nbc-bp03', name: 'BP03', nbcBp03: true, workspace: 'team', color: 'blue', progress: 0, description: '', target: '', status: 'Active' }],
+    nbc_activities: [{ ...act.data, updatedAt: act.updated_at } as never],
+  })
+  await refreshCollections(['nbc_activities'], { full: true })
+  const before = useWorkspace.getState().nbc_activities
+
+  // Delta pull with zero remote changes must not allocate a new nbc_activities array.
+  await refreshCollections(['nbc_activities'])
+  expect(useWorkspace.getState().nbc_activities).toBe(before)
+})
+
+test('files.ts caches and dedupes 6h signed URLs in sessionStorage, sets immutable cacheControl, and skips JSON.parse when no local-file refs exist', async () => {
+  const { resolveFile, clearSignedUrlCache, uploadWorkspaceFile, syncWorkspaceFiles } = await import('@/data/files')
+  const { useWorkspace } = await import('@/data')
+  clearSignedUrlCache()
+  cloud.storage.createSignedUrl.mockClear()
+  cloud.storage.upload.mockClear()
+
+  // Concurrent resolveFile calls for the same storage path dedupe to one createSignedUrl call (6h TTL).
+  const [urlA, urlB] = await Promise.all([
+    resolveFile('storage:user/1/photo.png'),
+    resolveFile('storage:user/1/photo.png'),
+  ])
+  expect(urlA).toBe(urlB)
+  expect(cloud.storage.createSignedUrl).toHaveBeenCalledTimes(1)
+  expect(cloud.storage.createSignedUrl).toHaveBeenCalledWith('user/1/photo.png', 21600)
+
+  // Subsequent call hits cache; entry is persisted in sessionStorage.
+  const urlC = await resolveFile('storage:user/1/photo.png')
+  expect(urlC).toBe(urlA)
+  expect(cloud.storage.createSignedUrl).toHaveBeenCalledTimes(1)
+  expect(sessionStorage.getItem('kw-files-signed-urls')).toContain('user/1/photo.png')
+
+  // clearSignedUrlCache (invoked on sign-out) purges both memory and sessionStorage.
+  clearSignedUrlCache()
+  expect(sessionStorage.getItem('kw-files-signed-urls')).toBeNull()
+  const urlD = await resolveFile('storage:user/1/photo.png')
+  expect(urlD).not.toBe(urlA)
+  expect(cloud.storage.createSignedUrl).toHaveBeenCalledTimes(2)
+
+  // Uploads send cacheControl: '31536000'.
+  useWorkspace.setState({ scope: 'account-test' })
+  const file = new File(['hello'], 'note.txt', { type: 'text/plain' })
+  await uploadWorkspaceFile(file)
+  expect(cloud.storage.upload).toHaveBeenCalledWith(
+    expect.stringMatching(/^account-test\/.+\/note\.txt$/),
+    file,
+    { cacheControl: '31536000' },
+  )
+
+  // syncWorkspaceFiles returns the exact record reference when no local-file: references exist.
+  const payload = { id: 'p-1', title: 'No attachments', entries: [{ a: 1 }] }
+  const out = await syncWorkspaceFiles(payload, 'account-test')
+  expect(out).toBe(payload)
+})
+
+test('contentOf preserves already-normalized NBC arrays and useProjects isolates NBC projects from task edits', async () => {
+  const { contentOf, useProjects, useWorkspace } = await import('@/data')
+  const submissions = [{ id: 'nbc-bp03:2026-11-22:Tola', projectId: 'nbc-bp03', weekStart: '2026-11-22', handler: 'Tola', status: 'draft', entries: [] }] as never
+  const summaries = [{ id: 'nbc-bp03:2026-11-22', projectId: 'nbc-bp03', weekStart: '2026-11-22', overall: 0.5 }] as never
+  const sample = {
+    pages: [],
+    projects: [],
+    tasks: [],
+    scratchpad: '',
+    taskViews: [],
+    nbc_activities: [],
+    nbc_submissions: submissions,
+    nbc_summaries: summaries,
+  }
+  const normalized = contentOf(sample)
+  expect(normalized.nbc_submissions).toBe(submissions)
+  expect(normalized.nbc_summaries).toBe(summaries)
+
+  // Seed store with one NBC project + one personal project + one task.
+  const nbcProject = { id: 'nbc-bp03', name: 'BP03', nbcBp03: true, workspace: 'team' as const, color: 'blue' as const, progress: 0, description: '', target: '', status: 'Active' as const }
+  const personalProject = { id: 'personal-1', name: 'Personal', workspace: 'personal' as const, color: 'blue' as const, progress: 0, description: '', target: '', status: 'Active' as const }
+  const task1 = { id: 'task-1', title: 'Initial', projectId: 'personal-1', status: 'Not started' as const, priority: 'Medium' as const, due: '', notes: '', subtasks: [] }
+  const activity = { id: 'nbc-bp03:1', projectId: 'nbc-bp03', wbs: '1', parentId: null, order: 0, name: 'Leaf', editable: true, relativeWeight: 1, globalWeight: 1, progress: 0.75, history: [] }
+
+  useWorkspace.setState({
+    scope: 'guest',
+    projects: [nbcProject, personalProject],
+    tasks: [task1],
+    nbc_activities: [activity as never],
+  })
+
+  const { result } = renderHook(() => useProjects())
+  const firstList = result.current
+  const firstNbc = firstList.find((p) => p.id === 'nbc-bp03')!
+  expect(firstNbc.progress).toBeCloseTo(0.75)
+
+  // Task title edit (no progress change): entire list reference and NBC summary stay identical.
+  act(() => {
+    useWorkspace.setState({ tasks: [{ ...task1, title: 'Renamed' }] })
+  })
+  expect(result.current).toBe(firstList)
+  expect(result.current.find((p) => p.id === 'nbc-bp03')).toBe(firstNbc)
+
+  // Task completion change: personal project progress updates, NBC project keeps exact object identity.
+  act(() => {
+    useWorkspace.setState({ tasks: [{ ...task1, status: 'Done' }] })
+  })
+  expect(result.current.find((p) => p.id === 'personal-1')?.progress).toBe(1)
+  expect(result.current.find((p) => p.id === 'nbc-bp03')).toBe(firstNbc)
 })

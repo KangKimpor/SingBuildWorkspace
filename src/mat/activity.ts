@@ -61,6 +61,7 @@ export const FIELD_NAMES: Partial<Record<string, string>> = {
 }
 
 const CELL_KEYS: ReadonlySet<string> = new Set<string>([...QTY_CELLS, ...PCT_CELLS])
+const QTY_SET: ReadonlySet<string> = new Set<string>(QTY_CELLS)
 const DERIVED_PCT_KEYS: ReadonlySet<string> = new Set<string>(['production', 'waiting', 'shipping', 'notYetPo', 'placed', 'arrived'])
 const TEAM_LABEL: Record<Team, string> = { purchase: 'Purchase', pm: 'PM' }
 const sentence = (label: string) => label.charAt(0).toUpperCase() + label.slice(1)
@@ -103,7 +104,7 @@ export function formatFieldValue(item: MatItem, key: string): string {
   }
   if (CELL_KEYS.has(key)) {
     const v = effective(item)[key as CellKey]
-    const out = typeof v === 'number' && QTY_CELLS.includes(key as (typeof QTY_CELLS)[number])
+    const out = typeof v === 'number' && QTY_SET.has(key)
       ? NUM.format(v)
       : formatCell(key as CellKey, v)
     return out.trim() || 'Not set'
@@ -278,7 +279,7 @@ export function logCategory(entry: MatLog): LogCategory {
   const keys = Object.keys(d)
   if (keys.every((k) => k.endsWith('Plan'))) return 'plan'
   if (keys.some((k) => k === 'msStatus' || k === 'batches' || k === 'poActual' || k === 'arrActual' || k === 'msActual' || k === 'msApproved')) return 'stage'
-  if (keys.some((k) => QTY_CELLS.includes(k as (typeof QTY_CELLS)[number]))) return 'qty'
+  if (keys.some((k) => QTY_SET.has(k))) return 'qty'
   return 'edit'
 }
 

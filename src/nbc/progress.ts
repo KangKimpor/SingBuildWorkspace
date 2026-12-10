@@ -11,7 +11,7 @@ export function percentage(value: number) {
   if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error('Progress must be between 0% and 100%.')
   return value
 }
-export function calculate(activities: NbcActivity[], values?: Map<string, number>) {
+export function calculate(activities: NbcActivity[], values?: ReadonlyMap<string, number>) {
   const byId = new Map(activities.map((a) => [a.id, a]))
   if (byId.size !== activities.length) throw new Error('Duplicate WBS identifier.')
   const children = new Map<string | null, NbcActivity[]>()
@@ -41,15 +41,20 @@ export function calculate(activities: NbcActivity[], values?: Map<string, number
   return { byId, children, progress, leaves, overall }
 }
 export function summarize(activities: NbcActivity[], previous?: Map<string, number>, since?: string) {
-  const leaves = activities.filter((a) => a.editable)
-  const weight = leaves.reduce((s, a) => s + a.globalWeight, 0)
-  const contribution = leaves.reduce((s, a) => s + a.globalWeight * a.progress, 0)
-  return { count: leaves.length, completed: leaves.filter((a) => a.progress === 1).length,
-    inProgress: leaves.filter((a) => a.progress > 0 && a.progress < 1).length,
-    notStarted: leaves.filter((a) => a.progress === 0).length, weight, contribution,
-    progress: weight ? contribution / weight : 0,
-    changed: leaves.filter((a) => a.progress !== (previous?.get(a.id) ?? a.baseline)).length,
-    updated: leaves.filter((a) => a.history.some((h) => !since || h.at >= since)).length }
+  let count = 0, completed = 0, inProgress = 0, notStarted = 0, weight = 0, contribution = 0, changed = 0, updated = 0
+  for (const a of activities) {
+    if (!a.editable) continue
+    count++
+    const p = a.progress
+    if (p === 1) completed++
+    else if (p > 0 && p < 1) inProgress++
+    else if (p === 0) notStarted++
+    weight += a.globalWeight
+    contribution += a.globalWeight * p
+    if (p !== (previous?.get(a.id) ?? a.baseline)) changed++
+    if (a.history.length > 0 && (!since || a.history.some((h) => h.at >= since))) updated++
+  }
+  return { count, completed, inProgress, notStarted, weight, contribution, progress: weight ? contribution / weight : 0, changed, updated }
 }
 export function visibleHierarchy(activities: NbcActivity[], match: (a: NbcActivity) => boolean, collapsed: Set<string>, sort: 'wbs' | 'name' | 'progress', progress: Map<string, number>) {
   const { byId, children } = calculate(activities)

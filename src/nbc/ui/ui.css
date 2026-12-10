@@ -40,7 +40,6 @@
   position: relative; padding: 5px 10px; height: var(--pp-row); vertical-align: middle;
   background-color: var(--row-bg); color: var(--row-ink);
   border-bottom: 1px solid var(--row-line); border-right: 0; border-left: 0; border-top: 0;
-  transition: background-color 150ms ease;
 }
 /* The last row keeps its bottom border: a short table (for example the changed-only view after confirming) would otherwise end open-ended inside the taller scroll area. */
 .nbc-wbs td.nbc-num { font-size: 12.5px; font-weight: var(--num-weight); }
@@ -129,7 +128,7 @@
 .nbc-sw[data-kind='problem'] { width: 16px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--danger-text); }
 
 @media (prefers-reduced-motion: reduce) {
-  .nbc-toggle, .nbc-toggle svg, .nbc-wbs td { transition: none; }
+  .nbc-toggle, .nbc-toggle svg { transition: none; }
 }
 
 .nbc-pill { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-2) var(--space-6); border-radius: var(--radius-control); font-size: var(--fs-caption); white-space: nowrap; background: var(--status-neutral-bg); color: var(--text-primary); }

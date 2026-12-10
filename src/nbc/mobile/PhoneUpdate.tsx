@@ -7,8 +7,8 @@ import { useWorkspace } from '@/data'
 import { usePhoneHeaderPatch } from '@/shell/phoneHeader'
 import { confirmationTime, percent } from '../format'
 import { handlerComplete } from '../handlers'
-import { floorPickerLabel, floorTabName, isRoomProject, roomFloors } from '../rooms'
-import { canUpdate, openWeek, submissionId, weekLabel } from '../submissions'
+import { activityRootMap, floorPickerLabel, floorTabName, isRoomProject, roomFloors } from '../rooms'
+import { activityById, canUpdate, openWeek, submissionId, weekLabel } from '../submissions'
 import { projectHandlers } from '../types'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
 import { ConfirmSheet } from '../update/ConfirmSheet'
@@ -16,7 +16,7 @@ import { deadlineNote, useNow } from '../update/deadline'
 import { HandlerGate } from '../update/HandlerGate'
 import { useUpdateDraft } from '../update/useUpdateDraft'
 import { MoreMenu } from '../ui/MoreMenu'
-import { updateCounts, updateItems } from './updateList'
+import { updateItems } from './updateList'
 import type { UpdateFilter } from './updateList'
 
 const FILTERS: [UpdateFilter, string][] = [['need', 'Needs update'], ['chg', 'Changed'], ['all', 'All']]
@@ -77,23 +77,22 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
     () => roomMode ? roomFloors(activities).filter((f) => f.rows.some((r) => r.task && r.leaves.some((l) => canUpdate(l, handler)))) : [],
     [activities, handler, roomMode],
   )
-  const pickFloor = (id: string) =>
-    floors.find((f) => f.root.id === id) ??
-    floors.find((f) => f.rows.some((r) => r.task && r.leaves.some((l) => canUpdate(l, handler) && l.progress < 1))) ??
-    floors[0]
-  const floor = pickFloor(deferredFloorId)
-  const pressedFloor = pickFloor(floorId)
+  const defaultFloor = useMemo(
+    () => floors.find((f) => f.rows.some((r) => r.task && r.leaves.some((l) => canUpdate(l, handler) && l.progress < 1))) ?? floors[0],
+    [floors, handler],
+  )
+  const floor = floors.find((f) => f.root.id === deferredFloorId) ?? defaultFloor
+  const pressedFloor = floors.find((f) => f.root.id === floorId) ?? defaultFloor
 
-  const byId = useMemo(() => new Map(activities.map((a) => [a.id, a])), [activities])
-  const shownById = useMemo(() => new Map(draft.shown.map((e) => [e.activityId, e])), [draft.shown])
-  const changedIds = useMemo(() => new Set(draft.changed.map((e) => e.activityId)), [draft.changed])
-  const problems = draft.invalid
+  const byId = useMemo(() => activityById(activities), [activities])
+  const rootMap = useMemo(() => activityRootMap(activities), [activities])
+  const { shownById, changedIds, invalid: problems } = draft
 
   const items = useMemo(
     () => updateItems({
       activities,
       handler,
-      shown: draft.shown,
+      shownById,
       changed: changedIds,
       problems,
       touched: draft.touched,
@@ -102,10 +101,13 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
       floorId: roomMode ? floor?.root.id : undefined,
       focusedId,
     }),
-    [activities, handler, draft.shown, changedIds, problems, draft.touched, filter, deferredQuery, roomMode, floor?.root.id, focusedId],
+    [activities, handler, shownById, changedIds, problems, draft.touched, filter, deferredQuery, roomMode, floor?.root.id, focusedId],
   )
 
-  const counts = useMemo(() => updateCounts(draft.shown, draft.changed.length), [draft.shown, draft.changed.length])
+  const counts = useMemo<Record<UpdateFilter, number>>(
+    () => ({ need: draft.needCount, chg: draft.changed.length, all: draft.totalCount }),
+    [draft.needCount, draft.changed.length, draft.totalCount],
+  )
   const activityItems = useMemo(() => items.filter((it): it is Extract<typeof it, { kind: 'activity' }> => it.kind === 'activity'), [items])
 
   const values = useRef(new Map<string, HTMLInputElement>())
@@ -188,9 +190,8 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
     const first = draft.rows.find((e) => problems.has(e.activityId))?.activityId
     if (!first) return
     if (roomMode) {
-      let node = byId.get(first)
-      while (node?.parentId) node = byId.get(node.parentId)
-      if (node) setFloorId(node.id)
+      const rootId = rootMap.get(first)
+      if (rootId) setFloorId(rootId)
     }
     setJump({ id: first, kind: 'value' })
   }
@@ -201,17 +202,20 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
     else setSheet(true)
   }
 
-  const sheetItems = draft.changed.map((e) => {
-    const l = byId.get(e.activityId)
-    return {
-      id: e.activityId,
-      wbs: l?.wbs ?? e.activityId,
-      name: l?.room && l.parentId ? `${byId.get(l.parentId)?.name ?? ''} — ${l.name}` : l?.name ?? '',
-      previous: e.previous,
-      progress: e.progress,
-      remark: e.remark,
-    }
-  })
+  const sheetItems = useMemo(() => {
+    if (!sheet || confirmed) return []
+    return draft.changed.map((e) => {
+      const l = byId.get(e.activityId)
+      return {
+        id: e.activityId,
+        wbs: l?.wbs ?? e.activityId,
+        name: l?.room && l.parentId ? `${byId.get(l.parentId)?.name ?? ''} — ${l.name}` : l?.name ?? '',
+        previous: e.previous,
+        progress: e.progress,
+        remark: e.remark,
+      }
+    })
+  }, [sheet, confirmed, draft.changed, byId])
 
   const emptyText = filter === 'chg'
     ? confirmed ? 'No changes in this update.' : 'No changes yet. Type a new percentage on Needs update or All.'

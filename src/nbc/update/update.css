@@ -1,6 +1,6 @@
 /* Update Progress: Apple-style polish on the workspace tokens (light and dark follow the theme). */
-.nbc-project:has(.nbc-update:not(.nbc-update-gate)) { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); }
-.canvas:has(.nbc-update:not(.nbc-update-gate)) { padding-bottom: 0; }
+html[data-nbc-update='editor'] .nbc-project { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); }
+html[data-nbc-update='editor'] .canvas { padding-bottom: 0; }
 .nbc-update { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
 .nbc-update > :not(.nbc-wbs-scroll) { flex-shrink: 0; }
 .nbc-update[data-expanded=true] { gap: 6px; }
@@ -71,8 +71,8 @@
 }
 .nbc-update-gate { height: auto; min-height: 0; }
 /* The handler picker sits in the middle of the space left below the page header. */
-.nbc-project:has(.nbc-update-gate) { min-height: calc(100dvh - var(--h-topbar) - var(--safe-top)); }
-.canvas:has(.nbc-update-gate) { padding-bottom: 0; }
+html[data-nbc-update='gate'] .nbc-project { min-height: calc(100dvh - var(--h-topbar) - var(--safe-top)); }
+html[data-nbc-update='gate'] .canvas { padding-bottom: 0; }
 .nbc-update-gate { justify-content: center; }
 .nbc-update-gate .nbc-gate { margin-block: 0; padding-block: 24px; }
 /* Deadline and handler chips sit in the table's search row, so they inherit its height. */
@@ -273,7 +273,7 @@
 .nbc-delete p { margin: 0; }
 
 /* Action bar */
-.nbc-update-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; position: sticky; bottom: 8px; margin-top: auto; padding: 5px 6px 5px 12px; font-size: 12px; background: color-mix(in srgb, var(--bg-raised) 92%, transparent); backdrop-filter: blur(24px) saturate(180%); border: 1px solid var(--border-subtle); border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / .05); z-index: 5; }
+.nbc-update-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; position: sticky; bottom: 8px; margin-top: auto; padding: 5px 6px 5px 12px; font-size: 12px; background: var(--bg-raised); border: 1px solid var(--border-subtle); border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / .05); z-index: 5; }
 .nbc-spacer { flex: 1; }
 .nbc-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
 .nbc-status > svg { flex: none; color: var(--success-text); }
@@ -348,12 +348,10 @@
   from { opacity: 0; transform: translateY(-4px); }
 }
 
-/* Changed row highlight: ease in instead of instant snap */
-.nbc-update .nbc-wbs tr[data-changed=true] td {
-  transition: background var(--duration-base) var(--ease-standard);
-}
+/* Changed/problem rows switch immediately without repainting background-image hover layers. */
+.nbc-update .nbc-wbs tr[data-changed=true] td,
 .nbc-update .nbc-wbs tr[data-problem=true] td {
-  transition: background var(--duration-fast) var(--ease-standard);
+  transition: none;
 }
 
 /* Remark input: smooth expand when opened */

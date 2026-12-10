@@ -5,12 +5,12 @@ import { PHONE_QUERY } from '@/shell/usePhone'
 import { fetchAccess, fetchPackage, saveCell, saveFields, saveRemark } from './api'
 import type { MatPackage } from './api'
 import { deleteMatImages, uploadMatImage } from './images'
-import { cache } from './store'
+import { cache, resetMatCacheForTests } from './store'
 import type { MatItem, Pkg } from './types'
 import MaterialTracker from './MaterialTracker'
 
 vi.mock('./api', () => ({
-  fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
+  cachedAccess: vi.fn(() => null), fetchAccess: vi.fn(), fetchPackage: vi.fn(), saveCell: vi.fn(), saveFields: vi.fn(), saveRemark: vi.fn(),
   revertLogEntry: vi.fn(), resetSheetWeek: vi.fn(), resetItemWeekApi: vi.fn(), createMatItem: vi.fn(), createMatSection: vi.fn(),
 }))
 vi.mock('./images', () => ({
@@ -56,6 +56,7 @@ function load(items: MatItem[] = [section('s1', 1, 'Wall Finishing'), material('
 }
 
 beforeEach(() => {
+  resetMatCacheForTests()
   // jsdom has no layout; give scroll containers a viewport size so @tanstack/react-virtual renders rows.
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 800 })
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 1200 })
@@ -70,6 +71,7 @@ beforeEach(() => {
   vi.mocked(deleteMatImages).mockResolvedValue()
 })
 afterEach(() => {
+  resetMatCacheForTests()
   vi.restoreAllMocks()
   for (const fn of [fetchAccess, fetchPackage, saveCell, saveFields, saveRemark, uploadMatImage, deleteMatImages]) vi.mocked(fn).mockReset()
 })

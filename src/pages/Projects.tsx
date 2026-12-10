@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { ProjectCards, projectTile, Tile } from '@/components/WorkspaceUI'
 import { useProjects, useWorkspace } from '@/data'
-import type { TaskStatus } from '@/data'
+import type { ProjectSummary, TaskStatus } from '@/data'
 import { rememberWorkspace } from '@/shell/landing'
 import { useMediaQuery } from '@/lib/media'
 import { usePhone } from '@/shell/usePhone'
@@ -20,17 +20,54 @@ const ProjectEditor = lazy(() => import('@/components/ProjectEditor').then((m) =
 /** BP number in a project name ("NBC BP02 – …" → 2), so projects list in workbook order. */
 export const bpNumber = (name: string) => Number(/BP\s*0*(\d+)/i.exec(name)?.[1] ?? Number.MAX_SAFE_INTEGER)
 
-export default function Projects({ progressSection = false }: { progressSection?: boolean }) {
-  const mobile = useMediaQuery('(max-width: 639px)'), phone = usePhone()
-  const { id, view = 'table' } = useParams()
+function ProjectsIndex({ progressSection, workspace }: { progressSection: boolean; workspace: 'team' | 'personal' }) {
+  const phone = usePhone()
   const projects = useProjects()
-  const project = projects.find((p) => p.id === id)
-  const { tasks, addTask, updateProject } = useWorkspace(
-    useShallow((s) => ({ tasks: s.tasks, addTask: s.addTask, updateProject: s.updateProject })),
-  )
+  const updateProject = useWorkspace((s) => s.updateProject)
   const [editing, setEditing] = useState(false)
-  const [params] = useSearchParams()
-  const workspace = params.get('workspace') === 'team' ? 'team' : 'personal'
+
+  // On a phone the section is the projects list. On wider screens the sidebar lists them, so it opens the first one.
+  if (progressSection) {
+    if (phone) return <Suspense fallback={null}><PhoneProjects /></Suspense>
+    const first = projects.filter((p) => p.nbcBp03 && p.status !== 'Archived').sort((a, b) => bpNumber(a.name) - bpNumber(b.name))[0]
+    return first ? <Navigate to={`/projects-progress/${first.id}/overview`} replace /> : <div className="page workspace-page"><header className="page-heading"><div><h1 className="t-title">Projects</h1><p className="muted small">No projects yet.</p></div></header></div>
+  }
+  return (
+    <div className="page workspace-page" data-wide="true">
+      <header className="page-heading">
+        <div>
+          <h1 className="t-title">{workspace === 'team' ? 'Team Workspace' : 'Personal Workspace'}</h1>
+        </div>
+        <button className="btn-accent" onClick={() => setEditing(true)}><Plus size={16} />New project</button>
+      </header>
+      {editing && <Suspense fallback={null}><ProjectEditor workspace={workspace} onClose={() => setEditing(false)} /></Suspense>}
+      <ProjectCards workspace={workspace} />
+      {projects.some((p) => p.status === 'Archived') && (
+        <details className="flat-card settings-section">
+          <summary>Archived projects</summary>
+          {projects
+            .filter((p) => p.status === 'Archived' && !p.nbcBp03)
+            .map((p) => (
+              <div className="settings-row" key={p.id}>
+                <Link to={`/projects/${p.id}/table`}>{p.name}</Link>
+                <button
+                  className="btn-secondary"
+                  onClick={() => updateProject(p.id, { status: 'Active' })}
+                >
+                  Restore project
+                </button>
+              </div>
+            ))}
+        </details>
+      )}
+    </div>
+  )
+}
+
+function StandardProjectView({ project, view }: { project: ProjectSummary; view: string }) {
+  const mobile = useMediaQuery('(max-width: 639px)')
+  const { tasks, addTask } = useWorkspace(useShallow((s) => ({ tasks: s.tasks, addTask: s.addTask })))
+  const [editing, setEditing] = useState(false)
   const [query, setQuery] = useState('')
   const [priority, setPriority] = useState('All priorities')
   const [contentReady, setContentReady] = useState(false)
@@ -38,57 +75,7 @@ export default function Projects({ progressSection = false }: { progressSection?
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setContentReady(true)) })
     return () => cancelAnimationFrame(frame)
   }, [])
-  const scope = useWorkspace((s) => s.scope)
-  const projectId = project?.id, projectWorkspace = project?.workspace
-  useEffect(() => {
-    if (!id || projectId) rememberWorkspace(scope, { workspace: projectWorkspace ?? workspace, projectId })
-  }, [id, projectId, projectWorkspace, scope, workspace])
-  if (project?.nbcBp03 && !progressSection) return <Navigate to={`/projects-progress/${id}/${view}${params.size ? `?${params}` : ''}`} replace />
-  // On a phone the section is the projects list. On wider screens the sidebar lists them, so it opens the first one.
-  if (progressSection && !id) {
-    if (phone) return <Suspense fallback={null}><PhoneProjects /></Suspense>
-    const first = projects.filter((p) => p.nbcBp03 && p.status !== 'Archived').sort((a, b) => bpNumber(a.name) - bpNumber(b.name))[0]
-    return first ? <Navigate to={`/projects-progress/${first.id}/overview`} replace /> : <div className="page workspace-page"><header className="page-heading"><div><h1 className="t-title">Projects</h1><p className="muted small">No projects yet.</p></div></header></div>
-  }
-  if (!id)
-    return (
-      <div className="page workspace-page" data-wide="true">
-        <header className="page-heading">
-          <div>
-            <h1 className="t-title">{workspace === 'team' ? 'Team Workspace' : 'Personal Workspace'}</h1>
-          </div>
-          <button className="btn-accent" onClick={() => setEditing(true)}><Plus size={16} />New project</button>
-        </header>
-        {editing && <Suspense fallback={null}><ProjectEditor workspace={workspace} onClose={() => setEditing(false)} /></Suspense>}
-        <ProjectCards workspace={workspace} />
-        {projects.some((p) => p.status === 'Archived') && (
-          <details className="flat-card settings-section">
-            <summary>Archived projects</summary>
-            {projects
-              .filter((p) => p.status === 'Archived' && !p.nbcBp03)
-              .map((p) => (
-                <div className="settings-row" key={p.id}>
-                  <Link to={`/projects/${p.id}/table`}>{p.name}</Link>
-                  <button
-                    className="btn-secondary"
-                    onClick={() => updateProject(p.id, { status: 'Active' })}
-                  >
-                    Restore project
-                  </button>
-                </div>
-              ))}
-          </details>
-        )}
-      </div>
-    )
-  if (!project)
-    return (
-      <div className="page">
-        <h1 className="t-title">Project not found</h1>
-        <Link to="/projects">All projects</Link>
-      </div>
-    )
-  if (project.nbcBp03) return <Suspense fallback={<p className="quiet-empty">Loading project progress…</p>}><NbcProject key={`${scope}:${project.id}`} project={project} view={view} /></Suspense>
+  const id = project.id
   const allTasks = tasks.filter((t) => !t.deletedAt && t.projectId === id)
   const filtered = allTasks.filter(
     (t) =>
@@ -154,4 +141,29 @@ export default function Projects({ progressSection = false }: { progressSection?
       )}
     </div>
   )
+}
+
+export default function Projects({ progressSection = false }: { progressSection?: boolean }) {
+  const { id, view = 'table' } = useParams()
+  const [params] = useSearchParams()
+  const workspace = params.get('workspace') === 'team' ? 'team' : 'personal'
+  const scope = useWorkspace((s) => s.scope)
+  // Direct project lookup avoids subscribing NBC routes to `s.tasks` or re-scanning 17k `nbc_activities`.
+  const project = useWorkspace((s) => (id ? s.projects.find((p) => p.id === id) : undefined))
+  const projectId = project?.id, projectWorkspace = project?.workspace
+  useEffect(() => {
+    if (!id || projectId) rememberWorkspace(scope, { workspace: projectWorkspace ?? workspace, projectId })
+  }, [id, projectId, projectWorkspace, scope, workspace])
+
+  if (project?.nbcBp03 && !progressSection) return <Navigate to={`/projects-progress/${id}/${view}${params.size ? `?${params}` : ''}`} replace />
+  if (!id) return <ProjectsIndex progressSection={progressSection} workspace={workspace} />
+  if (!project)
+    return (
+      <div className="page">
+        <h1 className="t-title">Project not found</h1>
+        <Link to="/projects">All projects</Link>
+      </div>
+    )
+  if (project.nbcBp03) return <Suspense fallback={<p className="quiet-empty">Loading project progress…</p>}><NbcProject key={`${scope}:${project.id}`} project={project} view={view} /></Suspense>
+  return <StandardProjectView project={project} view={view} />
 }

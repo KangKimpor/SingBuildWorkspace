@@ -18,8 +18,10 @@ export interface RoomMatrixProps {
   /** Progress of every node now and before the period, keyed by activity id. */
   progress: ReadonlyMap<string, number>
   previous: ReadonlyMap<string, number>
-  /** Which task rows to list. Groups appear when one of their tasks does. */
-  show: (row: RoomRow) => boolean
+  /** Which task rows to list. Groups appear when one of their tasks does. Ignored when `rows` is precomputed. */
+  show?: (row: RoomRow) => boolean
+  /** Precomputed visible rows from `visibleRoomRows` so callers avoid running `show` multiple times per render. */
+  rows?: RoomRow[]
   /** Content of one room cell; `co` is the second half when two handlers share the cell. */
   cell: (leaf: NbcActivity, row: RoomRow, co?: NbcActivity) => ReactNode
   cellAttrs?: (leaf: NbcActivity, co?: NbcActivity) => Record<string, string | boolean | undefined>
@@ -86,8 +88,8 @@ const MatrixRow = memo(function MatrixRow({ row, rooms, open, count, now, before
 }, (a, b) => b.signature !== undefined && a.signature === b.signature && a.row === b.row && a.rooms === b.rooms && a.open === b.open && a.count === b.count && a.now === b.now && a.before === b.before && a.span === b.span && a.onRowClick === b.onRowClick && a.marks === b.marks)
 
 /** One column per room: rooms of the same type keep their own percentages. */
-export function RoomMatrix({ floor, caption, collapsed, onToggle, progress, previous, show, cell, cellAttrs, extra = NO_EXTRA, onRowClick, rowAttrs, rowSignature, marks = true }: RoomMatrixProps) {
-  const rows = visibleRoomRows(floor, show, collapsed)
+export function RoomMatrix({ floor, caption, collapsed, onToggle, progress, previous, show, rows: precomputedRows, cell, cellAttrs, extra = NO_EXTRA, onRowClick, rowAttrs, rowSignature, marks = true }: RoomMatrixProps) {
+  const rows = precomputedRows ?? visibleRoomRows(floor, show ?? (() => true), collapsed)
   const span = floor.rooms.length
   // Number of task rows under each group, shown at the end of its description.
   const parents = new Map(floor.rows.map((r) => [r.activity.id, r.activity.parentId])), counts = new Map<string, number>()
@@ -96,22 +98,34 @@ export function RoomMatrix({ floor, caption, collapsed, onToggle, progress, prev
   const handlers: Handlers = useRef({ onToggle, onRowClick })
   useLayoutEffect(() => { handlers.current = { onToggle, onRowClick } })
   // Hovering a room cell marks its whole column, like the row hover marks its row.
-  const table = useRef<HTMLTableElement>(null), hot = useRef(-1)
-  const mark = (index: number) => {
-    if (index === hot.current || !table.current) return
-    hot.current = index
-    table.current.querySelectorAll('.nbc-hot').forEach((el) => el.classList.remove('nbc-hot'))
-    if (index < 0) return
-    for (const tr of table.current.rows) { const cell = tr.cells[index]; if (cell?.matches('.nbc-room-head, .nbc-room-cell, .nbc-room-na')) cell.classList.add('nbc-hot') }
-  }
+  const table = useRef<HTMLTableElement>(null), hot = useRef(-1), hotCells = useRef<HTMLTableCellElement[]>([])
   useEffect(() => {
     const el = table.current
     if (!el) return
+    const mark = (index: number) => {
+      if (index === hot.current) return
+      hot.current = index
+      for (const prev of hotCells.current) prev.classList.remove('nbc-hot')
+      hotCells.current = []
+      if (index < 0) return
+      const next: HTMLTableCellElement[] = []
+      for (const tr of el.rows) {
+        const cell = tr.cells[index]
+        if (cell?.matches('.nbc-room-head, .nbc-room-cell, .nbc-room-na')) {
+          cell.classList.add('nbc-hot')
+          next.push(cell)
+        }
+      }
+      hotCells.current = next
+    }
     const over = (event: MouseEvent) => { const cell = (event.target as HTMLElement).closest<HTMLTableCellElement>('.nbc-room-head, .nbc-room-cell, .nbc-room-na'); mark(cell ? cell.cellIndex : -1) }
     const leave = () => mark(-1)
     el.addEventListener('mouseover', over); el.addEventListener('mouseleave', leave)
-    return () => { el.removeEventListener('mouseover', over); el.removeEventListener('mouseleave', leave) }
-  })
+    return () => {
+      mark(-1)
+      el.removeEventListener('mouseover', over); el.removeEventListener('mouseleave', leave)
+    }
+  }, [])
   // Marks the scroller once it leaves the left edge; CSS draws the frozen-column shadow from it.
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget, scrolled = el.scrollLeft > 0
