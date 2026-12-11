@@ -464,6 +464,17 @@ export function withNewBatch(item: MatItem): Batch[] {
   last.qty = round3((last.qty ?? 0) - half)
   return [...list, { id, qty: half }]
 }
+const BATCH_KEYS: ReadonlySet<string> = new Set(['id', 'qty', 'startPlan', 'start', 'madePlan', 'made', 'shipPlan', 'ship', 'arrPlan', 'arr'])
+/** A batch as it is saved: known keys only, no empty strings, no "rest of the order" null `qty` (which `mat_valid_field` rejects). */
+export function cleanBatch(b: Batch): Batch {
+  return Object.fromEntries(
+    Object.entries(b).filter(([k, v]) => BATCH_KEYS.has(k) && (
+      k === 'qty'
+        ? typeof v === 'number' && Number.isFinite(v)
+        : typeof v === 'string' && v.length > 0
+    )),
+  ) as unknown as Batch
+}
 /**
  * Saves the batches and keeps the workbook's summary of them in step, so the Sheet and the export agree with the List: the
  * latest arrival plan, and (when a step or a quantity changed) the order, the quantity on site, the arrival date, and the
@@ -471,12 +482,13 @@ export function withNewBatch(item: MatItem): Batch[] {
  * workbook's own formula over them).
  */
 export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
-  const only = next.length === 1 ? next[0]! : null
+  const cleaned = next.map(cleanBatch)
+  const only = cleaned.length === 1 ? cleaned[0]! : null
   // One batch is kept while it holds a recorded date, or a step the percentages cannot show: started but not finished, or
   // shipped but not arrived (D-98).
   const keepStored = !only || isIsoDate(only.start) || isIsoDate(only.made) || isIsoDate(only.ship)
     || ['production', 'shipping'].includes(batchStage(only))
-  const patch: Patch = keepStored ? { batches: next } : storedBatches(item) ? { batches: null } : {}
+  const patch: Patch = keepStored ? { batches: cleaned } : storedBatches(item) ? { batches: null } : {}
   if (!keepStored && only) {
     // Collapsing back to one batch with no batch-only actual dates: restore plan dates to the flat columns so no stale `batches` edit stays behind.
     for (const st of BATCH_STEPS) {
@@ -485,18 +497,18 @@ export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
     }
   } else {
     const latest = (list: (string | undefined)[]) => list.filter((v): v is string => isIsoDate(v)).sort().at(-1)
-    const plan = latest(next.map((b) => b.arrPlan))
+    const plan = latest(cleaned.map((b) => b.arrPlan))
     if (plan && plan !== date(item, 'arrPlan')) col(item, 'arrPlan', plan, patch)
   }
   const shape = (list: Batch[]) => JSON.stringify(list.map((b) => [b.qty ?? null, batchStage(b)]))
-  if (storedBatches(item) && keepStored && shape(batchesOf(item).batches) === shape(next)) return patch
-  const q = qtyOf(item), base = orderBase(q), qty = batchQty(next, base), st = next.map(batchStage)
-  const share = (test: (s: BatchStage) => boolean) => next.reduce((sum, _, i) => sum + (test(st[i]!) ? qty[i]! : 0), 0)
+  if (storedBatches(item) && keepStored && shape(batchesOf(item).batches) === shape(cleaned)) return patch
+  const q = qtyOf(item), base = orderBase(q), qty = batchQty(cleaned, base), st = cleaned.map(batchStage)
+  const share = (test: (s: BatchStage) => boolean) => cleaned.reduce((sum, _, i) => sum + (test(st[i]!) ? qty[i]! : 0), 0)
   const setCell = (key: 'po' | 'onsite' | 'production' | 'shipping', value: number) => { if (n(effective(item)[key]) !== value) patch[key] = cellPatch(item, key, value) }
   const all = st.every((s) => s === 'onsite')
   // A batch under way means the order was placed; one already ordered by quantity keeps its (missing) date rather than a made-up one.
   if (st.some((s) => s !== 'planned') && !date(item, 'poActual') && q.po <= 0) { col(item, 'poActual', on, patch); if (q.total > 0) setCell('po', q.total) }
-  const latestArr = next.map((b) => b.arr).filter((v): v is string => isIsoDate(v)).sort().at(-1)
+  const latestArr = cleaned.map((b) => b.arr).filter((v): v is string => isIsoDate(v)).sort().at(-1)
   if (all) col(item, 'arrActual', latestArr ?? date(item, 'arrActual') ?? on, patch)
   else if (date(item, 'arrActual')) col(item, 'arrActual', '', patch)
   if (base > 0) setCell('onsite', all ? Math.max(q.onsite, q.total > 0 ? q.total : base) : round3(share((s) => s === 'onsite')))

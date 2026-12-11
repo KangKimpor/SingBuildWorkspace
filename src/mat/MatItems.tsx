@@ -23,7 +23,7 @@ import { remarkKey } from './store'
 import type { MatState } from './store'
 import {
   ATTENTION, BATCH_STEPS, DONE, PROC_NONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchProcStage, batchQty, batchStage,
-  batchStagePatch, batchesOf, batchesPatch, cellPatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
+  batchStagePatch, batchesOf, batchesPatch, cellPatch, cleanBatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
   qtyOf, sampleSkipPatch, sectionTree, setBatchStep, snapshot, stagePatch, stageRecordedDate, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
 } from './stage'
 import type { AttentionId, BatchProcStage, DateTarget, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, Stone, SubStage } from './stage'
@@ -793,11 +793,6 @@ const ToastHost = memo(function ToastHost({
     {toast.undo && <button type="button" onClick={() => void onUndo()}><Undo2 size={13} aria-hidden="true"/>Undo</button>}
   </div>, document.body)
 })
-
-/** A batch as it is saved: no empty fields, no "rest of the order" null. */
-function cleanBatch(b: Batch): Batch {
-  return Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined && v !== null && v !== '')) as unknown as Batch
-}
 
 function MenuButton({ label, value, active, onOpen }: { label: string; value: string; active: boolean; onOpen: (el: HTMLElement) => void }) {
   return <button type="button" className="mi-menu" aria-haspopup="dialog" aria-expanded={active} onClick={(e) => onOpen(e.currentTarget)}>

@@ -1346,3 +1346,36 @@ test('switching owner asks for confirmation before saving', async () => {
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { pic: 'EangKheng' }))
   expect(screen.queryByRole('dialog', { name: 'Change owner' })).toBeNull()
 })
+
+test('changing an unordered item to In production, Waiting for shipment, or Shipping omits null batch qty so the server accepts it (D-137)', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    section('s1', 1, 'Ironmongery'),
+    material('u1', 2, 'IR-07', 0),
+    material('u2', 3, 'HW-05', 0),
+    material('u3', 4, 'GL-01', 0),
+  ]))
+  open()
+
+  const pick = async (code: string, target: RegExp) => {
+    const r = await row(code)
+    fireEvent.click(within(r).getByRole('button', { name: /^Procurement: Not ordered/ }))
+    const pop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+    fireEvent.click(within(pop).getByRole('button', { name: target }))
+    fireEvent.click(within(pop).getByRole('button', { name: /^Today/ }))
+    await waitFor(() => expect(saveFields).toHaveBeenCalled())
+    return vi.mocked(saveFields).mock.calls.at(-1)!
+  }
+
+  for (const [code, label, id] of [
+    ['IR-07', /^In production/, 'u1'],
+    ['HW-05', /^Waiting for shipment/, 'u2'],
+    ['GL-01', /^Shipping/, 'u3'],
+  ] as const) {
+    const [savedId, patch] = await pick(code, label)
+    expect(savedId).toBe(id)
+    expect(Array.isArray(patch.batches)).toBe(true)
+    const wire = JSON.parse(JSON.stringify(patch.batches)) as Record<string, unknown>[]
+    expect(wire[0]).not.toHaveProperty('qty')
+    expect(patch).toMatchObject({ po: 10, poActual: expect.stringMatching(/^\d{4}-/) })
+  }
+})

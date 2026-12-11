@@ -102,7 +102,7 @@ test('explicit completion date overrides recorded dates on Submission and Procur
   expect(submissionPatch(approved, 'approved', '2026-11-18', true)).toMatchObject({ msApproved: '2026-11-18' })
   expect(procurementPatch(approved, 'ordered', '2026-11-19', true)).toMatchObject({ poActual: '2026-11-19' })
   expect(procurementPatch(approved, 'shipping', '2026-11-20', true).batches).toEqual([
-    { id: 'b1', qty: null, start: 'done', made: 'done', ship: '2026-11-20' },
+    { id: 'b1', start: 'done', made: 'done', ship: '2026-11-20' },
   ])
 })
 
@@ -314,4 +314,50 @@ test('an order date chosen from a batch replaces the recorded one, since every b
 test('a section is named by its title, not by the person in charge BP02 puts on the same row', () => {
   const row: MatItem = { id: 's', package: 'bp02', sheet: 'id', pos: 1, kind: 'section', data: { cols: { no: '1.1', pic: 'Dara', code: 'Stone' }, cells: {}, end: 1, level: 0 }, edits: {}, updatedAt: '2026-12-03T00:00:00Z' }
   expect(sectionTree([row]).sections[0]!.label).toBe('1.1 Stone')
+})
+
+test('every procurement and stage move from an unordered item produces batches accepted by kw_private.mat_valid_field (D-137)', () => {
+  const BATCH_KEYS = new Set(['id', 'qty', 'startPlan', 'start', 'madePlan', 'made', 'shipPlan', 'ship', 'arrPlan', 'arr'])
+  // Mirrors kw_private.mat_valid_field on the serialized JSON wire payload sent to kw_mat_set_fields.
+  const expectValidBatches = (patch: Record<string, unknown>) => {
+    const wire = JSON.parse(JSON.stringify(patch)) as Record<string, unknown>
+    if (!('batches' in wire) || wire.batches === null) return
+    expect(Array.isArray(wire.batches)).toBe(true)
+    const list = wire.batches as unknown[]
+    expect(list.length).toBeGreaterThanOrEqual(1)
+    expect(list.length).toBeLessThanOrEqual(12)
+    for (const entry of list) {
+      expect(typeof entry).toBe('object')
+      expect(entry).not.toBeNull()
+      const obj = entry as Record<string, unknown>
+      expect(typeof obj.id).toBe('string')
+      for (const [k, v] of Object.entries(obj)) {
+        expect(BATCH_KEYS.has(k)).toBe(true)
+        if (k === 'qty') expect(typeof v).toBe('number')
+        else {
+          expect(typeof v).toBe('string')
+          expect((v as string).length).toBeGreaterThanOrEqual(1)
+          expect((v as string).length).toBeLessThanOrEqual(40)
+        }
+      }
+    }
+  }
+
+  const unordered = item({ msStatus: 'Not Yet Submit' }, [504, 0, 0])
+  const unorderedWithPlans = item({ msStatus: 'Not Yet Submit', startPlan: '2026-12-01', prodPlan: '2026-12-05', shipPlan: '2026-12-08', arrPlan: '2026-12-15' }, [168, 0, 0])
+  const unorderedNoTotal: MatItem = {
+    ...unordered,
+    data: { cols: { msStatus: 'Not Yet Submit' }, cells: { total: { v: 'As per BOQ' }, po: { v: null }, onsite: { v: null }, shd: { v: 0 } } },
+  }
+
+  for (const source of [unordered, unorderedWithPlans, unorderedNoTotal]) {
+    for (const to of ['ordered', 'production', 'waiting', 'shipping', 'onsite'] as const) {
+      expectValidBatches(procurementPatch(source, to, '2026-12-11', true))
+      expectValidBatches(stagePatch(source, to, '2026-12-11', true))
+    }
+  }
+
+  // Raw batches with null qty or empty string fields passed directly to batchesPatch are also cleaned.
+  expectValidBatches(batchesPatch(unordered, [{ id: 'b1', qty: null, start: '2026-12-11', startPlan: '' }], '2026-12-11'))
+  expectValidBatches(batchStagePatch(unordered, 'b1', 'production', '2026-12-11', true))
 })
