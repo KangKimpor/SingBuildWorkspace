@@ -1,7 +1,12 @@
-export type Pkg = 'bp02' | 'bp03' | 'bp04'
+/** A material list: the three NBC workbooks, or the package a company project added in the app names (D-141). */
+export type Pkg = 'bp02' | 'bp03' | 'bp04' | (string & {})
 export type Sheet = 'id' | 'mep' | 'review' | 'changelog'
 /** The material list a progress project has, from its id ("nbc-bp02" -> 'bp02'); null for other projects. */
 export const projectPackage = (projectId: string): Pkg | null => (/(?:^|-)(bp0[234])$/.exec(projectId)?.[1] as Pkg | undefined) ?? null
+/** A company project's material list: the package it names, else the one its id gives (BP02 to BP04). */
+export const materialPackage = (project: { id: string; materials?: string }): Pkg | null => project.materials || projectPackage(project.id)
+/** Packages imported from a client workbook, which "Export to workbook" writes back into. Lists added in the app have none. */
+export const workbookPackage = (pkg: Pkg) => /^bp0[234]$/.test(pkg)
 export type Team = 'pm' | 'purchase'
 export const QTY_CELLS = ['total', 'po', 'shd', 'onsite', 'remaining'] as const
 export const PCT_CELLS = ['notYetPo', 'placed', 'production', 'waiting', 'shipping', 'arrived'] as const

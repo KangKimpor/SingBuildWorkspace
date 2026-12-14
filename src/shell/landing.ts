@@ -1,4 +1,5 @@
 import type { ProjectSummary } from '@/data'
+import { projectHome } from '@/nbc/companyProject'
 type Selection = { workspace: 'team' | 'personal'; projectId?: string }
 export function rememberWorkspace(scope: string, selection: Selection) {
   try { localStorage.setItem(`kw-start:${scope}`, JSON.stringify(selection)) } catch { /* Device preference is optional. */ }
@@ -12,5 +13,5 @@ export function workspaceStart(scope: string, projects: ProjectSummary[], phone 
   const project = selected?.projectId
     ? projects.find((p) => p.status !== 'Archived' && p.nbcBp03 && p.id === selected.projectId)
     : undefined
-  return project ? `/projects-progress/${encodeURIComponent(project.id)}/overview` : '/projects-progress'
+  return project ? projectHome(project) : '/projects-progress'
 }

@@ -27,6 +27,10 @@ export interface ProjectSummary {
   description: string
   target: string
   status?: 'Planned' | 'Active' | 'On hold' | 'Completed' | 'Archived'
+  /** Company projects: false while the project has no BOQ, so it shows only its Material List (D-141). */
+  progressTracking?: boolean
+  /** Company projects added in the app: the package of their material list (BP02 to BP04 take it from the id). */
+  materials?: string
   startDate?: string
   updatedAt?: string
 }

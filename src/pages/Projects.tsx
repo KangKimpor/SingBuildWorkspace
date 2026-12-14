@@ -6,6 +6,7 @@ import { ProjectCards, projectTile, Tile } from '@/components/WorkspaceUI'
 import { useProjects, useWorkspace } from '@/data'
 import type { ProjectSummary, TaskStatus } from '@/data'
 import { rememberWorkspace } from '@/shell/landing'
+import { projectHome } from '@/nbc/companyProject'
 import { useMediaQuery } from '@/lib/media'
 import { usePhone } from '@/shell/usePhone'
 import { useShallow } from 'zustand/react/shallow'
@@ -30,7 +31,7 @@ function ProjectsIndex({ progressSection, workspace }: { progressSection: boolea
   if (progressSection) {
     if (phone) return <Suspense fallback={null}><PhoneProjects /></Suspense>
     const first = projects.filter((p) => p.nbcBp03 && p.status !== 'Archived').sort((a, b) => bpNumber(a.name) - bpNumber(b.name))[0]
-    return first ? <Navigate to={`/projects-progress/${first.id}/overview`} replace /> : <div className="page workspace-page"><header className="page-heading"><div><h1 className="t-title">Projects</h1><p className="muted small">No projects yet.</p></div></header></div>
+    return first ? <Navigate to={projectHome(first)} replace /> : <div className="page workspace-page"><header className="page-heading"><div><h1 className="t-title">Projects</h1><p className="muted small">No projects yet.</p></div></header></div>
   }
   return (
     <div className="page workspace-page" data-wide="true">

@@ -3,14 +3,18 @@ import {
   Eye,
   FileText,
   PanelLeft,
+  Plus,
   Settings,
   SquarePen,
 } from '@/components/icons'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { useProjects } from '@/data'
-import { projectPackage } from '@/mat/types'
+import { useProjects, useWorkspace } from '@/data'
+import { materialPackage } from '@/mat/types'
+import { hasProgress } from '@/nbc/companyProject'
 import { useShell } from './store'
+
+const AddProjectDialog = lazy(() => import('@/nbc/AddProjectDialog').then((m) => ({ default: m.AddProjectDialog })))
 
 const ic = { size: 16, strokeWidth: 1.75 } as const
 const popIc = { size: 14, strokeWidth: 1.8 } as const
@@ -173,6 +177,8 @@ function useSpringSelectionPill(
 /** Sidebar contents, shared by the persistent sidebar and the overlay drawer. */
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const projects = useProjects()
+  const canAddProject = useWorkspace((s) => s.scope !== 'guest')
+  const [adding, setAdding] = useState(false)
   const sidebarOpen = useShell((s) => s.sidebarOpen)
   const setSidebarOpen = useShell((s) => s.setSidebarOpen)
 
@@ -225,12 +231,23 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       >
         {!isRail ? <div ref={pillRef} className="nav-spring-pill" aria-hidden="true" /> : null}
         <div className="nav-section">
-          <div className="t-caption">Projects</div>
+          <div className="t-caption nav-caption-row">
+            <span>Projects</span>
+            {canAddProject && !isRail ? (
+              <button type="button" className="sidebar-icon-btn nav-add-project" aria-label="New project" title="New project" onClick={() => setAdding(true)}>
+                <Plus size={15} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
           <ul className="nav-list nav-projects nav-progress" aria-label="Progress projects">
             {progressProjects.map((project) => {
               const isCurrent = pathname.startsWith(`/projects-progress/${project.id}/`)
               const [name, subtitle] = project.name.split(' – ')
               const pct = Math.round(project.progress * 100)
+              const progress = hasProgress(project)
+              const pkg = materialPackage(project)
+              // A project without Project Progress yet opens on its Material List and shows no percentage (D-141).
+              const home = `/projects-progress/${project.id}/${progress ? 'overview' : 'materials'}`
               return (
                 <li key={project.id} data-current={isCurrent}>
                   <div
@@ -239,12 +256,12 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                     style={{ '--pct': pct } as React.CSSProperties}
                   >
                     <span className="project-ring-wrap">
-                      <ProgressRing percent={pct} />
+                      {progress ? <ProgressRing percent={pct} /> : <FileText {...ic} aria-hidden="true" />}
                     </span>
                     <span className="project-heading">
                       <span className="project-top">
                         <span className="project-name">{name}</span>
-                        <span className="nav-meta">{pct}%</span>
+                        {progress ? <span className="nav-meta">{pct}%</span> : null}
                       </span>
                       {subtitle ? <span className="project-subtitle">{subtitle}</span> : null}
                     </span>
@@ -253,20 +270,21 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   {isRail ? (
                     <>
                       <NavLink
-                        to={`/projects-progress/${project.id}/overview`}
+                        to={home}
                         className="nav-rail-tile"
-                        aria-label={`${project.name} (${pct}%)`}
+                        aria-label={progress ? `${project.name} (${pct}%)` : project.name}
                       >
-                        <ProgressRing percent={pct} />
+                        {progress ? <ProgressRing percent={pct} /> : <FileText {...ic} aria-hidden="true" />}
                         <span className="nav-rail-code">{shortCode(project.name)}</span>
                       </NavLink>
                       <div className="nav-rail-popover" role="group" aria-label={`${project.name} quick views`}>
                         <div className="nav-rail-pop-head">
                           <span className="nav-rail-pop-title">{name}</span>
-                          <span className="nav-rail-pop-pct">{pct}%</span>
+                          {progress ? <span className="nav-rail-pop-pct">{pct}%</span> : null}
                         </div>
                         {subtitle ? <div className="nav-rail-pop-sub">{subtitle}</div> : null}
                         <div className="nav-rail-pop-links">
+                          {progress ? <>
                           <NavLink to={`/projects-progress/${project.id}/overview`} end className="nav-rail-pop-link">
                             <Eye {...popIc} aria-hidden="true" />
                             <span>Overview</span>
@@ -279,7 +297,8 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                             <SquarePen {...popIc} aria-hidden="true" />
                             <span>Update Progress</span>
                           </NavLink>
-                          {projectPackage(project.id) && <NavLink to={`/projects-progress/${project.id}/materials`} end className="nav-rail-pop-link">
+                          </> : null}
+                          {pkg && <NavLink to={`/projects-progress/${project.id}/materials`} end className="nav-rail-pop-link">
                             <FileText {...popIc} aria-hidden="true" />
                             <span>Material List</span>
                           </NavLink>}
@@ -289,10 +308,12 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   ) : (
                     <div className="nav-project-views-wrap">
                       <ul className="nav-list nav-project-views" aria-label={`${project.name} views`}>
-                        <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />
-                        <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Project Progress" onNavigate={onNavigate} />
-                        <Item to={`/projects-progress/${project.id}/update`} icon={<SquarePen {...ic} />} label="Update Progress" onNavigate={onNavigate} />
-                        {projectPackage(project.id) && <Item to={`/projects-progress/${project.id}/materials`} icon={<FileText {...ic} />} label="Material List" onNavigate={onNavigate} />}
+                        {progress ? <>
+                          <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />
+                          <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Project Progress" onNavigate={onNavigate} />
+                          <Item to={`/projects-progress/${project.id}/update`} icon={<SquarePen {...ic} />} label="Update Progress" onNavigate={onNavigate} />
+                        </> : null}
+                        {pkg && <Item to={`/projects-progress/${project.id}/materials`} icon={<FileText {...ic} />} label="Material List" onNavigate={onNavigate} />}
                       </ul>
                     </div>
                   )}
@@ -302,6 +323,8 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </ul>
         </div>
       </nav>
+
+      {adding ? <Suspense fallback={null}><AddProjectDialog onClose={(created) => { setAdding(false); if (created) onNavigate?.() }} /></Suspense> : null}
 
       <div className="sidebar-foot">
         <ul className="nav-list">

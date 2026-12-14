@@ -9,6 +9,7 @@ import { percent } from '../format'
 import { plannedProgress, projectPlan } from '../plan'
 import { openWeek, reportingDate } from '../submissions'
 import { deadlineNote, useNow } from '../update/deadline'
+import { hasProgress } from '../companyProject'
 
 /** Project name before the client ("NBC BP02 – Pan Pacific Hotel" → "NBC BP02"). */
 export const shortName = (name: string) => name.split(' – ')[0]!.trim()
@@ -37,7 +38,7 @@ function Card({ project, today, report }: { project: ProjectSummary; today: stri
 export default function PhoneProjects() {
   usePhoneHeader({ title: 'Progress' })
   const all = useProjects(), now = useNow()
-  const projects = useMemo(() => all.filter((p) => p.nbcBp03 && p.status !== 'Archived').sort((a, b) => bpNumber(a.name) - bpNumber(b.name)), [all])
+  const projects = useMemo(() => all.filter((p) => p.nbcBp03 && hasProgress(p) && p.status !== 'Archived').sort((a, b) => bpNumber(a.name) - bpNumber(b.name)), [all])
   const today = reportingDate(new Date(now)), deadline = deadlineNote(openWeek(new Date(now)), now)
   const report = deadline.late ? { text: 'Reporting closed', tone: 'bad' } : { text: `${deadline.text.split(' · ')[1]} to report`, tone: deadline.tone === 'soon' ? 'warn' : undefined }
   return <div className="ph-projects">

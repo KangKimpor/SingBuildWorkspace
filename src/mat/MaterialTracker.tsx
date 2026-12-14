@@ -26,7 +26,7 @@ import type { ColumnView } from './MatTable'
 import { useMat } from './store'
 import type { MatState, SaveStatus } from './store'
 import { sectionTree } from './stage'
-import { MARK_LABELS } from './types'
+import { MARK_LABELS, workbookPackage } from './types'
 import type { MatItem, MatLog, Pkg, Sheet } from './types'
 
 type Tab = Extract<Sheet, 'id' | 'mep'>
@@ -143,7 +143,7 @@ function MaterialList({ pkg }: { pkg: Pkg }) {
         <div className="view-tabs mat-view-tabs" role="group" aria-label="View">
           {VIEWS.map((v) => <button key={v.id} type="button" className="view-tab" aria-pressed={v.id === view} onClick={() => setView(v.id)}>{v.label}</button>)}
         </div>
-        {state && <WorkbookExport pkg={pkg} state={state} onDone={setExportNote}/>}
+        {state && workbookPackage(pkg) && <WorkbookExport pkg={pkg} state={state} onDone={setExportNote}/>}
       </div>
     </header>
     {exportNote && <div className="mat-export-note" role="status" data-tone={exportNote.tone}>

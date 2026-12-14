@@ -18,9 +18,9 @@ import { appliedEntries, openWeek, weekLabel } from './submissions'
 import type { NbcActivity, NbcSubmission, NbcWeekSummary } from './types'
 import { aliases } from './views'
 import { usePhone } from '@/shell/usePhone'
-import { projectPackage } from '@/mat/types'
-
-type MaterialPkg = NonNullable<ReturnType<typeof projectPackage>>
+import { materialPackage } from '@/mat/types'
+import type { Pkg } from '@/mat/types'
+import { hasProgress } from './companyProject'
 
 const EMPTY_ACTIVITIES: NbcActivity[] = [], EMPTY_SUBMISSIONS: NbcSubmission[] = [], EMPTY_SUMMARIES: NbcWeekSummary[] = []
 const views = [['overview', 'Overview'], ['activities', 'Project Progress'], ['update', 'Update Progress']] as const
@@ -57,7 +57,7 @@ function ProjectHeading({ project, current, tabs, view, materials, canExport, on
   return <>
     <header className="nbc-project-header">
       <Tile name={BRAND_ICON}/>
-      <div><h1>{project.name}</h1><p className="small muted">{weekLabel(current)} · This week · Due Friday 11:59 PM</p></div>
+      <div><h1>{project.name}</h1><p className="small muted">{hasProgress(project) ? `${weekLabel(current)} · This week · Due Friday 11:59 PM` : project.description || 'Material list'}</p></div>
       {!materials && <div className="nbc-project-actions"><button className="btn-secondary nbc-export-button" aria-label="Export XLSX" title="Export XLSX" disabled={!canExport} onClick={onExport}><Download size={15} aria-hidden="true"/><span>Export XLSX</span></button></div>}
     </header>
     <nav className="view-tabs nbc-tabs" aria-label="Project views">{tabs.map(([key, label]) => <Link className="view-tab" key={key} aria-current={key === view || key === 'activities' && view === 'issues' ? 'page' : undefined} to={`/projects-progress/${project.id}/${key}`}>{label}</Link>)}</nav>
@@ -71,7 +71,7 @@ function NbcMaterialsContent({ project, view, current, tabs, phone, pkg }: {
   current: string
   tabs: readonly TabEntry[]
   phone: boolean
-  pkg: MaterialPkg
+  pkg: Pkg
 }) {
   const body = <Suspense fallback={<p className="quiet-empty" role="status">Opening the material list…</p>}><MaterialTracker pkg={pkg}/></Suspense>
   // The material list fills what is left of the window and keeps its own styles, so it sits beside the project frame.
@@ -265,9 +265,17 @@ export default function NbcProject({ project, view }: { project: ProjectSummary;
 
   if (aliases[view]) return <Navigate to={`/projects-progress/${project.id}/${aliases[view]}${location.search}`} replace/>
   if (!issuesEnabled && view === 'issues') return <Navigate to={`/projects-progress/${project.id}/activities${location.search}`} replace/>
-  const pkg = projectPackage(project.id)
-  const tabs: readonly TabEntry[] = pkg ? [...views, ['materials', 'Material List'] as const] : views
+  const pkg = materialPackage(project)
+  const progress = hasProgress(project)
+  const materialTab: readonly TabEntry[] = pkg ? [['materials', 'Material List']] : []
+  // A project added in the app has no BOQ yet: only its Material List (D-141).
+  const tabs: readonly TabEntry[] = progress ? [...views, ...materialTab] : materialTab
   const materials = view === 'materials' ? pkg : null
+  if (!progress && !materials) {
+    return pkg
+      ? <Navigate to={`/projects-progress/${project.id}/materials${location.search}`} replace/>
+      : <div className="workspace-surface project-page nbc-project"><ProjectHeading project={project} current={current} tabs={tabs} view={view} materials canExport={false}/><p className="quiet-empty">This project has no views yet.</p></div>
+  }
   if (!tabs.some(([key]) => key === view) && view !== 'issues') return <Navigate to={`/projects-progress/${project.id}/overview`} replace/>
 
   if (materials) {
