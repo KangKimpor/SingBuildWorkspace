@@ -13,6 +13,7 @@ import { installChunkRecovery, resetChunkHeal } from './lib/chunkRecovery'
 import type { VersionGateOutcome } from './lib/versionGate'
 import { workspaceStart } from './shell/landing'
 import { PHONE_QUERY } from './shell/usePhone'
+import { ActivityIndicator } from './components/ActivityIndicator'
 
 syncGlassToDocument()
 // Keep app gestures at a fixed scale; browser menu and OS magnification remain available.
@@ -59,6 +60,7 @@ function VersionGateScreen({ outcome }: { outcome: Exclude<VersionGateOutcome, '
       }}
     >
       <div style={{ maxWidth: 420, display: 'grid', gap: 12, justifyItems: 'center' }}>
+        {reloading && <ActivityIndicator size={28} className="version-gate-indicator" />}
         <h1 className="t-h1" style={{ margin: 0 }}>
           {reloading ? 'Updating to the latest version…' : outdated ? 'Update required' : 'Latest version required'}
         </h1>

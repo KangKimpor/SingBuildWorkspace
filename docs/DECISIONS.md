@@ -1192,3 +1192,10 @@ Changing an unsplit material (notably `Not ordered` items) directly to `In produ
 ## D-139 Material list filters stay grey when set, like Project Progress - December 14, 2026
 
 - The handler, status and mark popups on the Material list no longer turn blue when a filter is set, so a chosen handler looks the same as on Project Progress. This drops the `is-on` style from D-43. "Clear filters" still shows that a filter is on.
+
+## D-140 Update notice redesigned as an Apple-style capsule - December 14, 2026
+
+- **Shape and content (`src/shell/UpdateNotice.tsx`, `shell.css`).** The notice was a square-cornered box with a border spinner and one sentence. It is now a capsule under the header with a title and a quieter detail line: "Update ready / Reloading automatically…", then "Updating to the latest version… / This page will reload in a moment.", or on failure "Update didn't finish / Check your connection and try again." with a pill **Try again** button (was Retry). The update flow in `src/lib/update.ts` is unchanged.
+- **Activity indicator (`src/components/ActivityIndicator.tsx`).** The border spinner is replaced by an eight-spoke indicator whose brightness travels clockwise every 800 ms. Only opacity animates, so `.activity-spoke` is exempt from the reduced-motion freeze in `index.css`: a frozen indicator reads as stuck. The full-page version gate in `main.tsx` shows the same indicator, larger, while it reloads.
+- **Motion.** The capsule drops 12 px from the header edge and scales from 0.94 with a decelerating curve and no overshoot (it is not gesture-driven, so a keyframe is fine and nothing needs to interrupt it). When the status changes, the text and icon cross-fade up 3 px; the indicator keeps running through pending to installing. It has no exit animation because the tab reloads. Under reduced motion the capsule only fades in. Higher contrast draws a solid outline; forced colors draw a CanvasText border.
+

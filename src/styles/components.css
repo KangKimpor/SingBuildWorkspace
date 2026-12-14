@@ -260,3 +260,35 @@
   padding: 0;
   border-radius: var(--radius-control);
 }
+
+/* Activity indicator (D-140): eight round-capped spokes; brightness travels clockwise, one full turn every 800 ms. */
+.activity-indicator {
+  display: block;
+  flex: none;
+  color: inherit;
+}
+.activity-spoke {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.22;
+  animation: activity-spoke 800ms linear infinite;
+}
+@keyframes activity-spoke {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.22;
+  }
+}
+/* The full-page version gate shows a larger indicator above its heading while it reloads. */
+.version-gate-indicator {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+}
+@media (forced-colors: active) {
+  .activity-spoke {
+    stroke: CanvasText;
+  }
+}
