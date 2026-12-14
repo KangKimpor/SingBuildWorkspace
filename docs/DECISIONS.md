@@ -1182,3 +1182,13 @@ Changing an unsplit material (notably `Not ordered` items) directly to `In produ
 
 - **Cause.** `batchesOf()` represents an unsplit material as a synthetic single batch `{ id: 'b1', qty: null, ... }`. `Ordered` does not persist `batches` (`keepStored = false`), whereas `In production`, `Waiting for shipment`, and `Shipping` do. `procurementPatch()` and `batchStagePatch()` passed that batch straight through `batchesPatch()` without stripping `qty: null`, and `kw_private.mat_valid_field` rejects any batch object containing a non-numeric `qty` (including JSON `null`) or empty string fields.
 - **Fix (`src/mat/stage.ts`, `src/mat/MatItems.tsx`).** Moved `cleanBatch()` into `src/mat/stage.ts` (keeping only known batch keys, finite numeric `qty`, and non-empty strings) and applied it inside `batchesPatch()` so every batch-writing path (`procurementPatch`, `batchStagePatch`, `stagePatch`, and timeline edits) produces server-valid `batches` payloads. Added wire-format validation tests in `src/mat/stage.test.ts` and `src/mat/MatItems.test.tsx`.
+
+## D-138 Overview follows the 5 December 2026 schedules: new handover dates, estimated planned curve - December 14, 2026
+
+- **Handover dates (`src/nbc/plan.ts`).** BP02 26 Jan 2027, BP03 and BP04 28 Feb 2027, the last Final Handover finish in each schedule. BP03 and BP04 also show 22 Feb 2027 on their one-line FINAL HANDOVER milestone; the later date is used. The guestroom file is named R13 but its page heading reads R11. All three replace 20 Jun 2026.
+- **Planned curve (owner's choice).** The schedules carry no S-curve, so each task row is weighted by its duration and spread evenly from its Start to its Finish; summary rows and 0-day milestones are left out. `scripts/nbc-schedule-curve.py` regenerates the weekly points from a schedule PDF. This replaces the weekly reports' contract S-curves (D-46).
+- **Limits.** It is an estimate, and the Progress curve says so. The reports weight by BOQ value: run on the baseline dates of BP03 and BP04, this method reads up to about 19 points higher than their contract S-curve. Past weeks use the schedule's live dates, so their planned figures changed too. When a weekly report brings a revised S-curve, use that instead.
+
+## D-139 Material list filters stay grey when set, like Project Progress - December 14, 2026
+
+- The handler, status and mark popups on the Material list no longer turn blue when a filter is set, so a chosen handler looks the same as on Project Progress. This drops the `is-on` style from D-43. "Clear filters" still shows that a filter is on.

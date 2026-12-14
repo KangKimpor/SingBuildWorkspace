@@ -30,14 +30,14 @@ test('both projects isolate drafts, confirm/reopen/delete, summaries and audit h
   expect(() => saveDraft('2026-10-25', 'Tola', draftEntries('2026-10-25', 'Tola', 'nbc-bp03'), '', 'nbc-bp04')).toThrow('only your')
 })
 
-test('BP04 plan is independent and uses only the approved report dates/projected ratios', () => {
+test('BP04 has its own schedule plan', () => {
   expect(projectPlan('nbc-bp03')).toBe(NBC_PLAN)
   expect(projectPlan('nbc-bp04')).toBe(BP04_PLAN)
-  expect(BP04_PLAN.commencement).toBe('2026-03-18')
-  expect(BP04_PLAN.completion).toBe('2026-06-20')
-  expect(BP04_PLAN.points).toHaveLength(36)
-  expect(plannedProgress('2026-04-05', BP04_PLAN.points)).toBe(.09)
-  expect(plannedProgress('2026-04-05', NBC_PLAN.points)).toBe(.3)
+  expect(BP04_PLAN.commencement).toBe('2026-03-10')
+  expect(BP04_PLAN.completion).toBe('2027-02-28')
+  expect(BP04_PLAN.points).toHaveLength(52)
+  expect(plannedProgress('2026-04-05', BP04_PLAN.points)).toBe(.007)
+  expect(plannedProgress('2026-04-05', NBC_PLAN.points)).toBe(.039)
   expect(reportFilename('2026-10-25', 'nbc-bp04')).toContain('NBC-BP04-')
 })
 
@@ -66,8 +66,8 @@ test.skipIf(!existsSync('.private/nbc-bp04/initial.json'))('private BP04 BOQ rec
   expect(() => weeklyWorkbook(template, fixtureActivities(), [], '2026-10-25')).toThrow('do not match')
 })
 
-test('BP02 uses its own report plan and exports a distinct report name', () => {
-  expect(projectPlan('nbc-bp02').commencement).toBe('2025-09-01')
+test('BP02 uses its own schedule plan and exports a distinct report name', () => {
+  expect(projectPlan('nbc-bp02').commencement).toBe('2025-08-29')
   expect(reportFilename('2026-10-25', 'nbc-bp02')).toContain('NBC-BP02-')
 })
 

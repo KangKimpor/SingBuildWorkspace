@@ -303,10 +303,10 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
           onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}/>
       </label>
       {sheet !== 'mep' && <HandlerSelect value={pic} handlers={options.pics} items={sheetItems} byId={byId} changed={changedOnly ? changed : null} onChange={setPic}/>}
-      <GlassSelect aria-label="Status" className={status ? 'is-on' : ''} value={status} onChange={(e) => setStatus(e.target.value)}>
+      <GlassSelect aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
         <option value="">All statuses</option>{options.statuses.map((v) => <option key={v}>{v}</option>)}
       </GlassSelect>
-      <GlassSelect aria-label="Mark" className={mark ? 'is-on' : ''} value={mark} onChange={(e) => setMark(e.target.value)}>
+      <GlassSelect aria-label="Mark" value={mark} onChange={(e) => setMark(e.target.value)}>
         <option value="">All marks</option>
         {options.marks.map((m) => <option key={m} value={m}>{MARKS[m]}</option>)}
         {options.unmarked && <option value="none">No mark</option>}

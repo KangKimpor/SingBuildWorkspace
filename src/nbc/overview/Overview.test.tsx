@@ -8,15 +8,15 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-28T03:
 afterEach(() => vi.useRealTimers())
 const show = () => render(<MemoryRouter><Overview project={fixtureProject} activities={fixtureActivities()} submissions={[]} summaries={[]} baseline={new Map()}/></MemoryRouter>)
 
-test('headline numbers compare actual progress with the contract plan and deadline', () => {
+test('headline numbers compare actual progress with the schedule plan and handover date', () => {
   show()
   expect(screen.queryByRole('heading', { name: 'Overview' })).toBeNull()
   const kpis = within(screen.getByRole('region', { name: 'Project snapshot' }))
   expect(kpis.getByText('Overall progress')).toBeTruthy()
-  expect(kpis.getByText('20 Jun 2026')).toBeTruthy()
-  expect(kpis.getByText('130 days overdue')).toBeTruthy()
+  expect(kpis.getByText('28 Feb 2027')).toBeTruthy()
+  expect(kpis.getByText('123 days left')).toBeTruthy()
   expect(kpis.getByText(/behind/)).toBeTruthy()
-  expect(kpis.getByText('Plan: 100.00% by now')).toBeTruthy()
+  expect(kpis.getByText('Plan: 50.69% by now')).toBeTruthy()
   expect(kpis.getByText('0 of 6 handlers updated this week')).toBeTruthy()
   expect(kpis.getByText('2d left')).toBeTruthy()
 })

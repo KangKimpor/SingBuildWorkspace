@@ -35,7 +35,7 @@ function Change({ value }: { value: number }) {
   return <span className="nbc-trend-change" data-sign={sign}>{delta(value).replace(/^[▲▼] /, '')}%</span>
 }
 
-/** Cumulative progress by week against the contract plan. Actual points come only from confirmed app updates. */
+/** Cumulative progress by week against the schedule plan. Actual points come only from confirmed app updates. */
 export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries: NbcWeekSummary[]; today?: string; plan?: NbcPlan | null }) {
   const [table, setTable] = useState(false), [hovered, setHovered] = useState<number | null>(null)
   const sorted = [...summaries].sort((a, b) => a.weekStart.localeCompare(b.weekStart))
@@ -80,7 +80,7 @@ export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries
   const tipLeft = activePoint ? Math.min(Math.max(activePoint.cx, 88), Math.max(88, width - 88)) : 0
   const tipBelow = activePoint ? activePoint.cy < 86 : false
   return <section className="nbc-panel nbc-trend">
-    <div className="row-between"><div><h2>Progress curve</h2><p className="small muted">Planned against actual · actual counts confirmed reporting weeks</p></div>
+    <div className="row-between"><div><h2>Progress curve</h2><p className="small muted">Planned (estimated from the schedule) against actual · actual counts confirmed reporting weeks</p></div>
       <div className="nbc-trend-tools">
         <ul className="nbc-legend" aria-label="Legend"><li><i data-line="actual" aria-hidden="true"/>Actual</li>{plan && <li><i data-line="plan" aria-hidden="true"/>Planned</li>}</ul>
         <div className="nbc-trend-seg" role="group" aria-label="Progress curve view"><button type="button" aria-pressed={!table} onClick={() => setTable(false)}>Chart</button><button type="button" aria-pressed={table} onClick={() => setTable(true)}>Table</button></div>
@@ -135,7 +135,7 @@ export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries
         </div>
       )}
       </div>
-      {!plan && <p className="small muted">No planned curve or contract dates were supplied for this project, so only confirmed actual progress is shown.</p>}
+      {!plan && <p className="small muted">No planned curve or handover date was supplied for this project, so only confirmed actual progress is shown.</p>}
       {sorted.length < 2 && <p className="small muted">The actual line appears after the second confirmed week.</p>}
     </>}
   </section>
