@@ -4,9 +4,10 @@ import { openWeek } from '@/nbc/submissions'
 import { createMatItem, createMatSection, deleteMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput, NewMatSectionInput } from './api'
 import { devDataset } from './devData'
+import { remarkKey } from './types'
 import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
 
-export const remarkKey = (itemId: string, team: Team, week: string) => `${itemId}:${team}:${week}`
+export { remarkKey }
 export interface MatState {
   week: string
   items: MatItem[]

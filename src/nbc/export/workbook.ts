@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import type { Zippable } from 'fflate'
 import { calculate } from '../progress'
 import { weightValues } from './weight-values'
 import { addDays, appliedEntries, submissionStatus, weekStart } from '../submissions'
@@ -320,5 +321,7 @@ export function weeklyWorkbook(template: Uint8Array, activities: NbcActivity[], 
   Array.from(rels.documentElement.children).filter(rel => rel.getAttribute('Type')?.endsWith('/calcChain')).forEach(rel => rel.remove())
   Array.from(types.documentElement.children).filter(type => type.getAttribute('PartName') === '/xl/calcChain.xml').forEach(type => type.remove())
   delete files['xl/calcChain.xml']; files['xl/_rels/workbook.xml.rels'] = bytes(rels); files['[Content_Types].xml'] = bytes(types)
-  return { bytes: zipSync(files, { level: 6 }), confirmed }
+  const zippable: Zippable = {}
+  for (const [name, data] of Object.entries(files)) zippable[name] = [data, { level: /\.(png|jpe?g|gif|webp)$/i.test(name) ? 0 : 6 }]
+  return { bytes: zipSync(zippable), confirmed }
 }

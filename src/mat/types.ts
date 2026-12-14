@@ -8,6 +8,7 @@ export const materialPackage = (project: { id: string; materials?: string }): Pk
 /** Packages imported from a client workbook, which "Export to workbook" writes back into. Lists added in the app have none. */
 export const workbookPackage = (pkg: Pkg) => /^bp0[234]$/.test(pkg)
 export type Team = 'pm' | 'purchase'
+export const remarkKey = (itemId: string, team: Team, week: string) => `${itemId}:${team}:${week}`
 export const QTY_CELLS = ['total', 'po', 'shd', 'onsite', 'remaining'] as const
 export const PCT_CELLS = ['notYetPo', 'placed', 'production', 'waiting', 'shipping', 'arrived'] as const
 export type CellKey = (typeof QTY_CELLS)[number] | (typeof PCT_CELLS)[number]

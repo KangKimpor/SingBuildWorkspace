@@ -38,7 +38,10 @@ const MANIFEST_COLLECTIONS = new Set<CloudCollection>([
   'nbc_submissions',
 ])
 const MANIFEST_BATCH_SIZE = 150
+const PAGE_SIZE = 1000
 const HIDDEN_REALTIME_GRACE_MS = 60_000
+/** PostgREST double-quoted filter literal for `.or(...)` values containing `:`, `+`, `,`, or parens. */
+const pgQuote = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 let applying = false, generation = 0, initialized = false, hydrated = false
 let activeRun: Promise<void> | undefined
 let realtime: RealtimeChannel | undefined
@@ -826,17 +829,62 @@ async function pullCloud(
       return prevKey !== nextWatermark || (!projectId && prevCol !== nextWatermark)
     }
 
-    if (collection === 'profiles') {
-      const rows: Row[] = []
-      for (let offset = 0; ; offset += 1000) {
-        let query = supabase!.from('kw_profiles').select('id,data,updated_at')
-        if (!reconcile) query = query.gt('updated_at', since(watermark!))
-        const result = await query.order('updated_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 999)
+    const fetchPaged = async <T extends { id: string; updated_at: string }>(
+      table: string,
+      applyFilters: (q: ReturnType<NonNullable<typeof supabase>['from']>) => unknown,
+    ): Promise<T[] | null> => {
+      const items: T[] = []
+      const floor = !reconcile ? since(watermark!) : undefined
+      let lastId: string | undefined
+      let cursor: { at: string; id: string } | undefined
+      let fallbackOffset = 0
+      for (;;) {
+        let query = applyFilters(supabase!.from(table)) as {
+          select: (fields: string) => typeof query
+          gt: (col: string, val: string) => typeof query
+          or?: (filter: string) => typeof query
+          order: (col: string, opts: { ascending: boolean }) => typeof query
+          range: (from: number, to: number) => Promise<{ error: Error | null; data: T[] }>
+        }
+        // Keyset pagination: reconcile pages by immutable `id` so concurrent updates shifting `updated_at`
+        // cannot push rows across page boundaries and falsely mark them deleted; deltas page by `(updated_at, id)`.
+        let start = 0
+        if (reconcile) {
+          if (lastId !== undefined) query = query.gt('id', lastId)
+          query = query.order('id', { ascending: true })
+        } else {
+          if (!cursor) {
+            query = query.gt('updated_at', floor!)
+          } else if (typeof query.or === 'function') {
+            query = query.or(`updated_at.gt.${pgQuote(cursor.at)},and(updated_at.eq.${pgQuote(cursor.at)},id.gt.${pgQuote(cursor.id)})`)
+          } else {
+            query = query.gt('updated_at', floor!)
+            start = fallbackOffset
+          }
+          query = query.order('updated_at', { ascending: true }).order('id', { ascending: true })
+        }
+        const result = await query.range(start, start + PAGE_SIZE - 1)
         if (result.error) throw result.error
-        if (current !== generation) return { mutated: false, watermarkChanged: false }
-        rows.push(...result.data)
-        if (result.data.length < 1000) break
+        if (current !== generation) return null
+        const page = result.data
+        items.push(...page)
+        if (page.length < PAGE_SIZE) break
+        const tail = page[page.length - 1]!
+        if (reconcile) {
+          if (tail.id === lastId) break
+          lastId = tail.id
+        } else {
+          fallbackOffset += page.length
+          if (cursor && tail.updated_at === cursor.at && tail.id === cursor.id) break
+          cursor = { at: tail.updated_at, id: tail.id }
+        }
       }
+      return items
+    }
+
+    if (collection === 'profiles') {
+      const rows = await fetchPaged<Row>('kw_profiles', (t) => t.select('id,data,updated_at'))
+      if (!rows) return { mutated: false, watermarkChanged: false }
       let newest = watermark
       for (const row of rows) newest = laterStamp(newest, row.updated_at)
       const key = keyFor(scope, collection, scope)
@@ -865,18 +913,13 @@ async function pullCloud(
     }
 
     if (useManifest) {
-      const manifest: { id: string; updated_at: string }[] = []
-      for (let offset = 0; ; offset += 1000) {
-        let query = supabase!.from(`kw_${collection}`).select('id,updated_at')
+      const manifest = await fetchPaged<{ id: string; updated_at: string }>(`kw_${collection}`, (t) => {
+        let query = t.select('id,updated_at')
         if (collection !== 'projects' && !collection.startsWith('nbc_')) query = query.eq('user_id', scope)
         if (projectId && collection.startsWith('nbc_')) query = query.eq('project_id', projectId)
-        if (!reconcile) query = query.gt('updated_at', since(watermark!))
-        const result = await query.order('updated_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 999)
-        if (result.error) throw result.error
-        if (current !== generation) return { mutated: false, watermarkChanged: false }
-        manifest.push(...result.data)
-        if (result.data.length < 1000) break
-      }
+        return query
+      })
+      if (!manifest) return { mutated: false, watermarkChanged: false }
       if (!reconcile && manifest.length === 0 && !hasPendingForCollection()) {
         return { mutated: false, watermarkChanged: false }
       }
@@ -895,15 +938,16 @@ async function pullCloud(
           }
         }
       }
-      const toFetch: string[] = []
+      const toFetchSet = new Set<string>()
       let newest = watermark
       for (const item of manifest) {
         newest = laterStamp(newest, item.updated_at)
         const local = merged.get(item.id)
         if (!local || local.updatedAt !== item.updated_at) {
-          toFetch.push(item.id)
+          toFetchSet.add(item.id)
         }
       }
+      const toFetch = [...toFetchSet]
       if (toFetch.length > 0) {
         const fetchedRows: Row[] = []
         for (let i = 0; i < toFetch.length; i += MANIFEST_BATCH_SIZE) {
@@ -958,19 +1002,14 @@ async function pullCloud(
       if (mutated) applyRemotePatch({ [collection]: [...merged.values()] } as Partial<Content>)
       nextWatermark = reconcile ? (newest ?? EPOCH) : newest
     } else {
-      const rows: Row[] = []
-      for (let offset = 0; ; offset += 1000) {
-        let query = supabase!.from(`kw_${collection}`).select('id,data,updated_at')
+      const rows = await fetchPaged<Row>(`kw_${collection}`, (t) => {
+        let query = t.select('id,data,updated_at')
         // RLS returns the caller's private projects plus the one shared NBC project.
         if (collection !== 'projects' && !collection.startsWith('nbc_')) query = query.eq('user_id', scope)
         if (projectId && collection.startsWith('nbc_')) query = query.eq('project_id', projectId)
-        if (!reconcile) query = query.gt('updated_at', since(watermark!))
-        const result = await query.order('updated_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 999)
-        if (result.error) throw result.error
-        if (current !== generation) return { mutated: false, watermarkChanged: false }
-        rows.push(...result.data)
-        if (result.data.length < 1000) break
-      }
+        return query
+      })
+      if (!rows) return { mutated: false, watermarkChanged: false }
       if (!reconcile && rows.length === 0 && !hasPendingForCollection()) {
         return { mutated: false, watermarkChanged: false }
       }

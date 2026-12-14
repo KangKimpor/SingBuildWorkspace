@@ -68,7 +68,9 @@ begin
   delete from public.kw_nbc_templates where project_id='nbc-bp02';
   delete from public.kw_nbc_activities where user_id=owner and project_id='nbc-bp02';
   insert into public.kw_nbc_activities(user_id,id,data,created_at,updated_at)
-    select owner,a->>'id',a||jsonb_build_object('projectId','nbc-bp02'),at,at from jsonb_array_elements(payload) a;
+    select owner,a->>'id',
+      jsonb_build_object('projectId','nbc-bp02','baseline',a->'progress','history','[]'::jsonb,'handler','','remark','','area','','trade','','location','') || a,
+      at,at from jsonb_array_elements(payload) a;
   select count(*),count(*) filter (where (data->>'editable')::boolean) into total,leaves from public.kw_nbc_activities where user_id=owner and project_id='nbc-bp02';
   if total<>{nodes} or leaves<>{leaves} then raise exception 'Unexpected activity counts'; end if;
   if exists(select 1 from public.kw_nbc_activities a where a.user_id=owner and a.project_id='nbc-bp02' and
@@ -78,7 +80,7 @@ begin
   insert into public.kw_nbc_templates(project_id,name,base64) values('nbc-bp02','NBC-BP02-Progress Tracking by BOQ.xlsx',tpl);
   contributions='{{}}'::jsonb;
   foreach h in array array['Sitha','Lychhinh','Chhorvaon','Srun','Kheng','Tola'] loop
-    select coalesce(jsonb_agg(jsonb_build_object('activityId',id,'previous',(data->>'sourcePrevious')::numeric,'progress',(data->>'progress')::numeric,'remark','','previousRemark','','baseRevision',to_jsonb(at)) order by id),'[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('activityId',id,'previous',coalesce((data->>'sourcePrevious')::numeric,(data->>'progress')::numeric),'progress',(data->>'progress')::numeric,'remark','','previousRemark','','baseRevision',to_jsonb(at)) order by id),'[]'::jsonb)
       into entries from public.kw_nbc_activities where user_id=owner and project_id='nbc-bp02' and (data->>'editable')::boolean and data->>'handler'=h;
     if jsonb_array_length(entries)=0 then raise exception 'Handler % has no activities',h; end if;
     insert into public.kw_nbc_submissions(user_id,id,data,updated_at) values(owner,'nbc-bp02:2026-10-26:'||h,jsonb_build_object(

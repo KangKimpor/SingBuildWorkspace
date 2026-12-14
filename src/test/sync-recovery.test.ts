@@ -59,6 +59,8 @@ const cloud = vi.hoisted(() => {
   const records = new Map<string, Map<string, Row>>()
   let failNextBatchFetch = false
   let onBatchFetch: (() => void) | undefined
+  let onRangeRead: ((info: { table: string; select: string; pageIndex: number }) => void) | undefined
+  let rangeReadCount = 0
 
   const tableRows = (table: string) => {
     let map = records.get(table)
@@ -66,24 +68,46 @@ const cloud = vi.hoisted(() => {
     return map
   }
   const builder = (table: string) => {
-    let selectFields = '', gtStamp = '', inIds: Set<string> | null = null, projectFilter = ''
+    let selectFields = '', gtStamp = '', gtId = '', orFilter = '', inIds: Set<string> | null = null, projectFilter = ''
+    const orderCols: string[] = []
     const visible = () => [...tableRows(table).values()]
       .filter((r) => !projectFilter || r.data.projectId === projectFilter)
       .filter((r) => !gtStamp || r.updated_at > gtStamp)
+      .filter((r) => !gtId || r.id > gtId)
+      .filter((r) => {
+        if (!orFilter) return true
+        const m = /^updated_at\.gt\."([^"]+)",and\(updated_at\.eq\."([^"]+)",id\.gt\."([^"]+)"\)$/.exec(orFilter)
+        if (!m) return true
+        const [, atGt, atEq, idGt] = m
+        return r.updated_at > atGt! || (r.updated_at === atEq! && r.id > idGt!)
+      })
       .filter((r) => !inIds || inIds.has(r.id))
-      .sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id))
+      .sort((a, b) => {
+        for (const col of orderCols.length ? orderCols : ['updated_at', 'id']) {
+          const cmp = col === 'id' ? a.id.localeCompare(b.id) : a.updated_at.localeCompare(b.updated_at)
+          if (cmp !== 0) return cmp
+        }
+        return 0
+      })
     const query = {
       select(fields: string) { selectFields = fields; return query },
       eq(col: string, val: string) { if (col === 'project_id') projectFilter = val; return query },
-      gt(col: string, val: string) { if (col === 'updated_at') gtStamp = val; return query },
+      gt(col: string, val: string) {
+        if (col === 'updated_at') gtStamp = val
+        if (col === 'id') gtId = val
+        return query
+      },
       gte(col: string, val: string) { if (col === 'updated_at') gtStamp = val; return query },
+      or(filter: string) { orFilter = filter; return query },
       in(col: string, vals: string[]) {
         if (col === 'id') inIds = new Set(vals)
         return query
       },
-      order() { return query },
+      order(col: string) { orderCols.push(col); return query },
       async range(start: number, end: number) {
+        const pageIndex = ++rangeReadCount
         const list = visible().slice(start, end + 1).map((r) => selectFields === 'id,updated_at' ? { id: r.id, updated_at: r.updated_at } : structuredClone(r))
+        onRangeRead?.({ table, select: selectFields, pageIndex })
         return { error: null, data: list }
       },
       // oxlint-disable-next-line unicorn/no-thenable -- Supabase query builders are awaitable.
@@ -118,6 +142,11 @@ const cloud = vi.hoisted(() => {
     },
     setFailNextBatchFetch(v: boolean) { failNextBatchFetch = v },
     setOnBatchFetch(fn: (() => void) | undefined) { onBatchFetch = fn },
+    setOnRangeRead(fn: ((info: { table: string; select: string; pageIndex: number }) => void) | undefined) {
+      onRangeRead = fn
+      rangeReadCount = 0
+    },
+    clearTable(table: string) { tableRows(table).clear() },
   }
 })
 
@@ -191,4 +220,59 @@ test('pagehide during startup snapshot read does not wipe IndexedDB, and failed 
   await syncWorkspace(true, true)
   await settle()
   expect(useWorkspace.getState().nbc_activities?.map((a) => a.id).sort()).toEqual(['nbc-bp02:1', 'nbc-bp03:1', 'nbc-bp03:1.1'])
+})
+
+test('keyset pagination survives concurrent updates mid-reconcile and tied timestamps in multi-page deltas', async () => {
+  const { applyRemotePatch, initializeData, refreshCollections } = await import('@/data/sync')
+  const { useWorkspace } = await import('@/data')
+  await initializeData()
+
+  const t1 = '2026-11-22T08:00:00.000000+00:00'
+  const t2 = '2026-11-22T08:05:00.000000+00:00'
+  const t3 = '2026-11-22T08:10:00.000000+00:00'
+  const total = 1025
+  cloud.clearTable('kw_nbc_activities')
+  const seeded: Record<string, unknown>[] = []
+  for (let i = 0; i < total; i++) {
+    const id = `nbc-bp03:r${String(i).padStart(4, '0')}`
+    const row = {
+      id, projectId: 'nbc-bp03', wbs: `1.${i}`, parentId: null, order: i, name: `Row ${i}`,
+      editable: true, relativeWeight: 1, globalWeight: 1 / total, progress: 0.1, history: [], updatedAt: t1,
+    }
+    cloud.put('kw_nbc_activities', id, row, t1)
+    seeded.push(row)
+  }
+  applyRemotePatch({ nbc_activities: seeded as never })
+
+  // 1. Mid-reconcile mutation: after page 1 of the manifest is read, another user confirms rows 0..49
+  //    (bumping their updated_at to t2). Offset paging by updated_at would shift rows 1000..1049 backward
+  //    across the offset boundary and delete them locally; keyset paging by id must keep all 1,025 rows.
+  let mutatedMidReconcile = false
+  cloud.setOnRangeRead(({ table, select }) => {
+    if (table === 'kw_nbc_activities' && select === 'id,updated_at' && !mutatedMidReconcile) {
+      mutatedMidReconcile = true
+      for (let i = 0; i < 50; i++) {
+        const id = `nbc-bp03:r${String(i).padStart(4, '0')}`
+        cloud.put('kw_nbc_activities', id, { ...seeded[i]!, progress: 0.5, updatedAt: t2 }, t2)
+      }
+    }
+  })
+
+  await refreshCollections(['nbc_activities'], { full: true, projectId: 'nbc-bp03' })
+  await settle()
+  cloud.setOnRangeRead(undefined)
+  expect(mutatedMidReconcile).toBe(true)
+  expect(useWorkspace.getState().nbc_activities).toHaveLength(total)
+
+  // 2. Multi-page delta pull where all 1,025 rows share the exact same updated_at (t3):
+  //    keyset pagination must use (updated_at, id) tiebreaking and deliver every single row.
+  for (let i = 0; i < total; i++) {
+    const id = `nbc-bp03:r${String(i).padStart(4, '0')}`
+    cloud.put('kw_nbc_activities', id, { ...seeded[i]!, progress: 0.9, updatedAt: t3 }, t3)
+  }
+  await refreshCollections(['nbc_activities'], { full: false, projectId: 'nbc-bp03' })
+  await settle()
+  const after = useWorkspace.getState().nbc_activities ?? []
+  expect(after).toHaveLength(total)
+  expect(after.every((a) => a.progress === 0.9)).toBe(true)
 })

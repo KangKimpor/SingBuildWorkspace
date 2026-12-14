@@ -8,9 +8,30 @@ import { changedCells } from './changes'
 import type { MatState } from './store'
 import { todayIso } from './stage'
 import type { Pkg } from './types'
+import type { ExportResult } from './workbookExport'
+import type { MatExportWorkerRequest, MatExportWorkerResponse } from './workbookExport.worker'
 
 export interface ExportNote { text: string; tone: 'success' | 'error'; detail?: string[] }
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+let matWorkerReqId = 0
+
+function runMatExportWorker(req: MatExportWorkerRequest): Promise<ExportResult> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./workbookExport.worker.ts', import.meta.url), { type: 'module' })
+    const cleanup = () => { worker.terminate() }
+    worker.onmessage = (event: MessageEvent<MatExportWorkerResponse>) => {
+      cleanup()
+      if ('error' in event.data) reject(new Error(event.data.error))
+      else resolve({ ...event.data.result, bytes: new Uint8Array(event.data.buffer) })
+    }
+    worker.onerror = (event) => {
+      cleanup()
+      reject(new Error(event.message || 'Could not update that workbook.'))
+    }
+    worker.postMessage(req, [req.file])
+  })
+}
 
 /**
  * "Export to workbook" (D-60, sheet D-135): choose this package's workbook, get it back with the app's changes written
@@ -33,11 +54,21 @@ export function WorkbookExportDialog({ pkg, state, onDone, onClose }: {
     setBusy(true)
     setError('')
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      // Let "Preparing…" paint before the synchronous unzip of a 60 to 90 MB workbook.
+      const buffer = await file.arrayBuffer()
+      // Let "Preparing…" paint before starting work (and before fallback unzip when Workers are unavailable).
       await new Promise((resolve) => setTimeout(resolve, 30))
       const { exportToWorkbook, updatedName } = await import('./workbookExport')
-      const result = exportToWorkbook(bytes, pkg, state.items, state.remarks, state.week, addDays(state.week, -7))
+      const result = typeof Worker !== 'undefined'
+        ? await runMatExportWorker({
+          id: ++matWorkerReqId,
+          file: buffer,
+          pkg,
+          items: state.items,
+          remarks: state.remarks,
+          week: state.week,
+          lastWeek: addDays(state.week, -7),
+        })
+        : exportToWorkbook(new Uint8Array(buffer), pkg, state.items, state.remarks, state.week, addDays(state.week, -7))
       const missing = result.notFound.length
       const tail = [
         missing ? `${missing} ${missing === 1 ? 'material is' : 'materials are'} not in this workbook.` : '',

@@ -106,14 +106,24 @@ function NbcWorkspaceContent({ project, view, current, tabs, phone }: {
   const summaries = useMemo(() => allSummaries.filter((s) => s.projectId === project.id), [allSummaries, project.id])
 
   const calculation = useMemo(() => { try { return calculate(activities) } catch { return null } }, [activities])
-  const baseline = useMemo(() => {
+  const { baseline, baselineDiffers } = useMemo(() => {
     const values = new Map(activities.map((a) => [a.id, a.progress]))
-    for (const s of [...submissions].filter((s) => s.weekStart === current).sort((a, b) => (b.confirmedAt ?? '').localeCompare(a.confirmedAt ?? ''))) for (const e of appliedEntries(s)) values.set(e.activityId, e.previous)
-    return values
+    let differs = false
+    for (const s of [...submissions].filter((s) => s.weekStart === current).sort((a, b) => (b.confirmedAt ?? '').localeCompare(a.confirmedAt ?? ''))) {
+      for (const e of appliedEntries(s)) {
+        if (values.get(e.activityId) !== e.previous) differs = true
+        values.set(e.activityId, e.previous)
+      }
+    }
+    return { baseline: values, baselineDiffers: differs }
   }, [activities, submissions, current])
-  // Only Project Progress shows start-of-week values; other views skip this full roll-up (autosaves change `baseline`).
+  // Only Project Progress shows start-of-week values; reuse live calculation when no confirmed update moved anything this week.
   const usesBefore = view === 'activities' || view === 'issues'
-  const before = useMemo(() => { if (!usesBefore) return undefined; try { return calculate(activities, baseline) } catch { return undefined } }, [usesBefore, activities, baseline])
+  const before = useMemo(() => {
+    if (!usesBefore) return undefined
+    if (!baselineDiffers) return calculation ?? undefined
+    try { return calculate(activities, baseline) } catch { return undefined }
+  }, [usesBefore, baselineDiffers, calculation, activities, baseline])
   const rollups = useMemo(() => ({ live: calculation ?? undefined, before }), [calculation, before])
   const phoneRollups = useMemo(() => (calculation ? { live: calculation, before } : null), [calculation, before])
 

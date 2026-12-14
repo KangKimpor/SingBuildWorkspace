@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import type { Zippable } from 'fflate'
 import { isAreaProject, roomFloors } from '../rooms'
 import type { RoomFloor } from '../rooms'
 import type { NbcActivity, NbcSubmission } from '../types'
@@ -225,5 +226,8 @@ export function patchWeeklyReport(template: Uint8Array, activities: NbcActivity[
   // The percentages changed under the report's formulas; ask Excel to recalculate them when the file opens.
   const workbook = strFromU8(files['xl/workbook.xml']!)
   files['xl/workbook.xml'] = strToU8(/<calcPr\b[^>]*>/.test(workbook) ? workbook.replace(/<calcPr\b([^>]*?)(\/?)>/, (_, a: string, end: string) => `<calcPr${a.replace(/\sfullCalcOnLoad="[^"]*"/, '')} fullCalcOnLoad="1"${end}>`): workbook)
-  return { bytes: zipSync(files), updated, unchanged, notInReport, sheets, relabeled }
+  // Embedded media (PNG/JPEG/GIF/WebP) is already compressed; storing it at level 0 avoids burning CPU on 50 MB reports.
+  const zippable: Zippable = {}
+  for (const [name, data] of Object.entries(files)) zippable[name] = [data, { level: /\.(png|jpe?g|gif|webp)$/i.test(name) ? 0 : 6 }]
+  return { bytes: zipSync(zippable), updated, unchanged, notInReport, sheets, relabeled }
 }

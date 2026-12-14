@@ -7,9 +7,10 @@ const REPORTING_TIMEZONE = 'Asia/Phnom_Penh'
 // Exclusive boundary: Saturday 00:00 (the week's sixth day after its Sunday key) is already late.
 const WEEK_DEADLINE = 'T00:00:00+07:00'
 const DEADLINE_DAY = 6
-const UNDO_SECONDS = 10
+export const UNDO_SECONDS = 10
+export const MAX_REMARK_LENGTH = 4000
 // One-off extensions: week key to its exclusive deadline. Mirrored in kw_private.nbc_deadline.
-const EXTENDED_DEADLINES: Record<string, string> = { '2026-11-29': '2026-12-07T00:00:00+07:00' }
+export const EXTENDED_DEADLINES: Readonly<Record<string, string>> = { '2026-11-29': '2026-12-07T00:00:00+07:00' }
 export function reportingDate(now = new Date()) {
   const formatted = now.toLocaleDateString('en-CA', { timeZone: REPORTING_TIMEZONE })
   return /^\d{4}-\d{2}-\d{2}$/.test(formatted) ? formatted : new Date(+now + 7 * 3600000).toISOString().slice(0, 10)
@@ -111,7 +112,7 @@ export function validateEntries(entries: SubmissionEntry[], activities: NbcActiv
     const activity = byId.get(e.activityId)
     if (!activity || !canUpdate(activity, handler)) throw new Error('Update only your own activities.')
     percentage(e.previous); percentage(e.progress)
-    if (typeof e.remark !== 'string' || e.remark.length > 4000) throw new Error('Remarks must be 4,000 characters or fewer.')
+    if (typeof e.remark !== 'string' || e.remark.length > MAX_REMARK_LENGTH) throw new Error('Remarks must be 4,000 characters or fewer.')
   }
 }
 

@@ -449,6 +449,7 @@ const round6 = (v: number) => Math.round(v * 1e6) / 1e6
  */
 export function withNewBatch(item: MatItem): Batch[] {
   const { batches, stored } = batchesOf(item), q = qtyOf(item), base = orderBase(q)
+  if (batches.length >= MAX_BATCHES) return batches
   const ids = batches.map((b) => Number(/^b(\d+)$/.exec(b.id)?.[1] ?? 0))
   const id = `b${Math.max(batches.length, ...ids) + 1}`
   if (!stored && workbookProcurement(item) === 'partial' && base > 0 && q.onsite < base) {
@@ -464,16 +465,29 @@ export function withNewBatch(item: MatItem): Batch[] {
   last.qty = round3((last.qty ?? 0) - half)
   return [...list, { id, qty: half }]
 }
-const BATCH_KEYS: ReadonlySet<string> = new Set(['id', 'qty', 'startPlan', 'start', 'madePlan', 'made', 'shipPlan', 'ship', 'arrPlan', 'arr'])
-/** A batch as it is saved: known keys only, no empty strings, no "rest of the order" null `qty` (which `mat_valid_field` rejects). */
-export function cleanBatch(b: Batch): Batch {
-  return Object.fromEntries(
-    Object.entries(b).filter(([k, v]) => BATCH_KEYS.has(k) && (
-      k === 'qty'
-        ? typeof v === 'number' && Number.isFinite(v)
-        : typeof v === 'string' && v.length > 0
-    )),
-  ) as unknown as Batch
+export const BATCH_KEYS: ReadonlySet<string> = new Set(['id', 'qty', 'startPlan', 'start', 'madePlan', 'made', 'shipPlan', 'ship', 'arrPlan', 'arr'])
+export const MAX_BATCHES = 12
+export const MAX_BATCH_STRING = 40
+/** A batch as it is saved: known keys only, required `id`, strings capped at 40 chars, and finite numeric `qty` (mirroring `kw_private.mat_valid_field`). */
+export function cleanBatch(b: Batch, fallback?: number | string): Batch {
+  const entries: [string, number | string][] = []
+  let hasId = false
+  for (const [k, v] of Object.entries(b)) {
+    if (!BATCH_KEYS.has(k)) continue
+    if (k === 'qty') {
+      if (typeof v === 'number' && Number.isFinite(v)) entries.push([k, v])
+    } else if (typeof v === 'string' && v.length > 0) {
+      entries.push([k, v.slice(0, MAX_BATCH_STRING)])
+      if (k === 'id') hasId = true
+    }
+  }
+  if (!hasId) {
+    const fallbackId = typeof fallback === 'string' && fallback.length > 0
+      ? fallback
+      : `b${typeof fallback === 'number' ? fallback + 1 : 1}`
+    entries.unshift(['id', fallbackId.slice(0, MAX_BATCH_STRING)])
+  }
+  return Object.fromEntries(entries) as unknown as Batch
 }
 /**
  * Saves the batches and keeps the workbook's summary of them in step, so the Sheet and the export agree with the List: the
@@ -482,7 +496,8 @@ export function cleanBatch(b: Batch): Batch {
  * workbook's own formula over them).
  */
 export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
-  const cleaned = next.map(cleanBatch)
+  const cleaned = next.slice(0, MAX_BATCHES).map((b, i) => cleanBatch(b, `b${i + 1}`))
+  if (cleaned.length === 0) return storedBatches(item) ? { batches: null } : {}
   const only = cleaned.length === 1 ? cleaned[0]! : null
   // One batch is kept while it holds a recorded date, or a step the percentages cannot show: started but not finished, or
   // shipped but not arrived (D-98).

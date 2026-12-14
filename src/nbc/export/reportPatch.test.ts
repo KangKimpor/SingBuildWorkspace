@@ -118,6 +118,27 @@ describe('weekly report update', () => {
     expect(mep).toContain('<c r="E11"><v>0.5</v></c>')
     expect(result).toMatchObject({ updated: 2, unchanged: 1, notInReport: 0, relabeled: 0, sheets: ['BP-03(MEP)'] })
   })
+  test('embedded media entries are stored uncompressed (method 0) instead of re-deflated', () => {
+    const fakePng = new Uint8Array(256)
+    for (let i = 0; i < fakePng.length; i++) fakePng[i] = (i * 37) & 0xff
+    const base = unzipSync(report())
+    base['xl/media/image1.png'] = fakePng
+    const result = patchWeeklyReport(zipSync(base), fixture({ '1.1.1.1': 0.5 }), [], '2026-11-01')
+    // Locate the local file header for xl/media/image1.png and verify compression method (bytes +8..+9) is 0 (STORE).
+    const nameBytes = strToU8('xl/media/image1.png')
+    let method = -1
+    for (let i = 0; i < result.bytes.length - 30 - nameBytes.length; i++) {
+      if (result.bytes[i] === 0x50 && result.bytes[i + 1] === 0x4b && result.bytes[i + 2] === 0x03 && result.bytes[i + 3] === 0x04) {
+        const nameLen = result.bytes[i + 26]! | (result.bytes[i + 27]! << 8)
+        if (nameLen === nameBytes.length && nameBytes.every((b, j) => result.bytes[i + 30 + j] === b)) {
+          method = result.bytes[i + 8]! | (result.bytes[i + 9]! << 8)
+          break
+        }
+      }
+    }
+    expect(method).toBe(0)
+    expect(unzipSync(result.bytes)['xl/media/image1.png']).toEqual(fakePng)
+  })
   test('a report with a different structure is refused', () => {
     expect(() => patchWeeklyReport(report({ 16: text('A16', '1.3') + text('B16', 'Extra task') }), fixture(), [], '2026-11-01')).toThrow(/task rows/)
     expect(() => patchWeeklyReport(new Uint8Array([1, 2, 3]), fixture(), [], '2026-11-01')).toThrow(/Excel workbook/)

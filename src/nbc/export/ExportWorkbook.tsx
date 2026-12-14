@@ -14,7 +14,36 @@ import { areaWorkbook } from './areaWorkbook'
 import { roomWorkbook } from './roomWorkbook'
 import { loadReportTemplate } from './template'
 import { hasReportPatch, patchWeeklyReport } from './reportPatch'
+import type { PatchResult } from './reportPatch'
+import type { NbcExportWorkerRequest, NbcExportWorkerResponse } from './ExportWorkbook.worker'
 import './export.css'
+
+/** Yield one paint frame so the "Preparing…" label reaches the screen before heavy export work. */
+const nextFrame = () => new Promise<void>((resolve) => {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(resolve, 0))
+  else setTimeout(resolve, 0)
+})
+
+let workerReqId = 0
+
+type NbcExportWorkerSuccess = Exclude<NbcExportWorkerResponse, { error: string }>
+
+function runNbcExportWorker(req: NbcExportWorkerRequest, transfer: Transferable[] = []): Promise<NbcExportWorkerSuccess> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./ExportWorkbook.worker.ts', import.meta.url), { type: 'module' })
+    const cleanup = () => { worker.terminate() }
+    worker.onmessage = (event: MessageEvent<NbcExportWorkerResponse>) => {
+      cleanup()
+      if ('error' in event.data) reject(new Error(event.data.error))
+      else resolve(event.data)
+    }
+    worker.onerror = (event) => {
+      cleanup()
+      reject(new Error(event.message || 'Export failed.'))
+    }
+    worker.postMessage(req, transfer)
+  })
+}
 
 export default function ExportWorkbook({ projectId, activities, submissions, onClose }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[]; onClose: () => void }) {
   const scope = useWorkspace(s => s.scope), current = openWeek()
@@ -62,20 +91,41 @@ export default function ExportWorkbook({ projectId, activities, submissions, onC
     if (file.size > MAX_TEMPLATE_BYTES * 5) { setError('Choose a weekly report up to 50 MB.'); return }
     setReportFile({ data: await file.arrayBuffer(), name: file.name })
   }
-  function download() {
+  async function download() {
     if ((!template && !generated) || (reporting && !reportFile) || busy) return
     setBusy(true); setError('')
     try {
+      await nextFrame()
       if (reporting) {
-        const patched = patchWeeklyReport(new Uint8Array(reportFile!.data), activities, submissions, week)
-        const link = document.createElement('a'), url = URL.createObjectURL(new Blob([Uint8Array.from(patched.bytes).buffer], { type: XLSX_TYPE }))
+        let patched: PatchResult
+        if (typeof Worker !== 'undefined') {
+          const copy = reportFile!.data.slice(0)
+          const res = await runNbcExportWorker({ id: ++workerReqId, kind: 'patch', template: copy, activities, submissions, week }, [copy])
+          if (res.kind !== 'patch') throw new Error('Export failed.')
+          patched = { ...res.result, bytes: new Uint8Array(res.buffer) }
+        } else {
+          patched = patchWeeklyReport(new Uint8Array(reportFile!.data), activities, submissions, week)
+        }
+        const link = document.createElement('a'), url = URL.createObjectURL(new Blob([patched.bytes as Uint8Array<ArrayBuffer>], { type: XLSX_TYPE }))
         link.href = url; link.download = reportFile!.name; link.click()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
         useWorkspaceUI.getState().notify(`Weekly report updated: ${patched.updated} percentages changed${patched.notInReport ? `, ${patched.notInReport} not in the report` : ''}`)
         onClose(); return
       }
-      const result = generated ? (isAreaProject(activities) ? areaWorkbook : roomWorkbook)(activities, submissions, week) : weeklyWorkbook(new Uint8Array(template!.data), activities, submissions, week)
-      const url = URL.createObjectURL(new Blob([Uint8Array.from(result.bytes).buffer], { type: XLSX_TYPE }))
+      let outBytes: Uint8Array
+      if (generated) {
+        const kind = isAreaProject(activities) ? 'area' : 'room'
+        if (typeof Worker !== 'undefined') {
+          const res = await runNbcExportWorker({ id: ++workerReqId, kind, activities, submissions, week })
+          if (res.kind !== kind) throw new Error('Export failed.')
+          outBytes = new Uint8Array(res.buffer)
+        } else {
+          outBytes = (kind === 'area' ? areaWorkbook : roomWorkbook)(activities, submissions, week).bytes
+        }
+      } else {
+        outBytes = weeklyWorkbook(new Uint8Array(template!.data), activities, submissions, week).bytes
+      }
+      const url = URL.createObjectURL(new Blob([outBytes as Uint8Array<ArrayBuffer>], { type: XLSX_TYPE }))
       const link = document.createElement('a'); link.href = url; link.download = reportFilename(week, projectId); link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
       useWorkspaceUI.getState().notify('Weekly Excel report exported')

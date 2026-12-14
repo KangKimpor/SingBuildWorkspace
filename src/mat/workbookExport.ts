@@ -1,8 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import type { Zippable } from 'fflate'
-import { remarkKey } from './store'
 import { findColumns } from './workbookColumns'
 import type { Role } from './workbookColumns'
+import { remarkKey } from './types'
 import type { MatItem, Pkg, Team } from './types'
 
 /**
