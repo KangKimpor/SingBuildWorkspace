@@ -3,18 +3,15 @@ import {
   Eye,
   FileText,
   PanelLeft,
-  Plus,
   Settings,
   SquarePen,
 } from '@/components/icons'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { useProjects, useWorkspace } from '@/data'
+import { useProjects } from '@/data'
 import { materialPackage } from '@/mat/types'
 import { hasProgress } from '@/nbc/companyProject'
 import { useShell } from './store'
-
-const AddProjectDialog = lazy(() => import('@/nbc/AddProjectDialog').then((m) => ({ default: m.AddProjectDialog })))
 
 const ic = { size: 16, strokeWidth: 1.75 } as const
 const popIc = { size: 14, strokeWidth: 1.8 } as const
@@ -177,8 +174,6 @@ function useSpringSelectionPill(
 /** Sidebar contents, shared by the persistent sidebar and the overlay drawer. */
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const projects = useProjects()
-  const canAddProject = useWorkspace((s) => s.scope !== 'guest')
-  const [adding, setAdding] = useState(false)
   const sidebarOpen = useShell((s) => s.sidebarOpen)
   const setSidebarOpen = useShell((s) => s.setSidebarOpen)
 
@@ -233,11 +228,6 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <div className="nav-section">
           <div className="t-caption nav-caption-row">
             <span>Projects</span>
-            {canAddProject && !isRail ? (
-              <button type="button" className="sidebar-icon-btn nav-add-project" aria-label="New project" title="New project" onClick={() => setAdding(true)}>
-                <Plus size={15} strokeWidth={2} aria-hidden="true" />
-              </button>
-            ) : null}
           </div>
           <ul className="nav-list nav-projects nav-progress" aria-label="Progress projects">
             {progressProjects.map((project) => {
@@ -323,8 +313,6 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </ul>
         </div>
       </nav>
-
-      {adding ? <Suspense fallback={null}><AddProjectDialog onClose={(created) => { setAdding(false); if (created) onNavigate?.() }} /></Suspense> : null}
 
       <div className="sidebar-foot">
         <ul className="nav-list">

@@ -169,7 +169,7 @@ function WorkbookExport({ pkg, state, onDone }: { pkg: Pkg; state: MatState; onD
 
 const EMPTY_PICS: string[] = []
 
-/** List and Board, with the existing details-and-photos panel and picture viewer behind "edit details". */
+/** List and Board. Details and photos are edited in the material's own panel (D-144); the picture viewer only shows a photo. */
 function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onAddSection, onDelete }: {
   sheet: Tab; state: MatState; view: 'list' | 'board'; expanded: boolean; onToggleExpand: () => void
   onFields: OnFields; onRemark: OnRemark
@@ -179,22 +179,12 @@ function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onR
   onAddSection: (input: Omit<NewMatSectionInput, 'package'>) => Promise<MatItem>
   onDelete: (id: string) => Promise<void>
 }) {
-  const [sourceId, setSourceId] = useState<string | null>(null)
   const [picture, setPicture] = useState<MatPicture | null>(null)
-  const item = sourceId ? state.items.find((i) => i.id === sourceId && i.kind === 'item') ?? null : null
-  const pics = useMemo(
-    () => !sourceId || sheet === 'mep'
-      ? EMPTY_PICS
-      : people(state.items.filter((i) => i.sheet === sheet && i.kind === 'item').map((i) => text(i, 'pic'))),
-    [sourceId, state.items, sheet],
-  )
   return <>
     <MatItems sheet={sheet} state={state} view={view} expanded={expanded} onToggleExpand={onToggleExpand}
       onFields={onFields} onRemark={onRemark} onRevertLog={onRevertLog} onResetItemWeek={onResetItemWeek} onAddItem={onAddItem} onAddSection={onAddSection} onDelete={onDelete}
-      onOpenSource={setSourceId} onPicture={setPicture}/>
-    <MatSourcePanel item={item} picOptions={pics} pictureOpen={!!picture} onClose={() => setSourceId(null)} onFields={onFields} onPicture={setPicture}/>
-    <MatPictureDialog picture={picture} onClose={() => setPicture(null)}
-      onEditPhotos={item ? undefined : (id) => { setPicture(null); setSourceId(id) }}/>
+      onPicture={setPicture}/>
+    <MatPictureDialog picture={picture} onClose={() => setPicture(null)}/>
   </>
 }
 

@@ -689,4 +689,3 @@ html[data-motion='reduced'] .sync-glyph-saving .sync-upload-arrow { animation: n
 
 /* Projects caption with its New project button (D-141) */
 .nav-section > .nav-caption-row { display: flex; align-items: center; justify-content: space-between; padding-right: 4px; }
-.nav-add-project { width: 22px; height: 22px; margin: -4px 0; border-radius: 6px; }

@@ -676,9 +676,36 @@ test('the panel shows the submission image and the approved sample as separate g
   fireEvent.click(await screen.findByRole('button', { name: 'Sample panel XX-01' }))
   const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
   const image = within(panel).getByRole('region', { name: 'Submission image' }), sample = within(panel).getByRole('region', { name: 'Approved sample' })
-  expect(within(image).getAllByRole('button')).toHaveLength(1)
-  expect(within(sample).getAllByRole('button')).toHaveLength(2)
+  expect(within(image).getAllByRole('button', { name: /^View/ })).toHaveLength(1)
+  expect(within(sample).getAllByRole('button', { name: /^View/ })).toHaveLength(2)
   expect(within(panel).queryByLabelText(/Received/)).toBeNull()
+
+  // A photo is removed from the panel itself (D-144), with no separate Material Source sheet.
+  fireEvent.click(within(sample).getByRole('button', { name: 'Remove approved sample 1' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { sample: ['c.webp'] }))
+})
+
+test('the Details card edits each value in place, and Esc puts it back (D-144)', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), material('x1', 2, 'XX-01', 4)]))
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Sample panel XX-01' }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  expect(within(panel).queryByRole('button', { name: /Edit details and photos/ })).toBeNull()
+
+  const brand = within(panel).getByRole('textbox', { name: 'Brand' })
+  fireEvent.focus(brand)
+  fireEvent.change(brand, { target: { value: '  Nippon  ' } })
+  fireEvent.keyDown(brand, { key: 'Enter' })
+  fireEvent.blur(brand)
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { brand: 'Nippon' }))
+
+  vi.mocked(saveFields).mockClear()
+  const source = within(panel).getByRole('textbox', { name: 'Source location' })
+  fireEvent.change(source, { target: { value: 'Thailand' } })
+  fireEvent.keyDown(source, { key: 'Escape' })
+  fireEvent.blur(source)
+  expect(source).toHaveValue('')
+  expect(saveFields).not.toHaveBeenCalled()
 })
 
 test('a Board card shows the material photo', async () => {
@@ -903,10 +930,10 @@ test('Add material creates a new item in the selected section and opens its pane
   await row('XX-01')
   fireEvent.click(screen.getByRole('button', { name: 'Add material' }))
   const dialog = await screen.findByRole('dialog', { name: 'Add material' })
-  fireEvent.change(within(dialog).getByLabelText('Description *'), { target: { value: 'Custom brass trim' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Description/), { target: { value: 'Custom brass trim' } })
   fireEvent.change(within(dialog).getByLabelText('Code'), { target: { value: 'ID-BR-99' } })
-  fireEvent.change(within(dialog).getByLabelText('BOQ Quantity'), { target: { value: '120' } })
-  fireEvent.change(within(dialog).getByLabelText('Order plan'), { target: { value: '2026-12-18' } })
+  fireEvent.change(within(dialog).getByLabelText('BOQ quantity'), { target: { value: '120' } })
+  fireEvent.change(within(dialog).getByLabelText('Order by'), { target: { value: '2026-12-18' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add material' }))
   await waitFor(() => expect(createMatItem).toHaveBeenCalledWith({
     package: 'bp03',
@@ -1028,7 +1055,7 @@ test('Add material cascades Section -> Location -> Category and lets users add a
 
   // Material tab selects cascading Section -> Location -> Material category (picking s112 puts the material inside 1.1.2).
   fireEvent.change(within(dialog).getByLabelText('Material category'), { target: { value: 's112' } })
-  fireEvent.change(within(dialog).getByLabelText('Description *'), { target: { value: 'Textured vinyl' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Description/), { target: { value: 'Textured vinyl' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add material' }))
   await waitFor(() => expect(createMatItem).toHaveBeenCalledWith(expect.objectContaining({
     sectionId: 's112',
@@ -1039,11 +1066,11 @@ test('Add material cascades Section -> Location -> Category and lets users add a
   fireEvent.click(screen.getByRole('button', { name: 'Add material' }))
   const catDialog = await screen.findByRole('dialog', { name: 'Add material' })
   expect(within(catDialog).queryByRole('tab')).toBeNull()
-  fireEvent.change(within(catDialog).getByLabelText('Description *'), { target: { value: 'Kept while away' } })
+  fireEvent.change(within(catDialog).getByLabelText(/^Description/), { target: { value: 'Kept while away' } })
   fireEvent.click(within(catDialog).getByRole('button', { name: '+ New category' }))
   // Back returns to the material form with what was typed still there (D-111).
   fireEvent.click(within(catDialog).getByRole('button', { name: 'Back' }))
-  expect(within(catDialog).getByLabelText('Description *')).toHaveValue('Kept while away')
+  expect(within(catDialog).getByLabelText(/^Description/)).toHaveValue('Kept while away')
   expect(within(catDialog).queryByRole('button', { name: 'Back' })).toBeNull()
   fireEvent.click(within(catDialog).getByRole('button', { name: '+ New category' }))
   expect(within(catDialog).getByLabelText('No.')).toHaveValue('1.1.3')
@@ -1229,7 +1256,7 @@ test('the MEP add form is built around systems: next number, source and one-tap 
   expect(within(dialog).queryByLabelText('Location')).toBeNull()
   expect(within(dialog).queryByLabelText('Owner (PIC)')).toBeNull()
   expect(within(dialog).getByLabelText('No.')).toHaveValue('1.2')
-  fireEvent.change(within(dialog).getByLabelText('Description *'), { target: { value: 'FCU valves' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Description/), { target: { value: 'FCU valves' } })
   fireEvent.click(within(within(dialog).getByRole('group', { name: 'Common sources' })).getByRole('button', { name: 'VMEP Sub' }))
   fireEvent.click(within(within(dialog).getByRole('group', { name: 'Common units' })).getByRole('button', { name: 'set' }))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add material' }))

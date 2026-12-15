@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -17,7 +17,7 @@ import { deleteMatImages, isStorageRef, MAX_IMAGES_PER_SET, uploadMatImage, useM
 import { canonicalOwners, ownerKey, ownerList, ownerName } from './owners'
 import type { MatPicture } from './MatSourcePanel'
 import { changedCells } from './changes'
-import { codeOf, colPatchValue, effectiveCol, effectiveImages, effectiveMark, formatCol, imagesPatchValue, markPatchValue } from './formulas'
+import { codeOf, colPatchValue, effectiveCol, effectiveImages, effectiveMark, formatCol, imagesPatchValue, markPatchValue, MAX_LONG_TEXT, MAX_SHORT_TEXT, parseTextInput } from './formulas'
 import type { OnFields, OnRemark } from './MatCells'
 import { remarkKey } from './store'
 import type { MatState } from './store'
@@ -264,7 +264,6 @@ export interface MatItemsProps {
   onAddSection?: (input: Omit<NewMatSectionInput, 'package'>) => Promise<MatItem>
   /** Deletes a material (D-113). Sections, locations and categories cannot be deleted. */
   onDelete?: (id: string) => Promise<void>
-  onOpenSource: (id: string) => void
   /** Opens a photo full size. */
   onPicture: (picture: MatPicture) => void
   /** Full screen (D-69), shared with the Sheet: the page hides its heading and the app's sidebar while it is on. */
@@ -320,7 +319,7 @@ function buildBoardColumns(list: MatItem[], derived: Map<string, Derived>): Reco
 }
 
 /** The List and Board views of one material sheet (D-57): every value is edited in place, every change can be undone. */
-export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onAddSection, onDelete, onOpenSource, onPicture, expanded, onToggleExpand }: MatItemsProps) {
+export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, onResetItemWeek, onAddItem, onAddSection, onDelete, onPicture, expanded, onToggleExpand }: MatItemsProps) {
   const rows = useMemo(() => state.items.filter((i) => i.sheet === sheet), [state.items, sheet])
   const items = useMemo(() => rows.filter((r) => r.kind === 'item'), [rows])
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
@@ -549,6 +548,15 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       { id: item.id, patch: before, log: log ?? undefined },
     ])
   }, [onFields, say])
+  // The Details card edits in place (D-144): each field saves on its own, with Undo in the toast like every other edit.
+  const setDetail = useCallback((item: MatItem, key: EditableColKey, value: string, label: string) => {
+    void apply([{ item, patch: { [key]: colPatchValue(item, key, value) } }], value ? `${label} saved` : `${label} cleared`)
+  }, [apply])
+  // Removing a photo keeps its file in storage, so Undo can put it back.
+  const removePhoto = useCallback((item: MatItem, set: ImageSet, index: number) => {
+    const next = effectiveImages(item, set).filter((_, i) => i !== index)
+    void apply([{ item, patch: { [set]: imagesPatchValue(item, set, next) } }], 'Photo removed')
+  }, [apply])
   // ---- delete (D-113) ----
   const [deleting, setDeleting] = useState<MatItem | null>(null)
   const deleteItem = useCallback(async (id: string) => {
@@ -669,7 +677,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
 
     <Panel item={openItem} ctx={ctx} section={openItem ? tree.pathOf.get(openItem.id) ?? [] : []} week={state.week} remarks={state.remarks}
       onClose={() => setOpen(null)} onNav={nav} onQty={setQty}
-      onToggleOmit={askOmit} onDelete={onDelete ? setDeleting : undefined} onNote={saveNote} onOpenSource={onOpenSource} onAddPhotos={addPhotos}/>
+      onToggleOmit={askOmit} onDelete={onDelete ? setDeleting : undefined} onNote={saveNote} onDetail={setDetail} onAddPhotos={addPhotos} onRemovePhoto={removePhoto}/>
 
     <DeleteDialog open={!!deleting} title="Delete this material?" name={deleting ? text(deleting, 'description') || codeOf(deleting) : ''}
       action="Delete material" onClose={() => setDeleting(null)} onConfirm={() => deleteItem(deleting!.id)}>
@@ -2204,8 +2212,9 @@ interface PanelProps {
   onToggleOmit: (item: MatItem) => void
   onDelete?: (item: MatItem) => void
   onNote: (id: string, team: Team, body: string) => Promise<void>
-  onOpenSource: (id: string) => void
+  onDetail: (item: MatItem, key: EditableColKey, value: string, label: string) => void
   onAddPhotos: (item: MatItem, set: ImageSet, nextRefs: string[], uploadedRefs: string[]) => Promise<void>
+  onRemovePhoto: (item: MatItem, set: ImageSet, index: number) => void
 }
 function Panel(props: PanelProps) {
   const { item, onClose } = props
@@ -2283,7 +2292,7 @@ function Panel(props: PanelProps) {
   </motion.aside>
 }
 
-function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, onToggleOmit, onDelete, onNote, onOpenSource, onAddPhotos, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
+function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, onToggleOmit, onDelete, onNote, onDetail, onAddPhotos, onRemovePhoto, onGrab }: PanelProps & { item: MatItem; onGrab: (e: ReactPointerEvent<HTMLDivElement>) => void }) {
   const sub = submissionOf(item), proc = procurementOf(item), q = qtyOf(item), owner = ctx.ownerOf(text(item, 'pic'))
   const [edge, setEdge] = useState(false)
   const [uploading, setUploading] = useState<ImageSet | null>(null)
@@ -2430,6 +2439,10 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
                     onClick={() => ctx.actions.openPicture({ ref, alt: `${name} · ${set.title.toLowerCase()}`, itemId: item.id })}>
                     <Photo src={ref}/>
                   </button>
+                  <button type="button" className="mi-gallery-x" aria-label={`Remove ${set.title.toLowerCase()} ${i + 1}`} title="Remove photo"
+                    disabled={!!uploading} onClick={() => onRemovePhoto(item, set.key, i)}>
+                    <X size={11} strokeWidth={2.5} aria-hidden="true"/>
+                  </button>
                 </li>)}
                 {set.refs.length < MAX_IMAGES_PER_SET && <li>
                   <label className="mi-photo-add-tile" aria-disabled={disabled || undefined}>
@@ -2478,20 +2491,18 @@ function PanelBody({ item, ctx, section, week, remarks, onClose, onNav, onQty, o
         <ActivityFeed entries={history} people={ctx.people} byId={itemById} canRevert={ctx.canRevert} onRevert={ctx.askRevert}/>
       </div>
       <div className="mi-sec">
-        <h4>Details</h4>
-        {/* An inset card (D-88): one row per field, the label on the left and the value beside it, and the edit row closing it. */}
+        <h4>Details<span className="mi-spacer"/><span className="mi-faint">Click a value to edit</span></h4>
+        {/* An inset card (D-88): one row per field, label on the left. Since D-144 each value edits in place, so the separate
+            Material Source sheet is no longer needed here. */}
         <div className="mi-kv-card">
           <dl className="mi-kv">
-            {([['Brand', 'brand'], ['Location', 'location'], ['Specification', 'spec'], ['Submission', 'msStatus'], ['BP02 approval', 'bp02'], ['Source', 'source']] as [string, EditableColKey][])
-              .map(([l, k]) => <div key={k}><dt>{l}</dt><dd>{text(item, k) || <span className="mi-faint">Not set</span>}</dd></div>)}
+            {detailFields(item).map(([label, key, kind]) => <DetailField key={`${item.id}:${key}`} label={label} kind={kind}
+              value={text(item, key)} onSave={(v) => onDetail(item, key, v, label)}/>)}
+            <div className="mi-kv-row" data-readonly>
+              <dt>Submission</dt>
+              <dd title="Change it with Submission at the top of this panel">{text(item, 'msStatus') || <span className="mi-faint">Not set</span>}</dd>
+            </div>
           </dl>
-          <button type="button" className="mi-kv-edit" onClick={() => onOpenSource(item.id)}>
-            <span className="mi-kv-ic" aria-hidden="true"><ImageIcon size={14}/></span>
-            <span>Edit details and photos</span>
-            <span className="mi-spacer"/>
-            <span className="mi-faint">{photos ? `${photos} photo${photos === 1 ? '' : 's'}` : 'No photos'}</span>
-            <ChevronRight size={14} className="mi-kv-chev" aria-hidden="true"/>
-          </button>
         </div>
       </div>
     </div>
@@ -2536,6 +2547,56 @@ const PanelNotes = memo(function PanelNotes({ itemId, week, lastWeek, remarks, i
     </div>
   </div>
 })
+
+type DetailKind = 'text' | 'long' | 'mono'
+/** The Details card's fields, in the order the workbook lists them. The owner is the pill in the header. */
+function detailFields(item: MatItem): [string, EditableColKey, DetailKind][] {
+  return [
+    ['Description', 'description', 'long'],
+    ['Code', 'code', 'mono'],
+    ['No.', 'no', 'text'],
+    ['Brand', 'brand', 'text'],
+    ['Location', 'location', 'text'],
+    ['Specification', 'spec', 'long'],
+    ['BP02 approval', 'bp02', 'text'],
+    [item.sheet === 'mep' ? 'Source' : 'Source location', 'source', 'text'],
+  ]
+}
+
+/** One Details row: reads as text, edits in place, saves when you leave it or press Enter. Esc puts the value back. */
+function DetailField({ label, value, kind, onSave }: { label: string; value: string; kind: DetailKind; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value)
+  const [error, setError] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  const id = useId()
+  const long = kind === 'long'
+  const max = long ? MAX_LONG_TEXT : MAX_SHORT_TEXT
+  useEffect(() => { setV(value); setError(null) }, [value])
+  const commit = () => {
+    if (cancelled.current) { cancelled.current = false; return }
+    let next: string
+    try { next = parseTextInput(v, max) } catch (err) { setError(err instanceof Error ? err.message : 'Too long.'); return }
+    setError(null)
+    if (next !== value) onSave(next)
+    else setV(value)
+  }
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') { e.preventDefault(); cancelled.current = true; setV(value); setError(null); e.currentTarget.blur() }
+    else if (e.key === 'Enter' && !(long && e.shiftKey)) { e.preventDefault(); e.currentTarget.blur() }
+  }
+  const field = {
+    id, value: v, maxLength: max, placeholder: 'Add', spellCheck: kind !== 'mono', 'aria-invalid': error ? true : undefined,
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { setV(e.target.value); setError(null) },
+    onBlur: commit, onKeyDown,
+  }
+  return <div className="mi-kv-row" data-long={long || undefined}>
+    <dt><label htmlFor={id}>{label}</label></dt>
+    <dd>
+      {long ? <textarea rows={1} {...field}/> : <input className={kind === 'mono' ? 'mi-kv-mono' : undefined} {...field}/>}
+      {error && <span className="mi-kv-err" role="alert">{error}</span>}
+    </dd>
+  </div>
+}
 
 function QtyField({ label, value, onSave, guard }: { label: string; value: number; onSave: (v: number) => void; guard?: boolean }) {
   const [v, setV] = useState(NUM.format(value))

@@ -815,16 +815,39 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 /* Details: an inset card, one row per field with a hairline between, closed by the edit row. */
 .mi-kv-card { overflow: hidden; border-radius: 14px; background: #f5f5f7; }
 .mi-kv-card .mi-kv { gap: 0; }
-.mi-kv-card .mi-kv > div { position: relative; grid-template-columns: 108px minmax(0, 1fr); align-items: baseline; padding: 10px 14px; }
-.mi-kv-card .mi-kv > div::after, .mi-kv-card .mi-kv-edit::before { content: ''; position: absolute; left: 14px; right: 0; top: 0; height: 0.5px; background: var(--mi-sep); }
+.mi-kv-card .mi-kv > div { position: relative; grid-template-columns: 108px minmax(0, 1fr); align-items: start; padding: 4px 8px 4px 14px; }
+.mi-kv-card .mi-kv > div::after { content: ''; position: absolute; left: 14px; right: 0; top: 0; height: 0.5px; background: var(--mi-sep); }
 .mi-kv-card .mi-kv > div:first-child::after { content: none; }
-.mi-kv-card dt { font-size: 12.5px; color: var(--mi-ink-3); }
-.mi-kv-card dd { font-weight: 500; color: var(--mi-ink); }
-.mi-panel .mi-kv-edit { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px 9px 14px; border: 0; background: none; color: var(--mi-blue); font-size: 13px; font-weight: 600; text-align: start; transition: background-color 120ms; }
-.mi-panel .mi-kv-edit:hover { background: rgb(118 118 128 / 0.08); }
-.mi-kv-ic { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 7px; background: #fff; box-shadow: 0 0.5px 1.5px rgb(0 0 0 / 0.12); }
-.mi-kv-edit .mi-faint { font-size: 12.5px; font-weight: 500; }
-.mi-kv-chev { flex: none; color: var(--mi-ink-3); }
+.mi-kv-card dt { padding-block: 7px; font-size: 12.5px; color: var(--mi-ink-3); }
+.mi-kv-card dt label { cursor: text; }
+.mi-kv-card dd { min-width: 0; font-weight: 500; color: var(--mi-ink); }
+/* D-144: every value edits in place. It reads as text until hovered, then shows a quiet fill; focused, it lifts to white with the
+   accent ring. Long values (description, specification) grow with their text. */
+.mi-kv-card dd :is(input, textarea) {
+  display: block; box-sizing: border-box; width: calc(100% + 8px); min-height: 32px; margin: 0 0 0 -8px; padding: 6px 8px;
+  border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 13px; line-height: 20px; letter-spacing: -0.005em;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+.mi-kv-card dd textarea { resize: none; field-sizing: content; max-height: 168px; overflow-y: auto; }
+.mi-kv-card dd :is(input, textarea)::placeholder { color: var(--mi-ink-3); font-weight: 400; opacity: 0.7; }
+.mi-kv-card dd :is(input, textarea):hover { background: rgb(118 118 128 / 0.1); }
+.mi-kv-card dd :is(input, textarea):focus { outline: 0; background: #fff; box-shadow: 0 0 0 1px var(--mi-accent), 0 0 0 4px var(--mi-accent-soft); }
+.mi-kv-card dd :is(input, textarea)[aria-invalid='true'] { box-shadow: 0 0 0 1px var(--mi-red), 0 0 0 4px rgb(215 0 21 / 0.14); }
+.mi-kv-card dd .mi-kv-mono { font-family: var(--font-mono); font-size: 12.5px; }
+.mi-kv-card [data-readonly] dd { padding-block: 6px; font-size: 13px; line-height: 20px; }
+.mi-kv-err { display: block; padding: 4px 0 2px; font-size: 11.5px; font-weight: 500; color: var(--mi-red); }
+/* Remove a photo from the panel (D-144): a small badge on the thumbnail, shown on hover or focus, always on touch screens. */
+.mi-photo-card .mi-gallery li { position: relative; }
+.mi-gallery-x {
+  position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.58); color: #fff; cursor: pointer;
+  opacity: 0; transition: opacity 120ms ease, background-color 120ms ease;
+}
+.mi-gallery li:hover .mi-gallery-x, .mi-gallery-x:focus-visible { opacity: 1; }
+.mi-gallery-x:hover { background: var(--mi-red); }
+.mi-gallery-x:disabled { cursor: not-allowed; opacity: 0 !important; }
+@media (hover: none) { .mi-gallery-x { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mi-kv-card dd :is(input, textarea), .mi-gallery-x { transition: none; } }
 
 /* Notes column: "Add note" and a written note both start under the header. */
 .mi-row > .mi-c-note { justify-content: flex-start; }

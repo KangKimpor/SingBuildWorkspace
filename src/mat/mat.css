@@ -290,18 +290,25 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-source-close:hover { background: rgb(118 118 128 / 0.2); color: #1d1d1f; }
 .mat-source-body { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 20px; scrollbar-width: thin; }
 .mat-source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.mat-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 650; letter-spacing: 0.01em; color: rgb(60 60 67 / 0.72); }
-.mat-field input, .mat-field textarea {
-  box-sizing: border-box; width: 100%; min-height: 34px; padding: 7px 11px;
-  border: 0; border-radius: 9px; background: rgb(118 118 128 / 0.1); color: #1d1d1f;
-  font: inherit; font-size: 13.5px; line-height: 1.4; font-weight: 400; letter-spacing: -0.005em;
+.mat-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.005em; color: rgb(60 60 67 / 0.78); }
+/* D-144: inputs, text areas, dates and dropdowns share one size, fill, weight and focus ring, so no control reads heavier than another. */
+.mat-field :is(input, textarea, select) {
+  box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: 8px 11px;
+  border: 0; border-radius: 10px; background: rgb(118 118 128 / 0.1); color: #1d1d1f;
+  font: inherit; font-size: 13.5px; line-height: 20px; font-weight: 400; letter-spacing: -0.005em;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
 }
+.mat-field :is(input, textarea)::placeholder { color: rgb(60 60 67 / 0.5); }
 .mat-field textarea { resize: vertical; }
-.mat-field input:focus, .mat-field textarea:focus, .mat-field select:focus { background: #fff; outline: 0; box-shadow: 0 0 0 1px #0071e3, 0 0 0 4px rgb(0 113 227 / 0.16); }
 .mat-field select {
-  width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 10px;
-  background: rgb(118 118 128 / 0.09); color: #1d1d1f; font: inherit; font-size: 13.5px; cursor: pointer;
+  height: 36px; padding: 0 32px 0 11px; appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%233c3c43' stroke-opacity='.7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center;
 }
+.mat-field input[type='date'] { padding-block: 0; height: 36px; }
+.mat-field :is(input, textarea, select):hover:not(:focus) { background-color: rgb(118 118 128 / 0.14); }
+.mat-field :is(input, textarea, select):focus { background-color: #fff; outline: 0; box-shadow: 0 0 0 1px #0071e3, 0 0 0 4px rgb(0 113 227 / 0.16); }
+@media (prefers-reduced-motion: reduce) { .mat-field :is(input, textarea, select) { transition: none; } }
 .mat-source-toggle {
   display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-radius: 12px;
   background: rgb(255 184 0 / 0.11); cursor: pointer;
@@ -310,14 +317,6 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-source-toggle label { display: grid; gap: 2px; cursor: pointer; }
 .mat-source-toggle b { font-size: 13px; font-weight: 650; color: #1d1d1f; }
 .mat-source-toggle small { font-size: 12px; color: rgb(60 60 67 / 0.78); }
-.mi-add-plans {
-  display: grid; gap: 10px; padding: 12px 14px; border-radius: 14px;
-  background: rgb(215 0 21 / 0.045); box-shadow: inset 0 0 0 1px rgb(215 0 21 / 0.16);
-}
-.mi-add-plans-h { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: #b0000d; }
-.mi-add-plans-h small { margin-inline-start: auto; font-size: 11.5px; font-weight: 500; color: rgb(60 60 67 / 0.72); }
-.mi-add-plans-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.mi-add-plans-grid .mat-field input { height: 34px; padding: 0 8px; font-size: 12.5px; background: #fff; }
 .mat-add-btn { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border: 0; border-radius: 9px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .mi-add-back {
   display: inline-flex; align-items: center; align-self: flex-start; gap: 3px; height: 26px; margin: 0 0 8px -2px; padding: 0 10px 0 7px;
@@ -325,10 +324,11 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 }
 .mi-add-back:hover:not(:disabled) { background: rgb(118 118 128 / 0.19); }
 .mi-add-place {
-  display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 14px;
+  display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 14px;
   background: #f5f5f7; box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.08);
 }
-.mi-add-place .mat-field select { background: #fff; box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.1); }
+.mi-add-place .mat-field :is(input, select) { background-color: #fff; box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.14); }
+.mi-add-place .mat-field :is(input, select):hover:not(:focus) { background-color: #fff; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.24); }
 .mi-add-place-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
 .mi-add-place-h > span { flex: none; font-size: 12.5px; font-weight: 650; color: #1d1d1f; }
 .mi-add-place-h > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 500; color: rgb(60 60 67 / 0.72); }
@@ -337,12 +337,29 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
   padding: 0; border: 0; background: none; color: #0071e3; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
 }
 .mi-add-inline:hover { text-decoration: underline; text-underline-offset: 2px; }
-.mi-add-empty-lvl, .mi-add-callout {
+.mi-add-callout {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px;
   border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.1);
   font-size: 12px; font-weight: 450; color: rgb(60 60 67 / 0.78);
 }
-.mi-add-empty-lvl > button, .mi-add-callout > button { flex: none; }
+.mi-add-callout > button { flex: none; }
+/* Add material (D-144): titled sections split by a hairline, each laid out on the same two-column grid. */
+.mi-add-body { gap: 0; padding-top: 16px; }
+.mi-add-body > * + * { margin-top: 20px; }
+.mi-add-sec { display: flex; flex-direction: column; gap: 12px; }
+.mi-add-sec + .mi-add-sec { padding-top: 20px; box-shadow: inset 0 0.5px 0 rgb(60 60 67 / 0.12); }
+.mi-add-sec h3 { margin: 0; font-size: 14px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; color: #1d1d1f; }
+.mi-add-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.mi-add-sec-h small { font-size: 11.5px; font-weight: 500; color: rgb(60 60 67 / 0.66); text-align: end; }
+.mi-add-req { margin-inline-start: 6px; padding: 1px 6px; border-radius: 999px; background: rgb(0 113 227 / 0.1); color: #0062c4; font-size: 10.5px; font-style: normal; font-weight: 600; letter-spacing: 0.01em; vertical-align: 1px; }
+.mi-add-hint { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin: -4px 0 0; font-size: 12px; color: rgb(60 60 67 / 0.78); }
+.mi-add-hint b { font-weight: 600; color: #1d1d1f; }
+.mi-add-hint .mi-add-inline { font-size: 12px; }
+.mi-add-dates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mi-add-dates .mat-field input { padding-inline: 9px; font-size: 13px; }
+@media (max-width: 460px) {
+  .mi-add-dates, .mi-add-body .mat-source-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .mi-add-sec-grid { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; }
 .mi-add-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: rgb(60 60 67 / 0.74); }
 .mat-source-mono { font-family: var(--font-mono) !important; }
@@ -428,12 +445,9 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mi-add-picks button:hover { background: rgb(118 118 128 / 0.18); }
 .mi-add-picks button:active { scale: 0.96; }
 .mi-add-picks button[aria-pressed='true'] { background: #0071e3; color: #fff; }
-.mi-add-picks button:focus-visible, .mi-add-more > summary:focus-visible { outline: 2px solid #0071e3; outline-offset: 2px; }
+.mi-add-picks button:focus-visible { outline: 2px solid #0071e3; outline-offset: 2px; }
 .mi-add-inline.mi-add-sub { align-self: flex-start; margin-top: 2px; }
 .mat-source-grid { align-items: start; }
-.mi-add-more { flex: none; }
-.mi-add-more > summary { align-self: flex-start; width: fit-content; border-radius: 6px; color: #0071e3; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.mi-add-more > .mat-field { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .mi-add-picks button { transition: none; } .mi-add-picks button:active { scale: 1; } }
 
 /* D-120: Sheet view sections and its frozen trail wear the same level pill as the List view. */
