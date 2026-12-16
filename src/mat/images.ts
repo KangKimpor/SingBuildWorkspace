@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAccount } from '@/data/sync'
 import { initializeSupabase } from '@/lib/supabase'
-import type { ImageSet } from './types'
+import { isNavigatorOnline, isOfflineOrNetworkError, matQueueStore } from './offlineQueue'
+import type { FieldKey, FieldValue, ImageSet } from './types'
 
 export const MAX_IMAGES_PER_SET = 10
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -122,6 +123,7 @@ export function resetImageCacheForTests(clearStorage = true) {
 }
 
 export const isStorageRef = (ref: string) => ref.startsWith('storage:')
+export const isLocalMatRef = (ref: string) => ref.startsWith('local-mat:')
 
 function extFor(mime: string): string {
   if (mime === 'image/webp') return 'webp'
@@ -169,28 +171,124 @@ async function resizeImage(file: File): Promise<{ blob: Blob; contentType: strin
   return { blob: file, contentType: file.type, ext: extFor(file.type) }
 }
 
-/** Uploads one photo to the private `kw-mat-images` bucket and primes the local URL cache. */
-export async function uploadMatImage(itemId: string, set: ImageSet, file: File): Promise<string> {
-  const client = await initializeSupabase()
-  if (!client) throw new Error('Sign in to continue.')
-  const { blob, contentType, ext } = await resizeImage(file)
-  const path = `${itemId}/${set}/${crypto.randomUUID()}.${ext}`
-  const { error } = await client.storage.from(BUCKET).upload(path, blob, { contentType, cacheControl: '31536000' })
-  if (error) throw new Error(error.message)
-  const ref = `storage:${path}`
+async function stashOfflineImage(
+  itemId: string,
+  set: ImageSet,
+  resized: { blob: Blob; contentType: string; ext: string },
+): Promise<string> {
+  const id = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  await matQueueStore.putBlob({
+    id,
+    itemId,
+    set,
+    blob: resized.blob,
+    contentType: resized.contentType,
+    ext: resized.ext,
+    createdAt: new Date().toISOString(),
+  })
+  const ref = `local-mat:${id}`
   if (typeof URL.createObjectURL === 'function') {
     ensureHydrated()
-    setCachedUrl(ref, URL.createObjectURL(blob), Date.now() + SIGNED_TTL_MS)
+    setCachedUrl(ref, URL.createObjectURL(resized.blob), Date.now() + SIGNED_TTL_MS)
   }
   return ref
 }
 
-/** Best-effort removal of orphaned `storage:` photos from `kw-mat-images`. */
+/** Uploads one photo to the private `kw-mat-images` bucket, or stashes it offline in IndexedDB to upload when reconnected. */
+export async function uploadMatImage(itemId: string, set: ImageSet, file: File): Promise<string> {
+  const resized = await resizeImage(file)
+  if (!isNavigatorOnline()) {
+    return stashOfflineImage(itemId, set, resized)
+  }
+  const client = await initializeSupabase()
+  if (!client) throw new Error('Sign in to continue.')
+  const path = `${itemId}/${set}/${crypto.randomUUID()}.${resized.ext}`
+  try {
+    const { error } = await client.storage.from(BUCKET).upload(path, resized.blob, { contentType: resized.contentType, cacheControl: '31536000' })
+    if (error) {
+      if (isOfflineOrNetworkError(new Error(error.message))) {
+        return stashOfflineImage(itemId, set, resized)
+      }
+      throw new Error(error.message)
+    }
+  } catch (err) {
+    if (isOfflineOrNetworkError(err)) {
+      return stashOfflineImage(itemId, set, resized)
+    }
+    throw err
+  }
+  const ref = `storage:${path}`
+  if (typeof URL.createObjectURL === 'function') {
+    ensureHydrated()
+    setCachedUrl(ref, URL.createObjectURL(resized.blob), Date.now() + SIGNED_TTL_MS)
+  }
+  return ref
+}
+
+/** Uploads any `local-mat:` refs inside a fields patch to Storage and returns the server-ready patch plus a ref mapping. */
+export async function resolveOfflineMatPatch(
+  patch: Partial<Record<FieldKey, FieldValue>>,
+): Promise<{ patch: Partial<Record<FieldKey, FieldValue>>; replacements: Map<string, string> }> {
+  const replacements = new Map<string, string>()
+  const nextPatch: Partial<Record<FieldKey, FieldValue>> = { ...patch }
+  let changed = false
+  for (const key of ['image', 'sample'] as const) {
+    const list = nextPatch[key]
+    if (!Array.isArray(list) || !list.some((ref) => typeof ref === 'string' && isLocalMatRef(ref))) continue
+    const client = await initializeSupabase()
+    if (!client) throw new Error('Sign in to continue.')
+    const out: string[] = []
+    for (const ref of list) {
+      if (typeof ref !== 'string') continue
+      if (!isLocalMatRef(ref)) {
+        out.push(ref)
+        continue
+      }
+      const existing = replacements.get(ref)
+      if (existing) {
+        out.push(existing)
+        changed = true
+        continue
+      }
+      const blobId = ref.slice('local-mat:'.length)
+      const entry = await matQueueStore.getBlob(blobId)
+      if (!entry) throw new Error('An offline photo is missing on this device. Reattach it before syncing.')
+      const path = `${entry.itemId}/${entry.set}/${crypto.randomUUID()}.${entry.ext}`
+      const { error } = await client.storage.from(BUCKET).upload(path, entry.blob, {
+        contentType: entry.contentType,
+        cacheControl: '31536000',
+      })
+      if (error) throw new Error(error.message)
+      const storageRef = `storage:${path}`
+      if (typeof URL.createObjectURL === 'function') {
+        ensureHydrated()
+        setCachedUrl(storageRef, URL.createObjectURL(entry.blob), Date.now() + SIGNED_TTL_MS)
+      }
+      replacements.set(ref, storageRef)
+      out.push(storageRef)
+      changed = true
+      evictCachedUrl(ref)
+      await matQueueStore.removeBlob(blobId)
+    }
+    nextPatch[key] = out
+  }
+  return { patch: changed ? nextPatch : patch, replacements }
+}
+
+/** Best-effort removal of orphaned `storage:` photos from `kw-mat-images` and local offline photo blobs. */
 export async function deleteMatImages(refs: string[]): Promise<void> {
+  const localIds = refs.filter(isLocalMatRef).map((r) => r.slice('local-mat:'.length))
   const paths = refs.filter(isStorageRef).map((r) => r.slice(8))
-  if (paths.length === 0) return
   ensureHydrated()
-  for (const ref of refs) if (isStorageRef(ref)) evictCachedUrl(ref)
+  for (const ref of refs) {
+    if (isStorageRef(ref) || isLocalMatRef(ref)) evictCachedUrl(ref)
+  }
+  for (const id of localIds) {
+    await matQueueStore.removeBlob(id).catch(() => undefined)
+  }
+  if (paths.length === 0) return
   persistUrlCache()
   try {
     const client = await initializeSupabase()
@@ -234,8 +332,18 @@ async function signQueued() {
   }
 }
 
-/** Resolves either a `/mat/` static hash or a private `storage:` ref into a displayable URL. */
+/** Resolves a `/mat/` static hash, a local offline `local-mat:` blob, or a private `storage:` ref into a displayable URL. */
 async function resolveMatImage(ref: string): Promise<string> {
+  if (isLocalMatRef(ref)) {
+    const cached = getFreshCachedUrl(ref)
+    if (cached) return cached
+    const entry = await matQueueStore.getBlob(ref.slice('local-mat:'.length))
+    if (!entry || typeof URL.createObjectURL !== 'function') throw new Error('Could not load local image.')
+    const url = URL.createObjectURL(entry.blob)
+    ensureHydrated()
+    setCachedUrl(ref, url, Date.now() + SIGNED_TTL_MS)
+    return url
+  }
   if (!isStorageRef(ref)) return `/mat/${ref}`
   const cached = getFreshCachedUrl(ref)
   if (cached) return cached
@@ -251,9 +359,9 @@ async function resolveMatImage(ref: string): Promise<string> {
   return run
 }
 
-/** Synchronous URL for `/mat/` hashes and cached uploads; signs `storage:` refs on demand. */
+/** Synchronous URL for `/mat/` hashes and cached uploads; signs `storage:` refs or loads `local-mat:` blobs on demand. */
 export function useMatImageSrc(ref: string, enabled = true): string | null {
-  const syncUrl = !isStorageRef(ref) ? `/mat/${ref}` : getFreshCachedUrl(ref)
+  const syncUrl = !isStorageRef(ref) && !isLocalMatRef(ref) ? `/mat/${ref}` : getFreshCachedUrl(ref)
   const [resolved, setResolved] = useState<{ ref: string; url: string | null } | null>(null)
   useEffect(() => {
     if (syncUrl !== null || !enabled) return

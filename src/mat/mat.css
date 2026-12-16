@@ -26,6 +26,30 @@ html[data-mat] .canvas { padding-block: 0; }
 .mat-save { height: 20px; padding-inline: var(--space-6); }
 .mat-save[data-tone='error'] { background: var(--chip-red); color: var(--danger-text); }
 .mat-save[data-tone='error'] .dot { background: var(--danger); }
+.mat-save[data-tone='warn'] { background: var(--chip-amber, rgb(255 159 10 / 0.14)); color: var(--status-warning, #b25000); }
+.mat-save[data-tone='warn'] .dot { background: var(--status-warning, #ff9f0a); }
+.mat-sync-banner {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-8) var(--space-12);
+  padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 18px;
+  border: 1px solid var(--border-subtle); background: var(--bg-raised); color: var(--text-primary);
+}
+.mat-sync-banner[data-tone='warn'] {
+  background: color-mix(in srgb, var(--status-warning, #ff9f0a) 10%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--status-warning, #ff9f0a) 30%, var(--border-subtle));
+}
+.mat-sync-banner[data-tone='error'] {
+  background: color-mix(in srgb, var(--danger, #ff3b30) 9%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--danger, #ff3b30) 30%, var(--border-subtle));
+  color: var(--danger-text);
+}
+.mat-sync-banner[data-tone='syncing'] {
+  background: color-mix(in srgb, var(--accent, #0071e3) 8%, var(--bg-raised));
+  border-color: color-mix(in srgb, var(--accent, #0071e3) 25%, var(--border-subtle));
+}
+.mat-sync-banner-msg { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.mat-sync-banner-msg svg { flex: none; }
+.mat-sync-banner-actions { display: inline-flex; align-items: center; gap: 12px; flex: none; }
+.mat-sync-discard { color: var(--danger-text); }
 .mat-spin { animation: mat-spin 900ms linear infinite; }
 @keyframes mat-spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .mat-spin { animation: none; } }

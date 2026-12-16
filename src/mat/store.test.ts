@@ -496,3 +496,69 @@ test('debounced cache write persists server log and updatedBy committed by withS
   expect(savedState?.people['u-dara']).toBe('Dara')
   expect(savedState?.items.find((i) => i.id === 'a')?.updatedBy).toBe('u-dara')
 })
+
+test('offline edits queue durably, survive reload on cached state, and replay in FIFO order when back online', async () => {
+  const { result, unmount } = await mount()
+  await waitFor(() => expect(stored.has('bp03')).toBe(true))
+
+  const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  act(() => { window.dispatchEvent(new Event('offline')) })
+  expect(result.current.online).toBe(false)
+
+  await act(() => result.current.setCell('a', 'po', 6))
+  await act(() => result.current.setFields('a', { brand: 'Nippon' }))
+  await act(() => result.current.setRemark('a', 'pm', 'Arrived at gate'))
+
+  expect(saveCell).not.toHaveBeenCalled()
+  expect(saveFields).not.toHaveBeenCalled()
+  expect(saveRemark).not.toHaveBeenCalled()
+  expect(result.current.saveStatus).toBe('offline')
+  expect(result.current.pendingCount).toBe(3)
+  expect(edits(result.current.state, 'a')).toEqual({ po: 6, brand: 'Nippon' })
+  expect(result.current.state?.remarks[remarkKey('a', 'pm', WEEK)]).toBe('Arrived at gate')
+
+  // Simulate reloading the app while still offline: queued edits overlay onto cached state.
+  unmount()
+  vi.setSystemTime(Date.parse(NOW) + 90_000)
+  const reloaded = renderHook(() => useMat('bp03'))
+  await waitFor(() => expect(reloaded.result.current.loading).toBe(false))
+  await waitFor(() => expect(reloaded.result.current.pendingCount).toBe(3))
+  expect(edits(reloaded.result.current.state, 'a')).toEqual({ po: 6, brand: 'Nippon' })
+  expect(reloaded.result.current.state?.remarks[remarkKey('a', 'pm', WEEK)]).toBe('Arrived at gate')
+
+  // Reconnect: queued ops flush in FIFO order and clear the queue.
+  const order: string[] = []
+  vi.mocked(saveCell).mockImplementation(async () => { order.push('cell'); return {} })
+  vi.mocked(saveFields).mockImplementation(async () => { order.push('fields'); return {} })
+  vi.mocked(saveRemark).mockImplementation(async () => { order.push('remark'); return { week: WEEK } })
+  vi.mocked(fetchPackage).mockResolvedValue(response({ items: [item('a', 1, { po: 6, brand: 'Nippon' }), item('b', 2)] }))
+
+  onlineSpy.mockReturnValue(true)
+  act(() => { window.dispatchEvent(new Event('online')) })
+  await waitFor(() => expect(reloaded.result.current.pendingCount).toBe(0))
+  expect(order).toEqual(['cell', 'fields', 'remark'])
+  expect(reloaded.result.current.saveStatus).toBe('saved')
+})
+
+test('a transient fetch network error queues the edit instead of rolling back, and discardPending clears stuck ops', async () => {
+  const { result } = await mount()
+  vi.mocked(saveFields).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+  await act(() => result.current.setFields('a', { location: '3F Lobby' }))
+  expect(result.current.saveStatus).toBe('offline')
+  expect(result.current.pendingCount).toBe(1)
+  expect(edits(result.current.state, 'a')).toEqual({ location: '3F Lobby' })
+
+  // If replay fails with a server validation error, queueError surfaces and discardPending recovers cleanly.
+  vi.mocked(saveFields).mockRejectedValueOnce(new Error('Field rejected by server'))
+  await act(() => result.current.retryPending())
+  expect(result.current.saveStatus).toBe('error')
+  expect(result.current.queueError).toBe('Field rejected by server')
+  expect(result.current.pendingCount).toBe(1)
+
+  vi.mocked(fetchPackage).mockResolvedValueOnce(response({ items: [item('a', 1), item('b', 2)] }))
+  await act(() => result.current.discardPending())
+  expect(result.current.pendingCount).toBe(0)
+  expect(result.current.queueError).toBeNull()
+  expect(edits(result.current.state, 'a')).toEqual({})
+})

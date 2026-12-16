@@ -80,7 +80,7 @@ function NbcMaterialsContent({ project, view, current, tabs, phone, pkg }: {
     {body}
   </div>
   return <div className="workspace-surface project-page nbc-project" data-view={view}>
-    <Suspense fallback={null}><PhoneProject project={project} weekText={`${weekLabel(current)} · Due Fri 11:59 PM`}>{body}</PhoneProject></Suspense>
+    <Suspense fallback={null}><PhoneProject project={project} weekText={hasProgress(project) ? `${weekLabel(current)} · Due Fri 11:59 PM` : (project.description || 'Material list')}>{body}</PhoneProject></Suspense>
   </div>
 }
 

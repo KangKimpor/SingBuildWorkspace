@@ -4,6 +4,8 @@ import { openWeek } from '@/nbc/submissions'
 import { createMatItem, createMatSection, deleteMatItem, fetchPackage, resetItemWeekApi, resetSheetWeek, revertLogEntry, saveCell, saveFields, saveRemark } from './api'
 import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput, NewMatSectionInput } from './api'
 import { devDataset } from './devData'
+import { createQueueOpId, hasLocalMatRef, isNavigatorOnline, isOfflineOrNetworkError, matQueueStore, resetMatQueueForTests } from './offlineQueue'
+import type { QueuedMatOp } from './offlineQueue'
 import { remarkKey } from './types'
 import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
 
@@ -21,7 +23,7 @@ export interface MatState {
   people: Record<string, string>
 }
 const LOG_LIMIT = 400
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'offline' | 'error'
 
 const DB_NAME = 'kw-mat'
 // 4: items carry weekEdits. 5: state carries the activity log, names and remark authors (D-58).
@@ -171,9 +173,10 @@ useAccount.subscribe((account) => {
   if (hadUser || nextUserId === null) clearModuleMemory()
 })
 
-/** Resets module-level Material List cache and pending cache writes (for unit test isolation). */
+/** Resets module-level Material List cache, offline queue fallback, and pending cache writes (for unit test isolation). */
 export function resetMatCacheForTests() {
   clearModuleMemory()
+  resetMatQueueForTests()
   memoryUserId = useAccount.getState().session?.user?.id ?? null
 }
 
@@ -365,6 +368,43 @@ function withRemark(state: MatState, key: string, body: string | undefined): Mat
   else remarks[key] = body
   return { ...state, remarks }
 }
+function applyQueuedOp(state: MatState, op: QueuedMatOp): MatState {
+  if (op.kind === 'cell') return withFields(state, op.itemId, { [op.cell]: op.value })
+  if (op.kind === 'fields') return withFields(state, op.itemId, op.patch)
+  return withRemark(state, remarkKey(op.itemId, op.team, op.week), op.body)
+}
+function applyQueuedOps(state: MatState, ops: readonly QueuedMatOp[]): MatState {
+  let next = state
+  for (const op of ops) next = applyQueuedOp(next, op)
+  return next
+}
+function replaceLocalRefsInState(state: MatState, itemId: string, replacements: Map<string, string>): MatState {
+  if (replacements.size === 0) return state
+  return {
+    ...state,
+    items: state.items.map((item) => {
+      if (item.id !== itemId) return item
+      let changed = false
+      const edits: MatEdits = { ...item.edits }
+      for (const key of ['image', 'sample'] as const) {
+        const list = edits[key]
+        if (!Array.isArray(list)) continue
+        const mapped = list.map((ref) => {
+          const nextRef = replacements.get(ref)
+          if (nextRef) { changed = true; return nextRef }
+          return ref
+        })
+        if (changed) edits[key] = mapped
+      }
+      return changed ? { ...item, edits } : item
+    }),
+  }
+}
+async function resolvePatchImages(patch: Partial<Record<FieldKey, FieldValue>>) {
+  if (!hasLocalMatRef(patch)) return { patch, replacements: new Map<string, string>() }
+  const { resolveOfflineMatPatch } = await import('./images')
+  return resolveOfflineMatPatch(patch)
+}
 
 export function useMat(pkg: Pkg) {
   // Keep each visited package in module memory so switching BP02 <-> BP03 <-> BP04 or Overview <-> Material List
@@ -378,9 +418,14 @@ export function useMat(pkg: Pkg) {
   const [loading, setLoading] = useState(() => !isFreshPackage(pkg))
   const [error, setError] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const [online, setOnline] = useState<boolean>(() => isNavigatorOnline())
+  const [pendingCount, setPendingCount] = useState(0)
+  const [queueError, setQueueError] = useState<string | null>(null)
   // The latest state, read by async code without waiting for a render.
   const current = useRef<MatState | null>(moduleMemory[pkg] ?? null)
   const live = useRef(pkg)
+  const queuedOpsRef = useRef<QueuedMatOp[]>([])
+  const flushingRef = useRef(false)
   // Optimistic writes by cell or remark, applied again over every load so that a load which
   // started before a save committed cannot put the old value back on screen. An entry is
   // dropped once a load that started after its save was acknowledged (`ackedAt`) has landed.
@@ -396,15 +441,31 @@ export function useMat(pkg: Pkg) {
     setByPkg((prev) => prev[active] === next ? prev : { ...prev, [active]: next })
   }, [])
 
+  const syncQueuedState = useCallback((ops: QueuedMatOp[]) => {
+    queuedOpsRef.current = ops
+    setPendingCount(ops.length)
+  }, [])
+
   const refresh = useCallback(async () => {
     const stale = () => live.current !== pkg
     loads.current++
     setLoading(true)
     try {
+      const queued = devDataset() ? [] : await matQueueStore.list(pkg)
+      if (stale()) return
+      syncQueuedState(queued)
       if (!current.current) {
         const cached = await readCache(pkg)
         if (stale()) return
-        if (cached && !current.current) commit(cached)
+        if (cached && !current.current) {
+          commit(queued.length ? applyQueuedOps(cached, queued) : cached)
+        }
+      } else if (queued.length) {
+        commit(applyQueuedOps(current.current, queued))
+      }
+      if (!isNavigatorOnline() && current.current) {
+        setError(null)
+        return
       }
       const base = current.current
       const since = base ? overlapSince(moduleSyncedAtIso[pkg] ?? base.syncedAt) : null
@@ -414,13 +475,16 @@ export function useMat(pkg: Pkg) {
       for (const [key, entry] of pending.current) {
         if (entry.ackedAt !== null && seq > entry.ackedAt) pending.current.delete(key)
       }
-      if (isEmptyDelta(current.current, loaded)) {
+      if (isEmptyDelta(current.current, loaded) && queuedOpsRef.current.length === 0) {
         moduleSyncedAtMs[pkg] = Date.now()
         moduleSyncedAtIso[pkg] = loaded.now
         setError(null)
         return
       }
       let next = applyLoad(current.current, loaded)
+      if (queuedOpsRef.current.length > 0) {
+        next = applyQueuedOps(next, queuedOpsRef.current)
+      }
       for (const entry of pending.current.values()) {
         next = entry.apply(next)
       }
@@ -430,11 +494,17 @@ export function useMat(pkg: Pkg) {
       setError(null)
       scheduleWriteCache(pkg, next)
     } catch (e) {
-      if (!stale()) setError(e instanceof Error ? e.message : 'Could not load the material list.')
+      if (!stale()) {
+        if (current.current && isOfflineOrNetworkError(e)) {
+          setError(null)
+        } else {
+          setError(e instanceof Error ? e.message : 'Could not load the material list.')
+        }
+      }
     } finally {
       if (--loads.current === 0) setLoading(false)
     }
-  }, [pkg, commit])
+  }, [pkg, commit, syncQueuedState])
 
   const loaded = useCallback(() => {
     if (!current.current) throw new Error('The material list has not loaded yet.')
@@ -453,39 +523,179 @@ export function useMat(pkg: Pkg) {
     return next
   }, [])
 
+  const flushQueue = useCallback(async () => {
+    if (devDataset() || flushingRef.current) return
+    const targetPkg = pkg
+    const ops = await matQueueStore.list(targetPkg)
+    if (live.current !== targetPkg) return
+    syncQueuedState(ops)
+    if (ops.length === 0) {
+      setQueueError(null)
+      return
+    }
+    if (!isNavigatorOnline()) {
+      setSaveStatus('offline')
+      return
+    }
+    flushingRef.current = true
+    setSaveStatus('saving')
+    setQueueError(null)
+    let remaining = [...ops]
+    let syncedAny = false
+    try {
+      for (const op of ops) {
+        if (live.current !== targetPkg) return
+        if (!isNavigatorOnline()) {
+          setSaveStatus('offline')
+          return
+        }
+        try {
+          if (op.kind === 'cell') {
+            const saved = await inOrder(op.itemId, () => saveCell(op.itemId, op.cell, op.value))
+            await matQueueStore.remove(op.id)
+            remaining = remaining.filter((entry) => entry.id !== op.id)
+            if (live.current === targetPkg) {
+              syncQueuedState(remaining)
+              if (current.current && (saved?.log || saved?.net)) {
+                const next = withSaved(current.current, saved)
+                commit(next)
+                scheduleWriteCache(targetPkg, next)
+              }
+            }
+          } else if (op.kind === 'fields') {
+            const resolved = await resolvePatchImages(op.patch)
+            const saved = await inOrder(op.itemId, () => saveFields(op.itemId, resolved.patch))
+            await matQueueStore.remove(op.id)
+            remaining = remaining.filter((entry) => entry.id !== op.id)
+            if (live.current === targetPkg) {
+              syncQueuedState(remaining)
+              if (current.current) {
+                let next = replaceLocalRefsInState(current.current, op.itemId, resolved.replacements)
+                if (saved?.log || saved?.net) next = withSaved(next, saved)
+                if (next !== current.current) {
+                  commit(next)
+                  scheduleWriteCache(targetPkg, next)
+                }
+              }
+            }
+          } else {
+            const saved = await inOrder(op.itemId, () => saveRemark(op.itemId, op.team, op.body))
+            await matQueueStore.remove(op.id)
+            remaining = remaining.filter((entry) => entry.id !== op.id)
+            if (live.current === targetPkg) {
+              syncQueuedState(remaining)
+              if (current.current && (saved?.log || saved?.net)) {
+                const key = remarkKey(op.itemId, op.team, saved.week || op.week)
+                const next = withSaved(current.current, saved, key)
+                commit(next)
+                scheduleWriteCache(targetPkg, next)
+              }
+            }
+          }
+          syncedAny = true
+        } catch (err) {
+          if (live.current !== targetPkg) return
+          if (isOfflineOrNetworkError(err)) {
+            setSaveStatus('offline')
+            return
+          }
+          setSaveStatus('error')
+          setQueueError(err instanceof Error ? err.message : 'Could not sync queued changes.')
+          return
+        }
+      }
+      if (live.current === targetPkg) {
+        setSaveStatus('saved')
+        setQueueError(null)
+        if (syncedAny) void refresh()
+      }
+    } finally {
+      flushingRef.current = false
+    }
+  }, [pkg, inOrder, commit, refresh, syncQueuedState])
+
+  const enqueueOp = useCallback(async (op: QueuedMatOp) => {
+    await matQueueStore.put(op)
+    if (live.current === op.pkg) {
+      const nextOps = [...queuedOpsRef.current, op]
+      syncQueuedState(nextOps)
+      setSaveStatus('offline')
+    }
+  }, [syncQueuedState])
+
+  const discardPending = useCallback(async () => {
+    await matQueueStore.clearPkg(pkg)
+    if (live.current !== pkg) return
+    pending.current.clear()
+    syncQueuedState([])
+    setQueueError(null)
+    setSaveStatus('idle')
+    // Drop cached state so refresh reloads cleanly from server without stale queued overlays.
+    delete moduleMemory[pkg]
+    delete moduleSyncedAtMs[pkg]
+    delete moduleSyncedAtIso[pkg]
+    current.current = null
+    await refresh()
+  }, [pkg, refresh, syncQueuedState])
+
   // Shows every part at once, then saves. Each part has its own pending key (one per field or
   // remark), so a newer edit to another field of the same row never hides this one from a reload.
-  // On failure only the parts no newer edit has replaced go back, and the package reloads so the
-  // screen settles on what the server holds.
-  const edit = useCallback(async <T,>(id: string, parts: { key: string; apply: (s: MatState) => MatState; restore: (s: MatState) => MatState }[], save: () => Promise<T>) => {
+  // When offline or on a transient network error (for queueable edits), keeps the change locally
+  // and queues it for replay once back online. On server validation/permission failure, restores
+  // only the parts no newer edit has replaced and reloads so the screen settles on server state.
+  const edit = useCallback(async <T,>(
+    id: string,
+    parts: { key: string; apply: (s: MatState) => MatState; restore: (s: MatState) => MatState }[],
+    save: () => Promise<T>,
+    queueOp?: () => QueuedMatOp,
+  ): Promise<{ queued: true; result?: undefined } | { queued: false; result: T }> => {
     const entries = parts.map((part) => {
       const entry = { apply: part.apply, ackedAt: null as number | null }
       pending.current.set(part.key, entry)
       return { ...part, entry }
     })
     commit(parts.reduce((s, part) => part.apply(s), loaded()))
+
+    // Queue immediately if offline or if this item already has queued edits (preserving FIFO order).
+    const mustQueue = !!queueOp && !devDataset() && (!isNavigatorOnline() || queuedOpsRef.current.some((o) => o.itemId === id))
+    if (mustQueue) {
+      const op = queueOp()
+      await enqueueOp(op)
+      for (const e of entries) if (pending.current.get(e.key) === e.entry) pending.current.delete(e.key)
+      if (live.current === pkg && current.current) scheduleWriteCache(pkg, current.current)
+      if (isNavigatorOnline()) void flushQueue()
+      return { queued: true }
+    }
+
     saves.current++
     setSaveStatus('saving')
-    const finish = (failed: boolean) => {
-      if (--saves.current === 0) setSaveStatus(failed ? 'error' : 'saved')
+    const finish = (nextStatus: SaveStatus) => {
+      if (--saves.current === 0) setSaveStatus(nextStatus)
     }
     const mine = (e: (typeof entries)[number]) => pending.current.get(e.key) === e.entry
     try {
       const result = await inOrder(id, save)
       for (const e of entries) if (mine(e)) e.entry.ackedAt = fetches.current
-      finish(false)
-      return result
+      finish(queuedOpsRef.current.length > 0 ? 'offline' : 'saved')
+      return { queued: false, result }
     } catch (err) {
+      if (queueOp && !devDataset() && isOfflineOrNetworkError(err)) {
+        const op = queueOp()
+        await enqueueOp(op)
+        for (const e of entries) if (mine(e)) pending.current.delete(e.key)
+        finish('offline')
+        return { queued: true }
+      }
       let next = loaded(), restored = false
       for (const e of entries) if (mine(e)) { pending.current.delete(e.key); next = e.restore(next); restored = true }
       if (restored) commit(next)
-      finish(true)
+      finish('error')
       void refresh()
       throw err
     } finally {
       if (live.current === pkg && current.current) scheduleWriteCache(pkg, current.current)
     }
-  }, [pkg, commit, loaded, inOrder, refresh])
+  }, [pkg, commit, loaded, inOrder, refresh, enqueueOp, flushQueue])
 
   const fieldPart = useCallback((id: string, key: FieldKey, value: FieldValue | undefined, before: FieldValue | undefined) => ({
     key: `cell:${id}:${key}`,
@@ -495,7 +705,14 @@ export function useMat(pkg: Pkg) {
   const editsOf = useCallback((id: string) => (loaded().items.find((i) => i.id === id)?.edits ?? {}) as Record<string, FieldValue | undefined>, [loaded])
 
   const setCell = useCallback(async (id: string, cell: FieldKey, value: FieldValue) => {
-    const saved = await edit(id, [fieldPart(id, cell, value, editsOf(id)[cell])], () => saveCell(id, cell, value))
+    const out = await edit(
+      id,
+      [fieldPart(id, cell, value, editsOf(id)[cell])],
+      () => saveCell(id, cell, value),
+      () => ({ id: createQueueOpId(), pkg, itemId: id, kind: 'cell', cell, value, createdAt: new Date().toISOString() }),
+    )
+    if (out.queued) return
+    const saved = out.result
     if (saved?.log || saved?.net) {
       const next = withSaved(loaded(), saved)
       commit(next)
@@ -507,9 +724,23 @@ export function useMat(pkg: Pkg) {
     const keys = Object.keys(patch) as FieldKey[]
     if (keys.length === 0) return undefined
     const edits = editsOf(id)
-    const saved = await edit(id, keys.map((k) => fieldPart(id, k, patch[k], edits[k])), () => saveFields(id, patch))
-    if (saved?.log || saved?.net) {
-      const next = withSaved(loaded(), saved)
+    let uploadedRefs = new Map<string, string>()
+    const out = await edit(
+      id,
+      keys.map((k) => fieldPart(id, k, patch[k], edits[k])),
+      async () => {
+        const resolved = await resolvePatchImages(patch)
+        uploadedRefs = resolved.replacements
+        return saveFields(id, resolved.patch)
+      },
+      () => ({ id: createQueueOpId(), pkg, itemId: id, kind: 'fields', patch, createdAt: new Date().toISOString() }),
+    )
+    if (out.queued) return undefined
+    const saved = out.result
+    let next = loaded()
+    if (uploadedRefs.size > 0) next = replaceLocalRefsInState(next, id, uploadedRefs)
+    if (saved?.log || saved?.net) next = withSaved(next, saved)
+    if (next !== loaded()) {
       commit(next)
       if (live.current === pkg) scheduleWriteCache(pkg, next)
     }
@@ -520,7 +751,14 @@ export function useMat(pkg: Pkg) {
     const week = loaded().week
     const key = remarkKey(id, team, week)
     const before = loaded().remarks[key]
-    const saved = await edit(id, [{ key: `remark:${key}`, apply: (s) => withRemark(s, key, body), restore: (s) => withRemark(s, key, before) }], () => saveRemark(id, team, body))
+    const out = await edit(
+      id,
+      [{ key: `remark:${key}`, apply: (s) => withRemark(s, key, body), restore: (s) => withRemark(s, key, before) }],
+      () => saveRemark(id, team, body),
+      () => ({ id: createQueueOpId(), pkg, itemId: id, kind: 'remark', team, body, week, createdAt: new Date().toISOString() }),
+    )
+    if (out.queued) return
+    const saved = out.result
     if (saved?.log || saved?.net) {
       const next = withSaved(loaded(), saved, key)
       commit(next)
@@ -550,7 +788,8 @@ export function useMat(pkg: Pkg) {
         ...keys.map((k) => fieldPart(id, k, patch[k], currentEdits[k])),
         { key: `log:${entry.id}`, apply: removeLog, restore: restoreLog },
       ]
-      const res = await edit(id, parts, () => revertLogEntry(entry.id))
+      const out = await edit(id, parts, () => revertLogEntry(entry.id))
+      const res = out.result
       if (res?.edits) {
         const cur = loaded()
         const next: MatState = {
@@ -662,18 +901,53 @@ export function useMat(pkg: Pkg) {
   useEffect(() => {
     live.current = pkg
     pending.current.clear()
+    setQueueError(null)
     const cached = moduleMemory[pkg] ?? null
     current.current = cached
     if (cached) {
       setByPkg((prev) => prev[pkg] === cached ? prev : { ...prev, [pkg]: cached })
     }
+    let cancelled = false
+    const checkQueue = async () => {
+      if (devDataset()) return
+      const ops = await matQueueStore.list(pkg)
+      if (cancelled || live.current !== pkg) return
+      syncQueuedState(ops)
+      if (ops.length > 0 && isNavigatorOnline()) {
+        void flushQueue()
+      }
+    }
     if (isFreshPackage(pkg)) {
       setError(null)
       if (loads.current === 0) setLoading(false)
-      return
+      void checkQueue()
+      return () => { cancelled = true }
     }
-    void refresh()
-  }, [pkg, refresh])
+    void refresh().then(() => {
+      if (!cancelled && live.current === pkg && queuedOpsRef.current.length > 0 && isNavigatorOnline()) {
+        void flushQueue()
+      }
+    })
+    return () => { cancelled = true }
+  }, [pkg, refresh, flushQueue, syncQueuedState])
+
+  useEffect(() => {
+    if (typeof addEventListener !== 'function') return
+    const onOnline = () => {
+      setOnline(true)
+      if (queuedOpsRef.current.length > 0) void flushQueue()
+      else void refresh()
+    }
+    const onOffline = () => {
+      setOnline(false)
+    }
+    addEventListener('online', onOnline)
+    addEventListener('offline', onOffline)
+    return () => {
+      removeEventListener('online', onOnline)
+      removeEventListener('offline', onOffline)
+    }
+  }, [flushQueue, refresh])
 
   useEffect(() => {
     let hiddenAt: number | null = null
@@ -682,12 +956,19 @@ export function useMat(pkg: Pkg) {
         hiddenAt = Date.now()
         return
       }
-      if (hiddenAt !== null && Date.now() - hiddenAt > HIDDEN_REFRESH_MS) void refresh()
+      if (hiddenAt !== null && Date.now() - hiddenAt > HIDDEN_REFRESH_MS) {
+        if (queuedOpsRef.current.length > 0 && isNavigatorOnline()) void flushQueue()
+        else void refresh()
+      }
       hiddenAt = null
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => document.removeEventListener('visibilitychange', onVisibilityChange)
-  }, [refresh])
+  }, [refresh, flushQueue])
 
-  return { state, loading, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetWeek, resetItemWeek, addItem, addSection, remove }
+  return {
+    state, loading, error, saveStatus, online, pendingCount, queueError,
+    refresh, retryPending: flushQueue, discardPending,
+    setCell, setFields, setRemark, revertLog, resetWeek, resetItemWeek, addItem, addSection, remove,
+  }
 }

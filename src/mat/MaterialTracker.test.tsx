@@ -16,6 +16,7 @@ vi.mock('./api', () => ({
 vi.mock('./images', () => ({
   MAX_IMAGES_PER_SET: 10,
   isStorageRef: (ref: string) => ref.startsWith('storage:'),
+  isLocalMatRef: (ref: string) => ref.startsWith('local-mat:'),
   uploadMatImage: vi.fn(),
   deleteMatImages: vi.fn(),
   useMatImageSrc: (ref: string) => (ref.startsWith('storage:') ? `https://signed.test/${ref.slice(8)}` : `/mat/${ref}`),
@@ -115,13 +116,32 @@ test('a signed-out visit, where the access check fails, sees Not found and nothi
   expect(fetchPackage).not.toHaveBeenCalled()
 })
 
-test('a phone shows one line instead of the table', async () => {
+test('a phone opens the mobile Material List with status updates, photo capture, and notes', async () => {
   const matchMedia = window.matchMedia
   window.matchMedia = ((query: string) => ({ ...matchMedia(query), matches: query === PHONE_QUERY })) as typeof window.matchMedia
   try {
-    open()
-    expect(await screen.findByText('Open the material list on a tablet or computer.')).toBeInTheDocument()
-    expect(fetchPackage).not.toHaveBeenCalled()
+    open('/admin')
+    const row = await screen.findByRole('button', { name: /XX-01/ })
+    expect(row).toBeInTheDocument()
+    expect(fetchPackage).toHaveBeenCalledWith('bp03', null, null)
+
+    fireEvent.click(row)
+    const sheet = await screen.findByRole('dialog')
+    const subSelect = within(sheet).getByRole('combobox', { name: 'Submission status' })
+    fireEvent.click(subSelect)
+    fireEvent.click(await screen.findByRole('option', { name: 'Under review' }))
+    await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ msStatus: 'Under Review' })))
+
+    const photoInput = within(sheet).getByLabelText('Take submission photos')
+    const file = new File([new Uint8Array([1, 2, 3])], 'site.webp', { type: 'image/webp' })
+    fireEvent.change(photoInput, { target: { files: [file] } })
+    await waitFor(() => expect(uploadMatImage).toHaveBeenCalledWith('x1', 'image', file))
+    await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ image: ['storage:x1/image/new.webp'] })))
+
+    const noteBox = within(sheet).getByRole('textbox')
+    fireEvent.change(noteBox, { target: { value: 'Delivered sample on site' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save note' }))
+    await waitFor(() => expect(saveRemark).toHaveBeenCalledWith('x1', 'pm', 'Delivered sample on site'))
   } finally {
     window.matchMedia = matchMedia
   }

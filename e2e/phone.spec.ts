@@ -19,15 +19,44 @@ test('project tabs', async ({ page }) => {
   await setup(page)
   await page.goto('/projects-progress/nbc-bp03/overview')
   const links = page.getByTestId('tabbar').getByRole('link')
-  await expect(links).toHaveCount(3)
+  await expect(links).toHaveCount(4)
   await expect(links.nth(0)).toHaveAccessibleName('Overview')
   await expect(links.nth(1)).toHaveAccessibleName('Progress')
   await expect(links.nth(2)).toHaveAccessibleName('Update')
+  await expect(links.nth(3)).toHaveAccessibleName('Materials')
   await expect(links.nth(0)).toHaveAttribute('aria-current', 'page')
   await links.nth(1).tap()
   await expect(page).toHaveURL(/\/projects-progress\/nbc-bp03\/activities$/)
   await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
   await expect(links.nth(0)).not.toHaveAttribute('aria-current', 'page')
+})
+
+test('material-only projects appear on phone home and open without a bottom tab bar', async ({ page }) => {
+  const matProject = {
+    id: 'chamkarmon',
+    name: 'Chamkarmon – Mixed Use Building',
+    workspace: 'team' as const,
+    nbcBp03: true,
+    progressTracking: false,
+    materials: 'chamkarmon',
+    color: 'blue' as const,
+    description: '4 Dec 2026 schedule',
+    target: '',
+    progress: 0,
+    status: 'Active' as const,
+  }
+  await page.addInitScript(({ activities, projects }) => {
+    if (!localStorage.getItem('kw-workspace-v1')) {
+      localStorage.setItem('kw-workspace-v1', JSON.stringify({ pages: [], tasks: [], projects, nbc_activities: activities, nbc_submissions: [], nbc_summaries: [], scratchpad: '', taskViews: [] }))
+    }
+  }, { activities: fixtureActivities(), projects: [fixtureProject, matProject] })
+
+  await page.goto('/projects-progress')
+  const card = page.getByRole('link', { name: /Chamkarmon/ })
+  await expect(card).toContainText('Materials')
+  await card.tap()
+  await expect(page).toHaveURL(/\/projects-progress\/chamkarmon\/materials$/)
+  await expect(page.getByTestId('tabbar')).toHaveCount(0)
 })
 
 test('settings from the top bar and back', async ({ page }) => {

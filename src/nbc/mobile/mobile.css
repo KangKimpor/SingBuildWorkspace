@@ -96,6 +96,19 @@
     color: var(--ph-tone);
     font-weight: 500;
   }
+  .ph-card-mat {
+    grid-template-areas: 'logo name pct';
+  }
+  .ph-card-badge {
+    grid-area: pct;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
   .ph-empty {
     margin: var(--space-24) 0;
     font-size: 15px;

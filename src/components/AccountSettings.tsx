@@ -1,8 +1,10 @@
-import { useState } from 'react'
-import { AlertCircle, Check, Cloud, Download, LockKeyhole, RefreshCw } from '@/components/icons'
+import { useEffect, useState } from 'react'
+import { AlertCircle, Check, Cloud, Download, LockKeyhole, RefreshCw, Trash2 } from '@/components/icons'
 import { supabase } from '@/lib/supabase'
 import { useAccount } from '@/data/account'
-import { contentOf, useWorkspace } from '@/data'
+import { useWorkspace } from '@/data'
+import { downloadWorkspaceBackup } from '@/data/backup'
+import { clearClientErrors, downloadErrorLog, getClientErrors, subscribeClientErrors } from '@/lib/errorReporting'
 import './account-settings.css'
 import { ALLOWED_EMAIL_DOMAIN } from '@/lib/emailDomain'
 
@@ -20,16 +22,7 @@ function GoogleMark() {
   )
 }
 function backupWorkspace() {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(contentOf(useWorkspace.getState()), null, 2)], {
-      type: 'application/json',
-    }),
-  )
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'singbuild-workspace-backup.json'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  downloadWorkspaceBackup()
 }
 type SyncState = ReturnType<typeof useWorkspace.getState>['sync']
 /** One line for the sync row, with the tone of its status dot. */
@@ -45,6 +38,8 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [errorCount, setErrorCount] = useState(() => getClientErrors().length)
+  useEffect(() => subscribeClientErrors(() => setErrorCount(getClientErrors().length)), [])
   async function run(action: string, work: () => Promise<void>) {
     setBusy(action)
     setError('')
@@ -138,8 +133,35 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
               <span className="account-item-icon" data-tone="green" aria-hidden="true"><Download size={15} strokeWidth={2.25}/></span>
               <span className="account-item-label">Download workspace backup</span>
             </button>
+            <button
+              type="button"
+              className="account-item account-item-action"
+              onClick={() => {
+                downloadErrorLog()
+                setMessage(errorCount ? 'Error log downloaded.' : 'Downloaded empty error log.')
+              }}
+            >
+              <span className="account-item-icon" data-tone="gray" aria-hidden="true"><AlertCircle size={15} strokeWidth={2.25}/></span>
+              <span className="account-item-label">Download error log</span>
+              <span className="account-item-value">
+                {errorCount === 0 ? 'None' : `${errorCount} ${errorCount === 1 ? 'error' : 'errors'}`}
+              </span>
+            </button>
+            {errorCount > 0 && (
+              <button
+                type="button"
+                className="account-item account-item-action"
+                onClick={() => {
+                  clearClientErrors()
+                  setMessage('Cleared local error log.')
+                }}
+              >
+                <span className="account-item-icon" data-tone="gray" aria-hidden="true"><Trash2 size={15} strokeWidth={2.25}/></span>
+                <span className="account-item-label">Clear error log</span>
+              </button>
+            )}
           </div>
-          <p className="account-group-footer">Saves a JSON copy of your workspace to this computer.</p>
+          <p className="account-group-footer">Saves a JSON copy of your workspace or recent client errors to this device.</p>
         </section>
         <div className="account-list">
           <button

@@ -2,7 +2,8 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAccount } from '@/data/sync'
 import { initializeSupabase } from '@/lib/supabase'
-import { deleteMatImages, resetImageCacheForTests, uploadMatImage, useMatImageSrc } from './images'
+import { deleteMatImages, isLocalMatRef, resetImageCacheForTests, resolveOfflineMatPatch, uploadMatImage, useMatImageSrc } from './images'
+import { resetMatQueueForTests } from './offlineQueue'
 
 vi.mock('@/lib/supabase', () => ({
   supabase: null,
@@ -18,6 +19,7 @@ beforeEach(() => {
   sessionStorage.clear()
   useAccount.setState({ session: { user: { id: 'user-1' } } as never, ready: true, error: '', recovering: false, realtimeScope: '' })
   resetImageCacheForTests(true)
+  resetMatQueueForTests()
   createSignedUrls.mockReset()
   upload.mockReset()
   remove.mockReset()
@@ -30,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetImageCacheForTests(true)
+  resetMatQueueForTests()
   sessionStorage.clear()
   vi.restoreAllMocks()
 })
@@ -120,5 +123,32 @@ describe('mat signed URL cache and object URL cleanup', () => {
     rerender({ enabled: true })
     await waitFor(() => expect(result.current).toBe('https://storage.test/signed-off'))
     expect(createSignedUrls).toHaveBeenCalledTimes(1)
+  })
+
+  it('stashes site photos offline as local-mat refs and uploads them when resolveOfflineMatPatch runs', async () => {
+    const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:offline-photo-1')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    const file = new File([new Uint8Array([4, 5, 6])], 'site.webp', { type: 'image/webp' })
+    const localRef = await uploadMatImage('item-9', 'image', file)
+    expect(isLocalMatRef(localRef)).toBe(true)
+    expect(upload).not.toHaveBeenCalled()
+
+    const hook = renderHook(() => useMatImageSrc(localRef))
+    expect(hook.result.current).toBe('blob:offline-photo-1')
+    hook.unmount()
+
+    onlineSpy.mockReturnValue(true)
+    upload.mockResolvedValue({ error: null })
+    const { patch, replacements } = await resolveOfflineMatPatch({ image: [localRef] })
+    expect(upload).toHaveBeenCalledWith(
+      expect.stringMatching(/^item-9\/image\/.*\.webp$/),
+      expect.any(Blob),
+      expect.objectContaining({ contentType: 'image/webp', cacheControl: '31536000' }),
+    )
+    const uploadedRef = (patch.image as string[])[0]!
+    expect(uploadedRef.startsWith('storage:item-9/image/')).toBe(true)
+    expect(replacements.get(localRef)).toBe(uploadedRef)
   })
 })

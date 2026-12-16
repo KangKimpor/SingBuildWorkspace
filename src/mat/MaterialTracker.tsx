@@ -1,7 +1,7 @@
 import './mat.css'
 import './mat-items.css'
 import '@/styles/apple-controls.css'
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronsDown, ChevronsUp, FileDown, Maximize2, Minimize2, Plus, Search, X } from '@/components/icons'
 import { ChangedChip } from '@/components/ChangedChip'
@@ -18,6 +18,7 @@ import { HandlerSelect } from './HandlerSelect'
 import type { OnCell, OnFields, OnRemark } from './MatCells'
 import { MatItems } from './MatItems'
 import { MatSourcePanel } from './MatSourcePanel'
+import { MatSyncBanner } from './MatSyncBanner'
 import { WorkbookExportDialog } from './WorkbookExportDialog'
 import type { ExportNote } from './WorkbookExportDialog'
 import type { MatPicture } from './MatSourcePanel'
@@ -28,6 +29,8 @@ import type { MatState, SaveStatus } from './store'
 import { sectionTree } from './stage'
 import { MARK_LABELS, workbookPackage } from './types'
 import type { MatItem, MatLog, Pkg, Sheet } from './types'
+
+const PhoneMaterials = lazy(() => import('./PhoneMaterials'))
 
 type Tab = Extract<Sheet, 'id' | 'mep'>
 type Mark = NonNullable<MatItem['data']['mark']>
@@ -62,16 +65,23 @@ export default function MaterialTracker({ pkg }: { pkg: Pkg }) {
   }, [access])
   if (access === null) return <Skeleton/>
   if (!access) return <NotFound/>
-  if (phone) return <div className="page"><p className="quiet-empty">Open the material list on a tablet or computer.</p></div>
+  if (phone) return <Suspense fallback={<Skeleton/>}><PhoneMaterials pkg={pkg}/></Suspense>
   return <MaterialList pkg={pkg}/>
 }
 
-/** Only a failed save is shown: saving and saved are quiet (each edit already confirms itself in place). */
+/** Shows failed saves and offline-queued saves; normal saving and saved stay quiet. */
 function SaveState({ status }: { status: SaveStatus }) {
-  if (status !== 'error') return null
-  return <span className="pill mat-save" data-tone="error" role="status">
-    <span className="dot" aria-hidden="true"/>Could not save
-  </span>
+  if (status === 'error') {
+    return <span className="pill mat-save" data-tone="error" role="status">
+      <span className="dot" aria-hidden="true"/>Could not save
+    </span>
+  }
+  if (status === 'offline') {
+    return <span className="pill mat-save" data-tone="warn" role="status">
+      <span className="dot" aria-hidden="true"/>Saved offline
+    </span>
+  }
+  return null
 }
 
 function MaterialList({ pkg }: { pkg: Pkg }) {
@@ -85,7 +95,11 @@ function MaterialList({ pkg }: { pkg: Pkg }) {
   const setView = (next: View) => setParams((prev) => { prev.set('v', next); return prev })
   const [expanded, setExpanded] = useState(false)
   const [exportNote, setExportNote] = useState<ExportNote | null>(null)
-  const { state, error, saveStatus, refresh, setCell, setFields, setRemark, revertLog, resetItemWeek, addItem, addSection, remove } = useMat(pkg)
+  const {
+    state, error, saveStatus, online, pendingCount, queueError,
+    refresh, retryPending, discardPending,
+    setCell, setFields, setRemark, revertLog, resetItemWeek, addItem, addSection, remove,
+  } = useMat(pkg)
   const go = (nextTab: Tab) => setParams((prev) => { prev.set('s', nextTab); return prev })
   const toggleExpand = useCallback(() => setExpanded((e) => !e), [])
 
@@ -151,6 +165,14 @@ function MaterialList({ pkg }: { pkg: Pkg }) {
       {exportNote.detail && <details><summary>Show which</summary><ul>{exportNote.detail.map((d) => <li key={d}>{d}</li>)}</ul></details>}
       <button type="button" className="ibtn" aria-label="Dismiss" onClick={() => setExportNote(null)}><X size={14} aria-hidden="true"/></button>
     </div>}
+    <MatSyncBanner
+      online={online}
+      pendingCount={pendingCount}
+      saveStatus={saveStatus}
+      queueError={queueError}
+      onRetry={retryPending}
+      onDiscard={discardPending}
+    />
     {state && error && <p className="mat-error" role="alert">Could not refresh. {error}</p>}
     {body}
   </div>

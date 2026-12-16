@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { App } from './App'
+import { AppErrorBoundary } from './components/AppErrorBoundary'
 import { syncGlassToDocument } from './lib/glass'
 import './styles/index.css'
 import { hasStoredSession } from './lib/supabase'
@@ -10,12 +11,14 @@ import { afterFirstPaint } from './lib/paint'
 import { useAccount } from './data/account'
 import { enforceLatestVersion, forceReloadLatest } from './lib/versionGate'
 import { installChunkRecovery, resetChunkHeal } from './lib/chunkRecovery'
+import { installGlobalErrorReporting } from './lib/errorReporting'
 import type { VersionGateOutcome } from './lib/versionGate'
 import { workspaceStart } from './shell/landing'
 import { PHONE_QUERY } from './shell/usePhone'
 import { ActivityIndicator } from './components/ActivityIndicator'
 
 syncGlassToDocument()
+installGlobalErrorReporting()
 // Keep app gestures at a fixed scale; browser menu and OS magnification remain available.
 document.addEventListener('wheel', (event) => {
   if (event.ctrlKey || event.metaKey) event.preventDefault()
@@ -92,9 +95,11 @@ const render = () => {
   }
   root.render(
     <StrictMode>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <AppErrorBoundary>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </AppErrorBoundary>
     </StrictMode>,
   )
 }

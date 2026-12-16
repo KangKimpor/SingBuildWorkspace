@@ -37,6 +37,7 @@ const WorkspaceOverlays = lazy(() =>
 )
 import { useWorkspaceUI } from './workspace'
 import { useWorkspace } from '@/data'
+import { hasProgress } from '@/nbc/companyProject'
 const Reminders = lazy(() => import('@/components/Reminders'))
 const QuickAdd = lazy(() =>
   import('@/components/QuickAdd').then((module) => ({
@@ -86,8 +87,14 @@ export function AppShell() {
   const persistent = bp === 'expanded' || bp === 'large'
   const phone = bp === 'compact'
   const hasTopBar = phone || shouldShowTopBar(crumb, bp, syncFailed)
-  // On phones the bottom bar exists only inside a progress project, as that project's views.
-  const projectTabs = phone && projectPath.test(pathname)
+  // On phones the bottom bar exists only inside a multi-view progress project (hidden on material-only projects).
+  const routeProjectId = projectPath.test(pathname) ? pathname.split('/')[2] : undefined
+  const routeProjectHasProgress = useWorkspace((s) => {
+    if (!routeProjectId) return false
+    const found = s.projects.find((p) => p.id === routeProjectId)
+    return found ? hasProgress(found) : true
+  })
+  const projectTabs = phone && !!routeProjectId && routeProjectHasProgress
   const [overlaysReady, setOverlaysReady] = useState(false)
   useEffect(() => {
     if (drawerOpen || sheet) setOverlaysReady(true)
