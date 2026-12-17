@@ -221,13 +221,15 @@ function planSheet(xml: string, strings: string[], items: MatItem[], remarks: Re
       if (v) writes.set(cell, v)
     }
     // Sheets with status columns (Material Master) get the app's procurement stage in the workbook's wording, and the sample
-    // status once the app holds a sample date: only for materials changed in the app, and only where the row reads differently.
+    // status from the app's sample dates: only for materials changed in the app, and only where the row reads differently.
     const edited = Object.keys(item.edits).length > 0
     if (edited && columns.has('procStatus')) writes.set('procStatus', { kind: 'text', value: PROC_STATUS[procurementOf(item)] })
     if (columns.has('ssStatus') && ('ssActual' in item.edits || 'ssApproved' in item.edits)) {
       const sample = (key: 'ssActual' | 'ssApproved') => String(item.edits[key] ?? item.data.cols[key] ?? '')
       if (ISO.test(sample('ssApproved'))) writes.set('ssStatus', { kind: 'text', value: 'Approved' })
       else if (ISO.test(sample('ssActual'))) writes.set('ssStatus', { kind: 'text', value: 'Under Review' })
+      // Both dates cleared: back to the workbook's own wording for a sample not yet sent, not the status the dates had.
+      else if (!sample('ssActual').trim() && !sample('ssApproved').trim()) writes.set('ssStatus', { kind: 'text', value: 'Not Yet Submit' })
     }
     if (!writes.size) continue
     const cols = item.data.cols, key = identity(String(cols.code ?? ''), String(cols.description ?? ''))

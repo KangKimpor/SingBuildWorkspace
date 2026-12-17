@@ -196,6 +196,15 @@ test('Chamkarmon writes into the Material Master sheet of its tracker', () => {
   expect(xml).toContain(`<c r="AD10" s="2"><v>${excelSerial('2026-11-25')}</v></c>`)
   expect(xml).toContain('<c r="V11" s="1" t="inlineStr"><is><t>Not Yet PO</t></is></c>') // an untouched material stays as it was
   expect(res).toMatchObject({ materials: 1, notFound: [] })
+  // Clearing both sample dates takes the sample status back to Not Yet Submit instead of leaving Approved in the workbook.
+  const cleared = { ...item('fl', 10, 'FL-01', 'Vinyl Flooring', { ssActual: '', ssApproved: '' }), package: 'chamkarmon' }
+  cleared.data.cols = { ...cleared.data.cols, ssActual: '2026-12-01', ssApproved: '2026-12-05' }
+  const files = unzipSync(master())
+  const approved = strFromU8(files['xl/worksheets/sheet2.xml']!).replace(/(<c r="Q10"[^>]*><is><t>)Not Yet Submit/, '$1Approved')
+  expect(approved).toContain('<t>Approved</t>')
+  const book = zipSync({ ...files, 'xl/worksheets/sheet2.xml': strToU8(approved) })
+  const back = strFromU8(unzipSync(exportToWorkbook(book, 'chamkarmon', [cleared], {}, '2026-12-13', '2026-12-06').bytes)['xl/worksheets/sheet2.xml']!)
+  expect(back).toMatch(/<c r="Q10"[^>]*><is><t[^>]*>Not Yet Submit<\/t>/)
   expect(() => exportToWorkbook(master('SOMEWHERE ELSE'), 'chamkarmon', [], {}, '2026-12-13', '2026-12-06')).toThrow('not the Chamkarmon')
   expect(() => exportToWorkbook(workbook(), 'chamkarmon', [], {}, '2026-12-13', '2026-12-06')).toThrow('no "Material Master" sheet')
 })
