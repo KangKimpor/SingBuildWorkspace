@@ -183,6 +183,13 @@ html .nbc-project .nbc-filters .nbc-expand-editor:hover,
 .mat-heading .btn-secondary:hover:not(:disabled),
 html .nbc-project .nbc-project-actions .btn-secondary:hover:not(:disabled) { background: var(--ap-fill); }
 html .nbc-project .nbc-project-actions .btn-secondary:disabled { opacity: .38; }
+/* Header page actions (Export XLSX, Export to workbook): one look on every project page, whichever stylesheet loads last. */
+html[data-nbc] .nbc-project .nbc-page-action.btn-secondary {
+  height: 32px; min-height: 32px; padding: 0 14px; gap: 6px; border: 0; border-radius: 999px;
+  background: var(--ap-fill-2); color: var(--ap-label); font-size: 13px; font-weight: 600; line-height: 1;
+}
+html[data-nbc] .nbc-project .nbc-page-action.btn-secondary:hover:not(:disabled) { background: var(--ap-fill); }
+html[data-nbc] .nbc-project .nbc-page-action.btn-secondary svg { flex: none; width: 14px; height: 14px; }
 .nbc-filters .nbc-expand-editor[aria-pressed='true'],
 .mi-toolbar.mi-toolbar .mi-expand-btn[aria-pressed='true'] { background: var(--ap-fill); }
 

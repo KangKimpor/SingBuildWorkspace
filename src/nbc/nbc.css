@@ -59,7 +59,6 @@ html[data-nbc] .canvas { padding-top: 0; }
 .nbc-start-update { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .nbc-project-actions { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: 0 1 auto; max-width: 100%; }
 .nbc-project-actions .nbc-start-update { margin-left: 0; }
-.nbc-export-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .nbc-project-header p { margin: 2px 0 0; font-size: 12px; line-height: 18px; }
 .nbc-tabs { display: flex; flex: none; overflow-x: auto; position: sticky; top: calc(var(--nbc-tabs-top, var(--h-topbar)) + var(--safe-top)); z-index: 8; background: var(--bg-canvas); border-bottom: 0; padding: 0; margin: 0; }
 .nbc-eyebrow { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-size: 11px; line-height: 18px; letter-spacing: .04em; text-transform: uppercase; }
@@ -126,8 +125,6 @@ html[data-nbc-expanded] .canvas { padding-bottom: 0; }
 
 /* Project Progress re-skin: page header and toolbar (the view tabs live in styles/apple-controls.css). Colors from the `--pp-*` tokens; the sidebar and shell are untouched. */
 .nbc-project-header p { color: var(--pp-ink-2); }
-.nbc-project .nbc-export-button { min-height: 32px; padding: 0 12px; border: 1px solid var(--pp-line-strong); border-radius: 6px; background: var(--pp-l3); color: var(--pp-ink); font-size: 13px; font-weight: 500; }
-.nbc-project .nbc-export-button:hover:not(:disabled) { background: var(--pp-wash); }
 /* Toolbar: one wrapping row of 32px controls with 6px corners, 12px vertical rhythm across stacked rows. */
 .nbc-filters { gap: 12px 8px; }
 .nbc-filters .search-field { min-width: 170px; min-height: 32px; border-color: var(--pp-line-strong); border-radius: 6px; background: var(--pp-l3); color: var(--pp-ink-2); }

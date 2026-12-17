@@ -2,7 +2,7 @@ import './nbc.css'
 import '@/styles/apple-controls.css'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { Download, X } from '@/components/icons'
+import { FileDown, X } from '@/components/icons'
 import type { ProjectSummary } from '@/data'
 import { useWorkspace } from '@/data'
 import { BRAND_ICON, Tile } from '@/components/WorkspaceUI'
@@ -59,7 +59,7 @@ function ProjectHeading({ project, current, tabs, view, materials, canExport, on
     <header className="nbc-project-header">
       <Tile name={BRAND_ICON}/>
       <div className="nbc-project-title"><h1>{project.name}</h1><p className="small muted">{hasProgress(project) ? `${weekLabel(current)} · This week · Due Friday 11:59 PM` : project.description || 'Material list'}</p></div>
-      {!materials && <div className="nbc-project-actions"><button className="btn-secondary nbc-export-button" aria-label="Export XLSX" title="Export XLSX" disabled={!canExport} onClick={onExport}><Download size={15} aria-hidden="true"/><span>Export XLSX</span></button></div>}
+      {!materials && <div className="nbc-project-actions"><button type="button" className="btn-secondary nbc-page-action" disabled={!canExport} onClick={onExport}><FileDown size={14} aria-hidden="true"/>Export XLSX</button></div>}
       {materials && actionsRef && <div className="nbc-project-actions" ref={actionsRef}/>}
     </header>
     <nav className="view-tabs nbc-tabs" aria-label="Project views">{tabs.map(([key, label]) => <Link className="view-tab" key={key} aria-current={key === view || key === 'activities' && view === 'issues' ? 'page' : undefined} to={`/projects-progress/${project.id}/${key}`}>{label}</Link>)}</nav>

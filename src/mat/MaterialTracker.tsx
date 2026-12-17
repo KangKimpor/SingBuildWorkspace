@@ -198,7 +198,7 @@ function MaterialList({ pkg, actionsSlot }: { pkg: Pkg; actionsSlot?: HTMLElemen
 function WorkbookExport({ pkg, state, onDone }: { pkg: Pkg; state: MatState; onDone: (note: ExportNote | null) => void }) {
   const [open, setOpen] = useState(false)
   return <>
-    <button type="button" className="btn-secondary mat-export" aria-haspopup="dialog" onClick={() => { onDone(null); setOpen(true) }}>
+    <button type="button" className="btn-secondary nbc-page-action mat-export" aria-haspopup="dialog" onClick={() => { onDone(null); setOpen(true) }}>
       <FileDown size={14} aria-hidden="true"/>Export to workbook
     </button>
     {open && <WorkbookExportDialog pkg={pkg} state={state} onDone={onDone} onClose={() => setOpen(false)}/>}
