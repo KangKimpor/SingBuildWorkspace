@@ -168,9 +168,12 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 820, height: 118
   await page.screenshot({ path: `test-results/nbc-update-${viewport.width}-${theme}.png`, fullPage: true })
   await page.getByRole('button', { name: 'Expand editor', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Collapse editor' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.nbc-tabs')).toBeHidden()
+  // Expanded keeps the project tabs and header actions in one bar; only the title block goes (D-152).
+  await expect(page.locator('.nbc-tabs')).toBeVisible()
+  await expect(page.locator('.nbc-project-header > :not(.nbc-project-actions)').first()).toBeHidden()
   const expandedTable = await page.locator('.nbc-update .nbc-wbs-scroll').boundingBox()
-  expect(expandedTable!.height).toBeGreaterThan(table!.height + 80)
+  // The tab bar stays when expanded (D-152), so the gain is smaller on short screens; the table never shrinks.
+  expect(expandedTable!.height).toBeGreaterThanOrEqual(table!.height)
   expect(expandedTable!.width).toBeGreaterThan(viewport.width - 60)
   await expect(page.getByLabel('This week % for 1.6.1.2')).toHaveValue('45.25')
   await page.getByRole('button', { name: 'Confirm update', exact: true }).click()
@@ -184,7 +187,7 @@ for (const viewport of [{ width: 1920, height: 1080 }, { width: 820, height: 118
   await page.goto('/projects-progress/nbc-bp03/activities')
   await page.getByLabel('Search activity').fill('Install')
   await page.getByRole('button', { name: 'Expand editor', exact: true }).click()
-  await expect(page.locator('.nbc-tabs')).toBeHidden()
+  await expect(page.locator('.nbc-tabs')).toBeVisible()
   await expect(page.getByLabel('Search activity')).toHaveValue('Install')
   await expect(page.locator('tr[data-wbs="1.6.1.2"]')).toBeVisible()
   const progressTable = await page.locator('.nbc-activities .nbc-wbs-scroll').boundingBox()

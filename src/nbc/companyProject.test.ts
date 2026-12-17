@@ -15,6 +15,7 @@ describe('company projects (D-141)', () => {
     expect(materialPackage({ id: 'chamkarmon', materials: 'chamkarmon' })).toBe('chamkarmon')
     expect(materialPackage({ id: 'personal-1' })).toBeNull()
     expect(workbookPackage('bp04')).toBe(true)
-    expect(workbookPackage('chamkarmon')).toBe(false)
+    expect(workbookPackage('chamkarmon')).toBe(true)
+    expect(workbookPackage('elsewhere')).toBe(false)
   })
 })

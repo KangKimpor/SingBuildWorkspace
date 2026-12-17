@@ -95,7 +95,7 @@ test('Progress tab lists projects and opens one', async ({ page }) => {
   await expect(page.locator('.nbc-project-header')).toHaveCount(0)
   await expect(page.locator('.nbc-tabs')).toHaveCount(0)
   await page.locator('.ptopbar').getByRole('button', { name: 'Project actions' }).tap()
-  await expect(page.getByRole('button', { name: 'Export XLSX' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Export to workbook' })).toBeEnabled()
   await page.keyboard.press('Escape')
   await page.locator('.ptopbar').getByRole('link', { name: 'Back' }).tap()
   await expect(page).toHaveURL(/\/projects-progress$/)

@@ -1359,16 +1359,16 @@ test('switching owner asks for confirmation before saving', async () => {
   const pop = await screen.findByRole('dialog', { name: 'Change owner' })
 
   // Picking a different owner asks to confirm instead of saving immediately.
-  fireEvent.click(within(pop).getByRole('button', { name: 'EangKheng' }))
+  fireEvent.click(within(pop).getByRole('button', { name: 'Eangkheng' }))
   expect(saveFields).not.toHaveBeenCalled()
   const confirm = within(pop).getByRole('group', { name: 'Switch owner?' })
   expect(confirm).toHaveTextContent('Sitha')
-  expect(confirm).toHaveTextContent('EangKheng')
+  expect(confirm).toHaveTextContent('Eangkheng')
 
   // Cancel returns to the owner list without saving.
   fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
   expect(saveFields).not.toHaveBeenCalled()
-  expect(within(pop).getByRole('button', { name: 'EangKheng' })).toBeInTheDocument()
+  expect(within(pop).getByRole('button', { name: 'Eangkheng' })).toBeInTheDocument()
 
   // Clicking the current owner closes without saving or confirming.
   fireEvent.click(within(pop).getByRole('button', { name: 'Sitha' }))
@@ -1378,9 +1378,9 @@ test('switching owner asks for confirmation before saving', async () => {
   // Confirming switches the owner.
   fireEvent.click(within(panel).getByRole('button', { name: 'Owner: Sitha. Change' }))
   const pop2 = await screen.findByRole('dialog', { name: 'Change owner' })
-  fireEvent.click(within(pop2).getByRole('button', { name: 'EangKheng' }))
+  fireEvent.click(within(pop2).getByRole('button', { name: 'Eangkheng' }))
   fireEvent.click(within(pop2).getByRole('button', { name: 'Switch owner' }))
-  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { pic: 'EangKheng' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { pic: 'Eangkheng' }))
   expect(screen.queryByRole('dialog', { name: 'Change owner' })).toBeNull()
 })
 

@@ -53,8 +53,8 @@ export function WorkbookExportDialog({ pkg, state, onDone, onClose }: {
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const name = pkg.toUpperCase()
-  const sheets = pkg === 'bp02' ? 'ID Material' : 'ID and MEP Material'
+  const name = pkg === 'chamkarmon' ? 'Chamkarmon' : pkg.toUpperCase()
+  const sheets = pkg === 'chamkarmon' ? 'Material Master' : pkg === 'bp02' ? 'ID Material' : 'ID and MEP Material'
   const changed = useMemo(() => changedCells(state.items.filter((i) => i.kind === 'item'), state.remarks, state.week).size, [state])
   const thisWeek = state.week === openWeek()
   const weekLabel = useMemo(() => { try { reportingBlock(state.week); return shortWeek(state.week, addDays(state.week, 6)) } catch { return state.week } }, [state.week])

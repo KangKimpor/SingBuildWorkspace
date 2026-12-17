@@ -18,7 +18,7 @@ export function PhoneProject({ project, weekText, onExport, children }: PhonePro
       <GlassPopover label="Project actions" open={menu} onOpenChange={setMenu}
         trigger={<button type="button" className="ibtn" aria-label="Project actions"><MoreHorizontal size={22} strokeWidth={1.75} aria-hidden="true"/></button>}>
         <div className="ph-menu">
-          <button type="button" onClick={() => { setMenu(false); onExport() }}><Download size={20} strokeWidth={1.75} aria-hidden="true"/>Export XLSX</button>
+          <button type="button" onClick={() => { setMenu(false); onExport() }}><Download size={20} strokeWidth={1.75} aria-hidden="true"/>Export to workbook</button>
         </div>
       </GlassPopover>
     )

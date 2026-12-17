@@ -5,8 +5,11 @@ export type Sheet = 'id' | 'mep' | 'review' | 'changelog'
 export const projectPackage = (projectId: string): Pkg | null => (/(?:^|-)(bp0[234])$/.exec(projectId)?.[1] as Pkg | undefined) ?? null
 /** A company project's material list: the package it names, else the one its id gives (BP02 to BP04). */
 export const materialPackage = (project: { id: string; materials?: string }): Pkg | null => project.materials || projectPackage(project.id)
-/** Packages imported from a client workbook, which "Export to workbook" writes back into. Lists added in the app have none. */
-export const workbookPackage = (pkg: Pkg) => /^bp0[234]$/.test(pkg)
+/** Packages imported from a client workbook, which "Export to workbook" writes back into: the BP workbooks and Chamkarmon's
+ * Material and Joinery Tracker (D-152). Other lists added in the app have none. */
+export const workbookPackage = (pkg: Pkg) => /^bp0[234]$/.test(pkg) || pkg === 'chamkarmon'
+/** A material sheet as the package's workbook names it: Chamkarmon's one sheet is its "Material Master". */
+export const sheetLabel = (pkg: Pkg, sheet: 'id' | 'mep') => sheet === 'mep' ? 'MEP Material' : pkg === 'chamkarmon' ? 'Material Master' : 'ID Material'
 export type Team = 'pm' | 'purchase'
 export const remarkKey = (itemId: string, team: Team, week: string) => `${itemId}:${team}:${week}`
 export const QTY_CELLS = ['total', 'po', 'shd', 'onsite', 'remaining'] as const

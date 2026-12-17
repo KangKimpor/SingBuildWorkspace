@@ -41,7 +41,7 @@ for (const real of [false, true]) test(`both projects persist isolated drafts, c
     await page.getByRole('button', { name: 'Expand Tola', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Actions for Tola This week', exact: true })).toBeVisible()
     if (real && data.project.id === 'nbc-bp04') {
-      await page.getByRole('button', { name: 'Export XLSX', exact: true }).click()
+      await page.getByRole('button', { name: 'Export to workbook', exact: true }).click()
       await page.getByLabel('Weekly report template').setInputFiles('.private/nbc-bp04/template.xlsx')
       const download = page.waitForEvent('download')
       await page.getByRole('dialog').getByRole('button', { name: 'Export XLSX', exact: true }).click()

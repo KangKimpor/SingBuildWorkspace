@@ -41,7 +41,7 @@ function value(xml: string, address: string) {
   return Number(cell?.match(/<v>([^<]*)<\/v>/)?.[1])
 }
 
-test('right-click reports a linked issue, cancel is harmless and the issue badge stays read-only', async ({ page }) => {
+test('right-click reports a linked issue, cancel is harmless and no badge shows while issues are parked', async ({ page }) => {
   await setup(page); await page.goto('/projects-progress/nbc-bp03/activities')
   const row = page.locator('tr[data-wbs="1.6.1.2"]')
   await row.click({ button: 'right' })
@@ -60,8 +60,8 @@ test('right-click reports a linked issue, cancel is harmless and the issue badge
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('kw-workspace-v1')!))
   expect(state.tasks[0]).toMatchObject({ title: 'Damaged board delivery', projectId: 'nbc-bp03', nbcActivityId: 'nbc:1.6.1.2', labels: ['Issue'] })
   expect(state.nbc_activities).toEqual(fixtureActivities())
-  await expect(page.locator('tr[data-wbs="1.6.1.2"] .nbc-pill')).toHaveText('1 issue')
-  await expect(page.locator('tr[data-wbs="1.6.1.2"] a.nbc-pill')).toHaveCount(0)
+  // The issues view is parked (src/nbc/features.ts), so rows show no issue badge until it comes back.
+  await expect(page.locator('tr[data-wbs="1.6.1.2"] .nbc-pill')).toHaveCount(0)
   await page.goto('/projects-progress/nbc-bp03/issues')
   await expect(page).toHaveURL(/\/activities$/)
 })
@@ -90,7 +90,7 @@ test('saving an export template upgrades existing local storage without losing r
   }
   }))
   await setup(page); await page.goto('/projects-progress/nbc-bp03/overview')
-  await page.getByRole('button', { name: 'Export XLSX', exact: true }).click()
+  await page.getByRole('button', { name: 'Export to workbook', exact: true }).click()
   await page.getByLabel('Weekly report template').setInputFiles({ name: 'NBC-template.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(fixtureTemplate()) })
   await expect(page.getByRole('dialog').getByText('NBC-template.xlsx')).toBeVisible()
   const preserved = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {
@@ -108,7 +108,7 @@ test('saving an export template upgrades existing local storage without losing r
 for (const mobile of [false, true]) test(`weekly XLSX exports confirmed snapshots and remembers the private template${mobile ? ' on mobile' : ''}`, async ({ page }, testInfo) => {
   if (mobile) await page.setViewportSize({ width: 390, height: 844 })
   // On a phone Export sits in the top bar's "⋯" menu.
-  const openExport = async () => { if (mobile) await page.getByRole('button', { name: 'Project actions', exact: true }).click(); await page.getByRole('button', { name: 'Export XLSX', exact: true }).click() }
+  const openExport = async () => { if (mobile) await page.getByRole('button', { name: 'Project actions', exact: true }).click(); await page.getByRole('button', { name: 'Export to workbook', exact: true }).click() }
   await setup(page, history()); await page.goto('/projects-progress/nbc-bp03/overview')
   await openExport()
   const dialog = page.getByRole('dialog')
@@ -139,7 +139,7 @@ test('actual private client template exports all BOQ rows in the browser', async
     state = transitionSubmission(state, id, 'confirm', 'guest', new Date('2026-10-27T07:05:00Z'))
   }
   await setup(page, state)
-  await page.goto('/projects-progress/nbc-bp03/overview'); await page.getByRole('button', { name: 'Export XLSX', exact: true }).click()
+  await page.goto('/projects-progress/nbc-bp03/overview'); await page.getByRole('button', { name: 'Export to workbook', exact: true }).click()
   await page.getByLabel('Weekly report template').setInputFiles(process.env.NBC_EXPORT_TEMPLATE!)
   await expect(page.getByRole('dialog').getByText(basename(process.env.NBC_EXPORT_TEMPLATE!))).toBeVisible()
   const file = await exportFile(page), files = unzipSync(file.bytes), xml = strFromU8(files['xl/worksheets/sheet1.xml']!)

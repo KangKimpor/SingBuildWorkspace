@@ -115,8 +115,11 @@ html[data-mat] .canvas { padding-block: 0; }
   padding: var(--space-12) var(--space-16);
   background: var(--bg-canvas);
 }
-.mat-page[data-expanded] > .mat-heading { display: none; }
-html[data-mat-expanded] .nbc-project > :is(.nbc-project-header, .nbc-tabs) { display: none; }
+/* Inside a project the whole frame goes full screen instead, so the project tabs and the header actions stay usable (nbc.css). */
+html[data-mat-expanded] .nbc-project.workspace-surface {
+  position: fixed; inset: 0; z-index: 35; height: 100dvh; max-width: none; padding: var(--space-12) var(--space-16); background: var(--bg-canvas);
+}
+html[data-mat-expanded] .nbc-project > .mat-page[data-expanded] { position: static; inset: auto; z-index: auto; height: auto; padding: 0; background: none; }
 html[data-mat-expanded] .sidebar-slot,
 html[data-mat-expanded] .topbar { visibility: hidden; }
 @media (max-width: 900px) { .mat-expand-label { display: none; } }

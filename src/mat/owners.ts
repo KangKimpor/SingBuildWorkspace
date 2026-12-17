@@ -4,7 +4,10 @@
  */
 export const ownerKey = (name: string) => name.trim().replace(/\s+/g, '').toLowerCase()
 
-/** Maps every spelling's key to its person's display name: the most used spelling, then the first alphabetically. */
+/** People whose name the team writes one way, whatever spelling the workbook uses most: shown as given here. */
+const PREFERRED: ReadonlyMap<string, string> = new Map([['hongsrun', 'Hongsrun'], ['eangkheng', 'Eangkheng']])
+
+/** Maps every spelling's key to its person's display name: the preferred spelling, else the most used, then the first alphabetically. */
 export function canonicalOwners(names: Iterable<string>): Map<string, string> {
   const counts = new Map<string, Map<string, number>>()
   for (const raw of names) {
@@ -18,7 +21,7 @@ export function canonicalOwners(names: Iterable<string>): Map<string, string> {
   const out = new Map<string, string>()
   for (const [key, spellings] of counts) {
     const best = [...spellings].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]!
-    out.set(key, best[0])
+    out.set(key, PREFERRED.get(key) ?? best[0])
   }
   return out
 }

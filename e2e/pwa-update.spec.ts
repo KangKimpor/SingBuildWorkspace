@@ -4,11 +4,16 @@ import path from 'node:path'
 import { expect, test } from './workspace-test'
 
 declare global {
-  interface Window { workerRegistrationPaints: string[]; workerRegistrationHasWorkspace: boolean }
+  interface Window { workerRegistrationPaints: string[]; workerRegistrationHasWorkspace: boolean; skipUpdateCooldown: () => void }
 }
 
 test('first install is offline-ready and later updates apply automatically', async ({ page }) => {
   await page.addInitScript(() => {
+    // Update checks wait 60 s after the last one (D-133); let the test move the page's clock past that cooldown.
+    const now = Date.now.bind(Date)
+    let offset = 0
+    Date.now = () => now() + offset
+    window.skipUpdateCooldown = () => { offset += 61_000 }
     const register = ServiceWorkerContainer.prototype.register
     ServiceWorkerContainer.prototype.register = function (...args) {
       window.workerRegistrationPaints = performance.getEntriesByType('paint').map((entry) => entry.name)
@@ -50,9 +55,13 @@ test('first install is offline-ready and later updates apply automatically', asy
     for (let attempt = 0; attempt < 2; attempt++) {
       revision++
       const reloaded = page.waitForEvent('domcontentloaded')
-      // Returning to an open desktop app or reconnecting must discover deployments.
-      await page.evaluate((event) => window.dispatchEvent(new Event(event)), attempt === 0 ? 'focus' : 'online')
-      await expect(page.getByText('Update ready. Reloading automatically…', { exact: true })).toBeVisible()
+      // Returning to an open app or reconnecting must discover deployments (once the check cooldown has passed).
+      await page.evaluate((event) => {
+        window.skipUpdateCooldown()
+        if (event === 'online') window.dispatchEvent(new Event('online'))
+        else document.dispatchEvent(new Event('visibilitychange'))
+      }, attempt === 0 ? 'visibilitychange' : 'online')
+      await expect(page.getByRole('status').filter({ hasText: 'Update ready' })).toContainText('Reloading automatically…')
       expect(loads).toBe(attempt)
       // The notice is visible while the new worker activates, then the tab reloads itself.
       await reloaded
