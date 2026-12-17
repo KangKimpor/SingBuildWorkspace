@@ -120,9 +120,9 @@ function worst(pkg: Pkg, week: string): MatPackage {
     }, [1, 0, 0, 0], { images: { image: [PHOTO[0]!], sample: [PHOTO[1]!, PHOTO[2]!] } }, { updatedAt: `${ago(35)}T02:00:00Z`, updatedBy: 'u-long' })
     items.push(late)
     remarks.push({ itemId: late.id, team: 'pm', weekStart: week, body: 'Chased the supplier twice; PO on hold until the revised quote arrives.', updatedBy: 'u-long' })
-    // Under review: approval expected from the submission date, already overdue by a few days.
+    // Under review: approval plan already overdue by a few days.
     items.push(item(pkg, sheet, {
-      no: '7.2.8.2.2', code: `${pre}-TL-05`, description: 'Concealed door closer', pic: 'Đặng Thị Ngọc Hân', msStatus: 'Under Review', msActual: ago(17), unit: 'nr',
+      no: '7.2.8.2.2', code: `${pre}-TL-05`, description: 'Concealed door closer', pic: 'Đặng Thị Ngọc Hân', msStatus: 'Under Review', msActual: ago(17), msApprovedPlan: ago(3), unit: 'nr',
     }, [3, 0, 0, 0], { images: { image: [PHOTO[2]!] } }))
     // Due today, and due in 3 days.
     items.push(item(pkg, sheet, { no: '7.2.8.2.3', code: `${pre}-TL-06`, description: 'Floor spring', pic: 'dara', msStatus: 'Not Yet Submit', msPlan: ago(0), unit: 'nr' }, [2, 0, 0, 0]))

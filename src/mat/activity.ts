@@ -20,6 +20,7 @@ function fmtDate(iso: string): string {
 export const FIELD_NAMES: Partial<Record<string, string>> = {
   msPlan: 'submission plan date',
   msActual: 'submission date',
+  msApprovedPlan: 'approval plan date',
   msApproved: 'approval date',
   msStatus: 'submission status',
   ssPlan: 'sample plan date',

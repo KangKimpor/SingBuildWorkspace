@@ -29,9 +29,10 @@ export type ColKey = 'no' | 'pic' | 'bp02' | 'code' | 'description' | 'location'
   | 'poPlan' | 'poActual' | 'arrPlan' | 'arrActual' | 'procRemarks' | 'unit' | 'lastUpdated'
   /** The workbook's PM Team Remarks as imported (BP02 fills it). In the app they are PM notes, so this is not editable. */
   | 'pmRemarks'
-  /** App-only plan dates (D-88, D-89): when production should start and finish and when the goods should ship. The workbook has
-   * no column for them. They belong to a material delivered in one batch; split into batches, each batch carries its own. */
-  | 'startPlan' | 'prodPlan' | 'shipPlan'
+  /** App-only plan dates (D-88, D-89, D-156): when approval is planned, when production should start and finish, and when the
+   * goods should ship. The workbook has no column for them. Production/shipping plans belong to a material delivered in one
+   * batch; split into batches, each batch carries its own. */
+  | 'msApprovedPlan' | 'startPlan' | 'prodPlan' | 'shipPlan'
 
 export const SOURCE_COLS = ['no', 'code', 'description', 'pic', 'bp02', 'location', 'spec', 'brand', 'source'] as const
 export const MS_STATUS_OPTIONS = [

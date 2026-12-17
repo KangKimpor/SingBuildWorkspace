@@ -32,10 +32,15 @@ test('the stage follows the furthest step the workbook shows', () => {
   expect(stageOf(item({}, [10, 10, 10]))).toBe('onsite')
 })
 
-test('the next step is due from its plan column, approval 14 days after submission', () => {
-  expect(nextOf(item({ msPlan: '2026-11-20' }), '2026-11-25')).toMatchObject({ label: 'Submit material', diff: -5 })
-  expect(nextOf(item({ msActual: '2026-11-20' }), '2026-11-25')).toMatchObject({ label: 'Get approval', date: '2026-12-04', diff: 9 })
+test('the next step is due from its plan column, with approval using its own approval plan date (D-156)', () => {
+  expect(nextOf(item({ msPlan: '2026-11-20' }), '2026-11-25')).toMatchObject({ label: 'Submit material', date: '2026-11-20', diff: -5, expected: false })
+  expect(nextOf(item({ msApprovedPlan: '2026-12-04' }), '2026-11-25')).toMatchObject({ label: 'Submit material', date: '2026-12-04', diff: 9, expected: false })
+  expect(nextOf(item({ msActual: '2026-11-20' }), '2026-11-25')).toMatchObject({ label: 'Get approval', date: null, diff: null, expected: false })
+  expect(nextOf(item({ msActual: '2026-11-20', msApprovedPlan: '2026-12-04' }), '2026-11-25')).toMatchObject({ label: 'Get approval', date: '2026-12-04', diff: 9, expected: false })
   expect(nextOf(item({}, [10, 10, 10]), '2026-11-25')).toMatchObject({ label: 'Complete', done: true, diff: null })
+  const stones = stonesOf(item({ msActual: '2026-11-20', msApprovedPlan: '2026-12-04' }), '2026-11-25')
+  expect(stones.find((s) => s.key === 'submitted')?.planAt).toBeNull()
+  expect(stones.find((s) => s.key === 'approved')?.planAt).toEqual({ col: 'msApprovedPlan' })
 })
 
 test('moving to a stage keeps earlier dates, stamps missing ones and clears later steps', () => {
@@ -96,6 +101,7 @@ test('activity entries read as plain sentences and hide internal percentage nois
   expect(describeLog(log('fields', { msStatus: 'Approved', msApproved: '2026-11-25' }))).toBe('moved submission to Approved')
   expect(describeLog(log('fields', { onsite: 40, arrActual: '2026-11-25' }))).toBe('set on-site quantity to 40')
   expect(describeLog(log('fields', { msPlan: '2026-12-01' }))).toBe('set submission plan date to 1 Dec 2026')
+  expect(describeLog(log('fields', { msApprovedPlan: '2026-12-30' }))).toBe('set approval plan date to 30 Dec 2026')
   expect(describeLog(log('fields', { brand: null }))).toBe('cleared brand')
   expect(describeLog(log('fields', { mark: 'omit' }))).toBe('omitted this material')
   expect(describeLog(log('fields', { _created: true, description: 'Tile' }))).toBe('added this material')

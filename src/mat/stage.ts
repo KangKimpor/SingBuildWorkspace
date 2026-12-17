@@ -262,21 +262,21 @@ export function stageOf(item: MatItem): StageId {
   return proc === 'none' ? submissionOf(item) : proc
 }
 
-/** `expected`: the date is derived (approval 14 days after submission), not a plan column. */
+/** `expected`: the date is derived (sample approval 14 days after sample submission), not a plan column. */
 export interface NextStep { label: string; date: string | null; diff: number | null; done: boolean; expected: boolean }
 const NEXT = new WeakMap<MatItem, { today: string; next: NextStep }>()
 /**
  * What has to happen next and when it is due (D-89): the timeline's current step, leaving out the sample (it runs beside the
  * main flow) and, once the order is placed, submission steps nobody recorded. A step with no plan date of its own is due by the
- * next plan date in its batch (production start by the production finish plan, and so on, down to the arrival plan), so the Late
- * and Due counts do not wait for every date to be entered.
+ * next plan date in its track (submission by the approval plan, production start by the production finish plan, and so on, down
+ * to the arrival plan), so the Late and Due counts do not wait for every date to be entered.
  */
 export function nextOf(item: MatItem, today: string): NextStep {
   const hit = NEXT.get(item)
   if (hit && hit.today === today) return hit.next
   const cur = mainStone(stonesOf(item, today))
   const next: NextStep = cur
-    ? { label: cur.todo, date: cur.due || null, diff: cur.due ? days(cur.due, today) : null, done: false, expected: cur.key === 'approved' }
+    ? { label: cur.todo, date: cur.due || null, diff: cur.due ? days(cur.due, today) : null, done: false, expected: !!cur.expected }
     : { label: 'Complete', date: null, diff: null, done: true, expected: false }
   NEXT.set(item, { today, next })
   return next
@@ -845,7 +845,7 @@ export interface Stone {
   doneAt: DateTarget | null
   batch?: { id: string; index: number; count: number; step: BatchStep; stored: boolean; stage: BatchProc }
   /** The real date it was reached, when there is one; `note` holds workbook text such as "TBC" in that column. */
-  date: string; note: string; done: boolean; late: boolean; skipped: boolean; sub?: string
+  date: string; note: string; done: boolean; late: boolean; skipped: boolean; expected?: boolean; sub?: string
 }
 type StoneInput = Omit<Stone, 'done' | 'late' | 'skipped' | 'due' | 'date' | 'note'> & { reached: boolean; skip: boolean; keepOpen?: boolean; due?: string; date?: string; note?: string }
 const STONES = new WeakMap<MatItem, { today: string; stones: Stone[] }>()
@@ -854,7 +854,8 @@ export function stonesOf(item: MatItem, today: string): Stone[] {
   if (hit && hit.today === today) return hit.stones
   const iso = (key: EditableColKey) => date(item, key) ?? ''
   const raw = (key: EditableColKey) => { const v = text(item, key); return v && !isIsoDate(effectiveCol(item, key)) ? v : '' }
-  const sub = submissionOf(item), proc = procurementOf(item), submitted = iso('msActual'), noSub = sub === 'notreq'
+  const sub = submissionOf(item), proc = procurementOf(item), noSub = sub === 'notreq'
+  const subPlan = iso('msPlan'), approvalPlan = iso('msApprovedPlan')
   const sampleSent = iso('ssActual'), sampleApproved = !!iso('ssApproved') || /^approved/i.test(raw('ssApproved')), noSample = sampleSkipped(item)
   const out: Stone[] = []
   const add = ({ reached, skip, keepOpen, ...s }: StoneInput) => {
@@ -863,10 +864,10 @@ export function stonesOf(item: MatItem, today: string): Stone[] {
     const done = keepOpen ? false : (!!date || reached), skipped = skip && !done, due = s.due ?? s.plan
     out.push({ ...s, due, date, note: skipped ? '' : s.note ?? (colAt ? raw(colAt) : ''), done, skipped, late: !done && !skipped && !!due && days(due, today) < 0 })
   }
-  add({ key: 'submitted', group: 'submission', title: 'Material submitted', todo: 'Submit material', plan: iso('msPlan'), planAt: { col: 'msPlan' }, doneAt: { col: 'msActual' }, reached: sub !== 'notsub' && !noSub, skip: noSub })
-  add({ key: 'approved', group: 'submission', title: 'Material approved', todo: sub === 'revise' ? 'Resubmit' : 'Get approval', plan: submitted ? addDaysIso(submitted, sub === 'revise' ? 10 : 14) : '', planAt: null, doneAt: { col: 'msApproved' }, reached: sub === 'approved', skip: noSub, sub: text(item, 'msStatus') })
+  add({ key: 'submitted', group: 'submission', title: 'Material submitted', todo: 'Submit material', plan: subPlan, due: subPlan || approvalPlan, planAt: null, doneAt: { col: 'msActual' }, reached: sub !== 'notsub' && !noSub, skip: noSub })
+  add({ key: 'approved', group: 'submission', title: 'Material approved', todo: sub === 'revise' ? 'Resubmit' : 'Get approval', plan: approvalPlan, planAt: { col: 'msApprovedPlan' }, doneAt: { col: 'msApproved' }, reached: sub === 'approved', skip: noSub, sub: text(item, 'msStatus') })
   add({ key: 'sampleSub', group: 'sample', title: 'Sample submitted', todo: 'Submit sample', plan: iso('ssPlan'), planAt: { col: 'ssPlan' }, doneAt: { col: 'ssActual' }, reached: !!sampleSent || sampleApproved, skip: noSample })
-  add({ key: 'sample', group: 'sample', title: 'Sample approved', todo: 'Get sample approved', plan: sampleSent ? addDaysIso(sampleSent, 14) : '', planAt: null, doneAt: { col: 'ssApproved' }, reached: sampleApproved, skip: noSample })
+  add({ key: 'sample', group: 'sample', title: 'Sample approved', todo: 'Get sample approved', plan: sampleSent ? addDaysIso(sampleSent, 14) : '', planAt: null, doneAt: { col: 'ssApproved' }, reached: sampleApproved, skip: noSample, expected: true })
   add({ key: 'ordered', group: 'order', title: 'Order placed', todo: 'Place order', plan: iso('poPlan'), planAt: { col: 'poPlan' }, doneAt: { col: 'poActual' }, reached: proc !== 'none', skip: false })
   const { batches, stored } = batchesOf(item), count = batches.length
   batches.forEach((b, index) => BATCH_STEPS.forEach((st, si) => {

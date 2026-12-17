@@ -1177,10 +1177,15 @@ test('sections, locations and categories offer no delete (D-113)', async () => {
 })
 
 test('clearing a date offers Undo above the popover, which stays open (D-113)', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    section('s1', 1, 'Wall Finishing'),
+    material('x1', 2, 'XX-01', 4, { edits: { msApprovedPlan: '2026-12-30' } }),
+    material('x2', 3, 'XX-02', 0),
+  ]))
   open()
   fireEvent.click(within(await row('XX-01')).getByRole('button', { name: /^Submission: / }))
   const pop = await screen.findByRole('dialog', { name: 'Change submission stage' })
-  fireEvent.click(within(pop).getByRole('button', { name: 'Clear Material submitted plan date' }))
+  fireEvent.click(within(pop).getByRole('button', { name: 'Clear Material approved plan date' }))
   const toast = (await screen.findByText('Plan date cleared')).closest('.mi-toast') as HTMLElement
   expect(toast.parentElement).toBe(document.body)
   const undo = within(toast).getByRole('button', { name: 'Undo' })
@@ -1210,15 +1215,71 @@ test('"Set plan date" on the timeline opens the status selector on the missing d
   expect(screen.getByRole('dialog', { name: 'Change procurement stage' })).toBeInTheDocument()
 })
 
-test('"Set plan date" for a material not yet submitted opens Submission on its plan date (D-113)', async () => {
+test('"Set plan date" for a material not yet submitted opens Submission on the approval plan date (D-113, D-156)', async () => {
   vi.mocked(fetchPackage).mockResolvedValue(load([
     section('s1', 1, 'Wall Finishing'),
     material('x1', 2, 'XX-01', 0, { data: { ...material('x1', 2, 'XX-01', 0).data, cols: { code: 'XX-01', description: 'Sample panel XX-01', msStatus: 'Not Yet Submit' } } }),
   ]))
   open()
-  fireEvent.click(within(await row('XX-01')).getByRole('button', { name: 'Set plan date: Submit material' }))
+  const first = await row('XX-01')
+  fireEvent.click(within(first).getByRole('button', { name: 'Set plan date: Submit material' }))
   const sub = await screen.findByRole('dialog', { name: 'Change submission stage' })
-  await waitFor(() => expect(within(sub).getByLabelText('Material submitted plan date')).toHaveFocus())
+  await waitFor(() => expect(within(sub).getByLabelText('Material approved plan date')).toHaveFocus())
+  fireEvent.change(within(sub).getByLabelText('Material approved plan date'), { target: { value: '2026-12-30' } })
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ msApprovedPlan: '2026-12-30' })))
+  expect(within(first).queryByRole('button', { name: /^Set plan date/ })).toBeNull()
+})
+
+test('Submission selector keeps Plan only on Approved, Actual on other statuses, and Get approval counts down to the approval plan date (D-156)', async () => {
+  const { addDaysIso, todayIso } = await import('./stage')
+  const today = todayIso()
+  const submittedOn = addDaysIso(today, -1)
+  const planOn = addDaysIso(today, 5)
+  vi.mocked(fetchPackage).mockResolvedValue(load([
+    section('s1', 1, 'Wall Finishing'),
+    material('x1', 2, 'XX-01', 0, {
+      data: {
+        ...material('x1', 2, 'XX-01', 0).data,
+        cols: { code: 'XX-01', description: 'Sample panel XX-01', msStatus: 'Under Review', msActual: submittedOn },
+      },
+    }),
+  ]))
+  open()
+  const first = await row('XX-01')
+
+  // Without an approval plan date, Get approval does not auto-count +14d Expected; it asks to set the plan date.
+  expect(within(first).getByRole('button', { name: 'Set plan date: Get approval' })).toBeInTheDocument()
+  fireEvent.click(within(first).getByRole('button', { name: /^Timeline:/ }))
+  const tlBefore = await screen.findByRole('dialog', { name: 'Timeline' })
+  expect(within(tlBefore).getByText('Get approval')).toBeInTheDocument()
+  expect(within(tlBefore).queryByText(/Expected/)).toBeNull()
+  expect(within(tlBefore).getAllByText('No plan date').length).toBeGreaterThan(0)
+  fireEvent.keyDown(document, { key: 'Escape' })
+
+  // Clicking Set plan date opens Submission focused on Approved's Plan box.
+  fireEvent.click(within(first).getByRole('button', { name: 'Set plan date: Get approval' }))
+  const sub = await screen.findByRole('dialog', { name: 'Change submission stage' })
+  const reviewRow = sub.querySelector('.mi-stagerow[data-stage="review"]') as HTMLElement
+  const approvedRow = sub.querySelector('.mi-stagerow[data-stage="approved"]') as HTMLElement
+  // Under review has Actual only (no Plan input); Approved has Plan input.
+  expect(within(reviewRow).queryByLabelText('Material submitted plan date')).toBeNull()
+  expect(within(reviewRow).getByLabelText('Material submitted actual date')).toHaveValue(submittedOn)
+  expect(within(approvedRow).getByLabelText('Material approved plan date')).toHaveFocus()
+  expect(within(approvedRow).queryByLabelText('Material approved actual date')).toBeNull()
+
+  // Setting the approval plan date saves msApprovedPlan and drives the Get approval countdown.
+  fireEvent.change(within(approvedRow).getByLabelText('Material approved plan date'), { target: { value: planOn } })
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({ msApprovedPlan: planOn })))
+  expect(within(first).queryByRole('button', { name: /^Set plan date/ })).toBeNull()
+  expect(within(first).getByText('In 5d')).toBeInTheDocument()
+
+  // Timeline popover now shows the countdown and Plan date (not Expected).
+  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.click(within(first).getByRole('button', { name: /^Timeline:/ }))
+  const tlAfter = await screen.findByRole('dialog', { name: 'Timeline' })
+  expect(within(tlAfter).getByText('In 5d')).toBeInTheDocument()
+  expect(within(tlAfter).queryByText(/Expected/)).toBeNull()
+  expect(within(tlAfter).getByText(/^Plan /)).toBeInTheDocument()
 })
 
 test('overview header bar shows renamed filters, collapsed stages toggle, and + Plan / + Actual placeholders (D-115)', async () => {

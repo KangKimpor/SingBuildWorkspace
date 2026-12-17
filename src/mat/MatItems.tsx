@@ -167,8 +167,8 @@ function Avatar({ name, large }: { name: string | null; large?: boolean }) {
   return <span className="mi-av" data-large={large || undefined} style={{ ['--h' as string]: hue(name) }} aria-hidden="true">{initials(name)}</span>
 }
 
-/** The words for a step's date: its own plan ("Planned"), the approval's 14 days ("Expected"), or a later step's plan ("Due"). */
-const dueWord = (s: Stone) => s.plan ? s.planAt ? 'Planned' : 'Expected' : 'Due'
+/** The words for a step's date: its own plan ("Planned"), the sample approval's 14 days ("Expected"), or a later step's plan ("Due"). */
+const dueWord = (s: Stone) => s.plan ? s.expected ? 'Expected' : 'Planned' : 'Due'
 /** A step's state in the panel's words: "139d overdue", "Plan 2 Dec", "Expected 23 Nov", "No plan date", or the date it was reached. */
 function stoneStatus(s: Stone, today: string): { text: string; tone?: 'late' | 'soon' | 'done' } {
   if (s.done) return { text: s.date ? shortDate(s.date) : 'Done', tone: 'done' }
@@ -895,9 +895,9 @@ interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones:
  * memoized Row and BoardCard skip re-rendering. Without it one stage change re-rendered every row (seconds on 1,000 rows).
  */
 const DERIVED = new WeakMap<MatItem, { today: string; d: Derived }>()
-/** The selector and date box that give a step its plan date. An approval has no plan of its own: it follows the date sent. */
+/** The selector and date box that give a step its plan date. Material submission shares Approved's plan box; sample approval follows sample sent. */
 function planTargetOf(s: Stone): PlanTarget {
-  const focus: StepFocus = s.planAt ? { key: s.key } : { key: s.group === 'sample' ? 'sampleSub' : 'submitted', actual: true }
+  const focus: StepFocus = s.planAt ? { key: s.key } : s.key === 'submitted' ? { key: 'approved' } : { key: 'sampleSub', actual: true }
   return s.group === 'submission' || s.group === 'sample' ? { type: 'sub', focus } : { type: 'proc', batchId: s.batch?.id, batchIndex: s.batch?.index, focus }
 }
 /** The list row's faint meta parts for quantities: "Qty 357 pcs · 276 on site"; empty when neither is set. */
@@ -1981,6 +1981,7 @@ function SubPop({ item, today, onSub, act, focus }: { item: MatItem; today: stri
     <StageHead title="Submission"/>
     {SUB_LISTED.map((id) => {
       const s = dated[id]
+      const warn = !!s && (due.has(s) || (id === 'approved' && !!dated.review && !dated.review.due && due.has(dated.review)))
       return <div key={id} className="mi-stagerow" data-stage={id}>
         <Opt on={id === current} autoFocus={id === current} onClick={() => {
           if (isSubBackward(current, id)) setBacking(id)
@@ -1989,7 +1990,7 @@ function SubPop({ item, today, onSub, act, focus }: { item: MatItem; today: stri
         }}>
           <span className="mi-opt-stage"><StagePill stage={id}/></span>
         </Opt>
-        <StepDates step={s?.skipped ? undefined : s} act={act} warn={!!s && due.has(s)} focus={focus}/>
+        <StepDates step={s?.skipped ? undefined : s} act={act} warn={warn} focus={focus}/>
       </div>
     })}
     <div className="mi-sample" role="group" aria-label="Sample">
@@ -3118,7 +3119,7 @@ const TimelineView = memo(function TimelineView({ item, today, omitted, variant 
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
   const unfold = (key: string) => setUnfolded((old) => { const n = new Set(old); if (!n.delete(key)) n.add(key); return n })
   const planText = (s: Stone, warn: boolean) => <span className="mi-tx-static" data-warn={warn || undefined}>
-    {s.plan ? `${s.planAt ? 'Plan' : 'Expected'} ${fullDate(s.plan)}` : s.due ? `Due ${fullDate(s.due)}` : 'No plan date'}
+    {s.plan ? `${s.expected ? 'Expected' : 'Plan'} ${fullDate(s.plan)}` : s.due ? `Due ${fullDate(s.due)}` : 'No plan date'}
   </span>
   return <div className="mi-tx" data-variant={variant}>
     {stoneGroups(stones).map((g) => {
@@ -3192,7 +3193,7 @@ const TimelineView = memo(function TimelineView({ item, today, omitted, variant 
                     {!isRevise && late === null && soon === null && <span className="mi-tx-chip" data-tone="now">Next</span>}
                   </>}
                 </span>
-                <span className="mi-tx-r">{planText(s, isNow && !s.plan && !!s.planAt)}</span>
+                <span className="mi-tx-r">{planText(s, isNow && !s.plan && (!!s.planAt || !s.due))}</span>
               </div>
             </li>
           })}

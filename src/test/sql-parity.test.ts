@@ -52,7 +52,7 @@ test('kw_private.mat_valid_field matches TypeScript Material field, mark, and ba
   const sqlEditableCols = new Set(colMatches.flatMap((m) => parseSqlQuotedList(m[1]!)))
   const tsEditableCols: Record<EditableColKey, true> = {
     no: true, code: true, pic: true, bp02: true, location: true, brand: true, source: true,
-    msPlan: true, msActual: true, msApproved: true, msStatus: true,
+    msPlan: true, msActual: true, msApprovedPlan: true, msApproved: true, msStatus: true,
     ssPlan: true, ssActual: true, ssApproved: true,
     poPlan: true, poActual: true, startPlan: true, prodPlan: true, shipPlan: true, arrPlan: true, arrActual: true, unit: true,
     description: true, spec: true, procRemarks: true,
