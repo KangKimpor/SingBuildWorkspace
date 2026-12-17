@@ -41,7 +41,7 @@ function value(xml: string, address: string) {
   return Number(cell?.match(/<v>([^<]*)<\/v>/)?.[1])
 }
 
-test('right-click reports a linked issue, cancel is harmless and the issue badge stays read-only', async ({ page }) => {
+test('right-click reports a linked issue, cancel is harmless and no badge shows while issues are parked', async ({ page }) => {
   await setup(page); await page.goto('/projects-progress/nbc-bp03/activities')
   const row = page.locator('tr[data-wbs="1.6.1.2"]')
   await row.click({ button: 'right' })
@@ -60,8 +60,8 @@ test('right-click reports a linked issue, cancel is harmless and the issue badge
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('kw-workspace-v1')!))
   expect(state.tasks[0]).toMatchObject({ title: 'Damaged board delivery', projectId: 'nbc-bp03', nbcActivityId: 'nbc:1.6.1.2', labels: ['Issue'] })
   expect(state.nbc_activities).toEqual(fixtureActivities())
-  await expect(page.locator('tr[data-wbs="1.6.1.2"] .nbc-pill')).toHaveText('1 issue')
-  await expect(page.locator('tr[data-wbs="1.6.1.2"] a.nbc-pill')).toHaveCount(0)
+  // The issues view is parked (src/nbc/features.ts), so rows show no issue badge until it comes back.
+  await expect(page.locator('tr[data-wbs="1.6.1.2"] .nbc-pill')).toHaveCount(0)
   await page.goto('/projects-progress/nbc-bp03/issues')
   await expect(page).toHaveURL(/\/activities$/)
 })

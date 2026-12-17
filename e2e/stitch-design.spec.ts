@@ -65,7 +65,7 @@ for (const width of [1280, 820, 393]) for (const theme of ['light'] as const) {
     } else {
       await expect(page.getByRole('button', { name: 'Open sidebar', exact: true })).toHaveCount(0)
       await expect(page.locator('.ptopbar')).toContainText('NBC BP03')
-      await expect(page.getByTestId('tabbar').getByRole('link')).toHaveCount(3)
+      await expect(page.getByTestId('tabbar').getByRole('link')).toHaveCount(4)
     }
     const phone = width < 768
     const nav = phone ? page.getByTestId('tabbar') : page.locator('.nbc-tabs')
