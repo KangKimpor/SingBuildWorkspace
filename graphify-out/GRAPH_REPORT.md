@@ -1,17 +1,17 @@
 # Graph Report - kimpor-workspace  (2026-12-17)
 
 ## Corpus Check
-- 589 files · ~864,567 words
+- 591 files · ~865,502 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 45 file(s) not represented in the graph (top: .css 32, .toml 5, (none) 5)
 
 ## Summary
-- 6976 nodes · 16851 edges · 304 communities (265 shown, 39 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 604 edges (avg confidence: 0.9)
+- 6978 nodes · 16850 edges · 305 communities (264 shown, 41 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 603 edges (avg confidence: 0.9)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7311d008`
+- Built from commit: `558132b9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -28,7 +28,7 @@
 - mat-import.py
 - Generate Report
 - run
-- AuthGate.tsx
+- main.tsx
 - .agents/skills/impeccable/scripts/live-browser.js
 - .claude/skills/impeccable/scripts/live-browser.js
 - nbc-bp03-db-check.mjs
@@ -117,7 +117,7 @@
 - Extract Flow
 - The Toolkit
 - Operate mode depth (and Read notes)
-- main.tsx
+- versionGate.ts
 - actOnAgentTarget
 - createLiveBrowserDomHelpers
 - createLiveBrowserSessionState
@@ -228,7 +228,7 @@
 - 20261202123205_material_tracker_delete.sql
 - .agents/skills/impeccable/reference/layout.md
 - .claude/skills/impeccable/reference/doctor.md
-- workbookColumns.ts
+- workbookExport.test.ts
 - vitest
 - UI-CONTRACT.md
 - normalize.ts
@@ -243,7 +243,6 @@
 - OverlayMap
 - Material List Tracker Implementation Plan
 - UpdateNotice.tsx
-- value
 - 20261217120000_chamkarmon_site_tracker.sql
 - n
 - SiteManpower
@@ -304,6 +303,8 @@
 10. `GlassSelect()` - 45 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `D-156 Chamkarmon dedicated Design Stage & Handover Stage sheets/tabs; unset floor cells default to 0% - December 17, 2026` --references--> `calcOverall()`  [INFERRED]
+  docs/DECISIONS.md → src/site/calc.ts
 - `D-35 Phone app overhaul: dedicated phone views below 768 px; calendar removed - November 13, 2026` --references--> `useUpdateDraft()`  [INFERRED]
   docs/DECISIONS.md → src/nbc/update/useUpdateDraft.ts
 - `D-43 Apple-style controls from the prototype on Project Progress, Update Progress and the Material list - November 19, 2026` --references--> `handlerColor()`  [INFERRED]
@@ -312,13 +313,11 @@
   docs/DECISIONS.md → src/shell/TopBar.tsx
 - `D-57 Material list: item-centric List and Board views, workbook kept as Sheet - November 26, 2026` --references--> `useMat()`  [INFERRED]
   docs/DECISIONS.md → src/mat/store.ts
-- `D-58 Material list activity: who changed what, and the logo opens the material list - November 26, 2026` --references--> `MatState`  [INFERRED]
-  docs/DECISIONS.md → src/mat/store.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (304 total, 39 thin omitted)
+## Communities (305 total, 41 thin omitted)
 
 ### Community 0 - "dependencies"
 Cohesion: 0.06
@@ -338,7 +337,7 @@ Nodes (20): kw_nbc_one_project, kw_nbc_open_period, kw_nbc_reporting_date, kw_pr
 
 ### Community 4 - "workbookExport.ts"
 Cohesion: 0.08
-Nodes (36): ATTR(), BP_LAYOUT, Cell, cellText(), columnLetter(), columnNumber(), DATE_ROLES, decode() (+28 more)
+Nodes (37): findColumns(), GROUPS, letter(), norm(), Role, TOP, ATTR(), BP_LAYOUT (+29 more)
 
 ### Community 5 - "Activities.tsx"
 Cohesion: 0.06
@@ -368,9 +367,9 @@ Nodes (15): 1. Accessibility (A11y), 2. Performance, 3. Theming, 4. Responsive D
 Cohesion: 0.12
 Nodes (4): change(), ImporterTest, rows(), run()
 
-### Community 12 - "AuthGate.tsx"
-Cohesion: 0.21
-Nodes (8): D-54 Minimal SingBuild sign-in gate - November 23, 2026, D-55 Apple-style centered Google-only sign-in screen - November 23, 2026, D-59 App-shell CSS back under its 15 KiB budget - November 26, 2026, D-59 follow-up: first paint for signed-out visitors, and the CI checks it unblocked, @supabase/supabase-js, AuthGate(), session, afterFirstPaint()
+### Community 12 - "main.tsx"
+Cohesion: 0.13
+Nodes (19): D-54 Minimal SingBuild sign-in gate - November 23, 2026, D-55 Apple-style centered Google-only sign-in screen - November 23, 2026, D-59 App-shell CSS back under its 15 KiB budget - November 26, 2026, D-59 follow-up: first paint for signed-out visitors, and the CI checks it unblocked, @supabase/supabase-js, App(), ActivityIndicator(), AuthGate() (+11 more)
 
 ### Community 13 - ".agents/skills/impeccable/scripts/live-browser.js"
 Cohesion: 0.03
@@ -434,7 +433,7 @@ Nodes (105): abortSvelteComponentInjection(), applyPlaceholderSizingStyles(), ap
 
 ### Community 28 - "AppShell.tsx"
 Cohesion: 0.02
-Nodes (116): D-03 Danger and success text colors, D-04 Light yellow palette color (SPEC §9 contrast fix), D-05 Specimen token labels use primary text, D-06 Tooling, D-07 Stitch supersedes the first Claude UI, D-08 Local UI milestone before backend acceptance, D-09 Initial blocks and task interaction, D-102 Material list: solid stage capsules, one column template, worst-case fixes - November 30, 2026 (+108 more)
+Nodes (117): D-03 Danger and success text colors, D-04 Light yellow palette color (SPEC §9 contrast fix), D-05 Specimen token labels use primary text, D-06 Tooling, D-07 Stitch supersedes the first Claude UI, D-08 Local UI milestone before backend acceptance, D-09 Initial blocks and task interaction, D-102 Material list: solid stage capsules, one column template, worst-case fixes - November 30, 2026 (+109 more)
 
 ### Community 29 - ".agents/skills/impeccable/scripts/modern-screenshot.umd.js"
 Cohesion: 0.09
@@ -457,8 +456,8 @@ Cohesion: 0.08
 Nodes (52): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), buildSteerProcessingDots(), buildSteerQueueHint(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat() (+44 more)
 
 ### Community 34 - "site/store.ts"
-Cohesion: 0.17
-Nodes (21): deleteSiteWeek(), fetchSiteTracker(), guestSeedPayload(), rpc(), saveSiteInfo(), saveSiteWeek(), createNextWeekDraft(), CHAMKARMON_SEED_TRACKER (+13 more)
+Cohesion: 0.19
+Nodes (22): deleteSiteWeek(), fetchSiteTracker(), guestSeedPayload(), rpc(), saveSiteInfo(), saveSiteWeek(), createNextWeekDraft(), previousWeekOf() (+14 more)
 
 ### Community 35 - "NbcProject.tsx"
 Cohesion: 0.05
@@ -549,8 +548,8 @@ Cohesion: 0.11
 Nodes (17): Animation Performance, Hard Rules, Initial Response, Operating Posture, Phase 1: Find what animates, Phase 2: Diagnose, Phase 3: Report, React: Don't Animate Through State (+9 more)
 
 ### Community 57 - "calc.ts"
-Cohesion: 0.12
-Nodes (25): ActivityCalc, calcCategory(), calcManpower(), calcSubgroup(), CategoryCalc, ContractualDatesCalc, excelAverage(), FloorCalc (+17 more)
+Cohesion: 0.13
+Nodes (23): ActivityCalc, calcCategory(), calcFloor(), calcSubgroup(), CategoryCalc, ContractualDatesCalc, excelAverage(), FloorCalc (+15 more)
 
 ### Community 58 - "useWorkspace"
 Cohesion: 0.07
@@ -621,8 +620,8 @@ Cohesion: 0.20
 Nodes (9): Cognitive Load Assessment, Cognitive Load Checklist, Critique rubric, Extraneous Load: Bad Design, Germane Load: Learning Effort, Heuristics Scoring Guide, Intrinsic Load: The Task Itself, The Working Memory Rule (+1 more)
 
 ### Community 75 - "errorReporting.ts"
-Cohesion: 0.14
-Nodes (25): Props, State, downloadWorkspaceBackup, AccountState, useAccount, captureClientError(), CaptureOptions, clearClientErrors() (+17 more)
+Cohesion: 0.16
+Nodes (23): Props, State, downloadWorkspaceBackup, captureClientError(), CaptureOptions, clearClientErrors(), ClientErrorKind, ClientErrorRecord (+15 more)
 
 ### Community 76 - "ExportWorkbook.tsx"
 Cohesion: 0.21
@@ -724,9 +723,9 @@ Nodes (20): Animate complex properties, Assess What "Extraordinary" Means Here, 
 Cohesion: 0.22
 Nodes (9): 1. The Wall of Options, 2. The Memory Bridge, 3. The Hidden Navigation, 4. The Jargon Barrier, 5. The Visual Noise Floor, 6. The Inconsistent Pattern, 7. The Multi-Task Demand, 8. The Context Switch (+1 more)
 
-### Community 102 - "main.tsx"
-Cohesion: 0.15
-Nodes (18): App(), ActivityIndicator(), checkAppVersion(), enforceLatestVersion(), EnforceOptions, fetchLatestVersion(), forceReloadLatest(), readGuard() (+10 more)
+### Community 102 - "versionGate.ts"
+Cohesion: 0.24
+Nodes (12): D-70 Always load the latest version on open/refresh and block outdated loads - November 26, 2026, registerUpdates(), checkAppVersion(), clearClientCaches(), enforceLatestVersion(), EnforceOptions, fetchLatestVersion(), forceReloadLatest() (+4 more)
 
 ### Community 103 - "actOnAgentTarget"
 Cohesion: 0.18
@@ -797,8 +796,8 @@ Cohesion: 0.23
 Nodes (12): public.kw_calendar_accounts, public.kw_calendar_tokens, public.kw_calendars, public.kw_events, public.kw_labels, public.kw_oauth_states, public.kw_pages, public.kw_profiles (+4 more)
 
 ### Community 120 - "site/workbookExport.ts"
-Cohesion: 0.20
-Nodes (17): sortWeeks(), SiteExportDialog(), handleExport(), ATTR(), buildWorksheetXml(), CellPatch, colLetter(), escapeXml() (+9 more)
+Cohesion: 0.19
+Nodes (19): excelSerial(), addDays(), calcContractualDates(), SiteExportDialog(), handleExport(), ATTR(), buildWorksheetXml(), CellPatch (+11 more)
 
 ### Community 122 - "Generate Report"
 Cohesion: 0.12
@@ -1081,8 +1080,8 @@ Cohesion: 0.25
 Nodes (7): overrides, fast-uri@^3.0.0, glob@^11.0.0, glob@^14.0.0, minimatch@^11.0.0, serialize-javascript@^7.0.3, terser@^5.0.0
 
 ### Community 199 - "SiteSCurve.tsx"
-Cohesion: 0.33
-Nodes (11): addDays(), formatPctInput(), parseSitePercent(), PercentInput(), commit(), PlannedCell(), commit(), Pt (+3 more)
+Cohesion: 0.26
+Nodes (14): value(), atom(), expression(), product(), formatPctInput(), parseSitePercent(), PercentInput(), commit() (+6 more)
 
 ### Community 200 - "Heuristics Scoring Guide"
 Cohesion: 0.50
@@ -1140,9 +1139,9 @@ Nodes (6): Apply, Live-mode signature params, Set the spatial thesis, Two isolat
 Cohesion: 0.05
 Nodes (39): Assess Adaptation Challenge, Implement & Verify, Android platform, Color & theming, Components & motion, Layout & structure, The Android slop test, Touch targets (+31 more)
 
-### Community 228 - "workbookColumns.ts"
-Cohesion: 0.38
-Nodes (6): findColumns(), GROUPS, letter(), norm(), Role, TOP
+### Community 228 - "workbookExport.test.ts"
+Cohesion: 0.36
+Nodes (4): master(), pctWorkbook(), s(), workbook()
 
 ### Community 229 - "vitest"
 Cohesion: 0.08
@@ -1189,12 +1188,8 @@ Cohesion: 0.50
 Nodes (3): Material List Tracker Implementation Plan, Review Focus, Pending
 
 ### Community 247 - "UpdateNotice.tsx"
-Cohesion: 0.18
-Nodes (12): D-70 Always load the latest version on open/refresh and block outdated loads - November 26, 2026, AlertCircle, AppUpdate, InstallPrompt, UpdateStatus, useInstall, registerUpdates(), announceUpdate() (+4 more)
-
-### Community 248 - "value"
-Cohesion: 1.00
-Nodes (4): value(), atom(), expression(), product()
+Cohesion: 0.21
+Nodes (9): AlertCircle, AppUpdate, InstallPrompt, UpdateStatus, useInstall, announceUpdate(), UPDATE_NOTICE_DELAY, COPY (+1 more)
 
 ### Community 249 - "20261217120000_chamkarmon_site_tracker.sql"
 Cohesion: 0.17
@@ -1209,8 +1204,8 @@ Cohesion: 0.31
 Nodes (5): SiteManpower(), addTradeRow(), copyPreviousWeek(), persist(), removeTradeRow()
 
 ### Community 260 - "SiteOverview.tsx"
-Cohesion: 0.17
-Nodes (12): D-156 Chamkarmon Common Work holds Design & Handover stages; unset floor cells default to 0% - December 17, 2026, Copy, buildSlidePreview(), calcContractualDates(), calcFloor(), calcOverall(), previousWeekOf(), BulletEditor() (+4 more)
+Cohesion: 0.16
+Nodes (12): Copy, buildSlidePreview(), calcManpower(), calcOverall(), formatShortDay(), CHAMKARMON_SEED_TRACKER, CHAMKARMON_SEED_WEEKS, BulletEditor() (+4 more)
 
 ### Community 329 - "Animation Recipes"
 Cohesion: 0.06
@@ -1381,21 +1376,21 @@ Cohesion: 0.50
 Nodes (4): Debugging Animations, Frame-by-frame inspection, Slow motion testing, Test on real devices
 
 ## Knowledge Gaps
-- **39 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **41 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Write` connect `$impeccable hooks` to `sync.ts`?**
-  _High betweenness centrality (0.114) - this node is a cross-community bridge._
+  _High betweenness centrality (0.128) - this node is a cross-community bridge._
 - **Should `dependencies` be split into smaller, more focused modules?**
   _Cohesion score 0.06060606060606061 - nodes in this community are weakly interconnected._
 - **Why does `$impeccable hooks` connect `$impeccable hooks` to `NbcActivity`?**
-  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+  _High betweenness centrality (0.074) - this node is a cross-community bridge._
 - **Should `extract` be split into smaller, more focused modules?**
   _Cohesion score 0.1225296442687747 - nodes in this community are weakly interconnected._
 - **Why does `/impeccable hooks` connect `$impeccable hooks` to `Extract Flow`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
+  _High betweenness centrality (0.066) - this node is a cross-community bridge._
 - **Should `MatItems.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.025953347663402595 - nodes in this community are weakly interconnected._
 - **Should `public.kw_nbc_reports` be split into smaller, more focused modules?**

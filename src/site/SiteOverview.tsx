@@ -303,14 +303,14 @@ export function SiteOverview({
           </div>
           <div className="site-card-body">
             <div className="site-stage-strip">
-              <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=common`}>
+              <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=design`}>
                 <div className="site-stage-pill-top">
                   <span>Design Stage</span>
                   <span>{Math.round((tracker.info.stageWeights?.design ?? 0.05) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{calc.design !== null ? percent(calc.design) : 'TBC'}</span>
-                  <span className="small muted">Common Work ›</span>
+                  <span className="small muted">Open ›</span>
                 </div>
               </Link>
 
@@ -325,20 +325,20 @@ export function SiteOverview({
                 </div>
               </div>
 
-              <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=common`}>
+              <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=handover`}>
                 <div className="site-stage-pill-top">
                   <span>Handover Stage</span>
                   <span>{Math.round((tracker.info.stageWeights?.handover ?? 0.05) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{percent(calc.handover)}</span>
-                  <span className="small muted">Common Work ›</span>
+                  <span className="small muted">Open ›</span>
                 </div>
               </Link>
             </div>
 
             <ul className="site-floor-list">
-              {calc.floors.map((fl) => (
+              {calc.floors.filter((fl) => !fl.stage).map((fl) => (
                 <li key={fl.id}>
                   <Link to={`/projects-progress/${projectId}/activities?floor=${fl.id}`}>
                     <div className="nbc-breakdown-label">

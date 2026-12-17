@@ -24,6 +24,41 @@ export const CHAMKARMON_SEED_TRACKER: SiteTracker = {
   structure: {
   "floors": [
     {
+      "id": "design",
+      "sheetName": "Design Stage",
+      "shortLabel": "DS",
+      "activityWeight": 0,
+      "summaryRow": 5,
+      "stage": "design",
+      "categories": [
+        {
+          "id": "design-c1",
+          "name": "Design Stage",
+          "weight": 1,
+          "excelRow": 7,
+          "stage": "design",
+          "subgroups": [],
+          "activities": [
+            {
+              "id": "design-a01",
+              "name": "ID Design",
+              "excelRow": 8
+            },
+            {
+              "id": "design-a02",
+              "name": "MEP Design",
+              "excelRow": 9
+            },
+            {
+              "id": "design-a03",
+              "name": "Material Approval",
+              "excelRow": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "ground",
       "sheetName": "Ground Floor",
       "shortLabel": "GF",
@@ -1615,59 +1650,44 @@ export const CHAMKARMON_SEED_TRACKER: SiteTracker = {
               "excelRow": 30
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "handover",
+      "sheetName": "Handover Stage",
+      "shortLabel": "HO",
+      "activityWeight": 0,
+      "summaryRow": 5,
+      "stage": "handover",
+      "categories": [
         {
-          "id": "common-c4",
-          "name": "Design Stage",
-          "weight": 0.05,
-          "excelRow": 32,
-          "stage": "design",
-          "subgroups": [],
-          "activities": [
-            {
-              "id": "common-a22",
-              "name": "ID Design",
-              "excelRow": 33
-            },
-            {
-              "id": "common-a23",
-              "name": "MEP Design",
-              "excelRow": 34
-            },
-            {
-              "id": "common-a24",
-              "name": "Material Approval",
-              "excelRow": 35
-            }
-          ]
-        },
-        {
-          "id": "common-c5",
+          "id": "handover-c1",
           "name": "Handover Stage",
-          "weight": 0.05,
-          "excelRow": 37,
+          "weight": 1,
+          "excelRow": 7,
           "stage": "handover",
           "subgroups": [],
           "activities": [
             {
-              "id": "common-a25",
+              "id": "handover-a01",
               "name": "Site Final Inspection",
-              "excelRow": 38
+              "excelRow": 8
             },
             {
-              "id": "common-a26",
+              "id": "handover-a02",
               "name": "Site Defect Clearing",
-              "excelRow": 39
+              "excelRow": 9
             },
             {
-              "id": "common-a27",
+              "id": "handover-a03",
               "name": "Site Final Cleaning",
-              "excelRow": 40
+              "excelRow": 10
             },
             {
-              "id": "common-a28",
+              "id": "handover-a04",
               "name": "Handover Project",
-              "excelRow": 41
+              "excelRow": 11
             }
           ]
         }

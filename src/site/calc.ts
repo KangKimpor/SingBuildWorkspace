@@ -64,6 +64,8 @@ export interface FloorCalc {
   sheetName: string
   shortLabel: string
   activityWeight: number
+  stage?: 'design' | 'handover'
+  tbc?: boolean
   weightSum: number
   prev: number
   curr: number
@@ -195,8 +197,13 @@ export function calcFloor(
   let changedCount = 0
 
   for (const c of categories) {
-    // Only construction categories roll up into the floor's D5 total; Design/Handover stage categories roll up into Overall.
-    if (!c.stage) {
+    if (floor.stage) {
+      // Dedicated Design Stage or Handover Stage sheet: category weight sums to 1 (100% of that stage).
+      curr += c.weight * c.curr
+      prev += c.weight * c.prev
+      weightSum += c.weight
+    } else if (!c.stage) {
+      // Construction floor: only construction categories roll up into the floor's D5 total.
       curr += c.weight * c.curr
       prev += c.weight * c.prev
       weightSum += c.weight
@@ -209,11 +216,14 @@ export function calcFloor(
       if (a.curr !== null && a.curr >= 1 - 1e-9) completedCount++
     }
   }
+  const tbc = floor.stage === 'design' && categories.every((c) => c.tbc)
   return {
     id: floor.id,
     sheetName: floor.sheetName,
     shortLabel: floor.shortLabel,
     activityWeight: floor.activityWeight,
+    stage: floor.stage,
+    tbc,
     weightSum,
     prev,
     curr,
@@ -233,30 +243,43 @@ export function calcOverall(
   prevWeek?: SiteWeek,
 ): OverallCalc {
   const floors = structure.floors.map((f) => calcFloor(f, week.progress, prevWeek?.progress))
-  const totalWeight = floors.reduce((sum, f) => sum + f.activityWeight, 0)
+  const constructionFloors = floors.filter((f) => !f.stage)
+  const totalWeight = constructionFloors.reduce((sum, f) => sum + f.activityWeight, 0)
   const construction = totalWeight > 0
-    ? floors.reduce((sum, f) => sum + f.curr * f.activityWeight, 0) / totalWeight
+    ? constructionFloors.reduce((sum, f) => sum + f.curr * f.activityWeight, 0) / totalWeight
     : 0
   const constructionPrev = totalWeight > 0
-    ? floors.reduce((sum, f) => sum + f.prev * f.activityWeight, 0) / totalWeight
+    ? constructionFloors.reduce((sum, f) => sum + f.prev * f.activityWeight, 0) / totalWeight
     : 0
 
-  // Design Stage and Handover Stage roll up directly from Common Work stage categories when present.
+  // Prefer dedicated stage sheets (Design Stage / Handover Stage); fall back to stage categories if any.
+  const designFloor = floors.find((f) => f.stage === 'design')
+  const handoverFloor = floors.find((f) => f.stage === 'handover')
   let designCat: CategoryCalc | undefined
   let handoverCat: CategoryCalc | undefined
-  for (const fl of floors) {
-    for (const cat of fl.categories) {
-      if (cat.stage === 'design') designCat = cat
-      if (cat.stage === 'handover') handoverCat = cat
+  if (!designFloor || !handoverFloor) {
+    for (const fl of floors) {
+      for (const cat of fl.categories) {
+        if (!designFloor && cat.stage === 'design') designCat = cat
+        if (!handoverFloor && cat.stage === 'handover') handoverCat = cat
+      }
     }
   }
 
   const weights = info.stageWeights ?? { design: 0.05, construction: 0.9, handover: 0.05 }
-  const design = designCat ? (designCat.tbc ? null : designCat.curr) : week.designPct
-  const handover = handoverCat ? handoverCat.curr : (week.handoverPct ?? 0)
+  const design = designFloor
+    ? (designFloor.tbc ? null : designFloor.curr)
+    : designCat
+      ? (designCat.tbc ? null : designCat.curr)
+      : week.designPct
+  const handover = handoverFloor
+    ? handoverFloor.curr
+    : handoverCat
+      ? handoverCat.curr
+      : (week.handoverPct ?? 0)
   const overall = weights.design * (design ?? 0) + weights.construction * construction + weights.handover * handover
-  const designPrev = designCat ? designCat.prev : (prevWeek?.designPct ?? 0)
-  const handoverPrev = handoverCat ? handoverCat.prev : (prevWeek?.handoverPct ?? 0)
+  const designPrev = designFloor ? designFloor.prev : designCat ? designCat.prev : (prevWeek?.designPct ?? 0)
+  const handoverPrev = handoverFloor ? handoverFloor.prev : handoverCat ? handoverCat.prev : (prevWeek?.handoverPct ?? 0)
   const overallPrev = prevWeek?.actualPct !== null && prevWeek?.actualPct !== undefined
     ? prevWeek.actualPct
     : weights.design * designPrev + weights.construction * constructionPrev + weights.handover * handoverPrev

@@ -87,8 +87,8 @@ export function SiteExportDialog({
                 <Dialog.Title className="report-sheet-title">Export to workbook</Dialog.Title>
                 <Dialog.Description className="report-sheet-lede">
                   {mode === 'patch'
-                    ? 'Updates all 12 yellow sheets in your Chamkarmon Site Progress Tracking workbook.'
-                    : 'Generates a fresh .xlsx workbook with all 12 yellow sheets and formulas.'}
+                    ? 'Updates all yellow sheets in your Chamkarmon Site Progress Tracking workbook.'
+                    : 'Generates a fresh .xlsx workbook with all yellow sheets and formulas.'}
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>

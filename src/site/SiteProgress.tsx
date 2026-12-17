@@ -219,7 +219,7 @@ export function SiteProgress({
                 >
                   <span className="site-floor-tab">
                     <span>{fl.sheetName}</span>
-                    <span className="site-floor-tab-pct">{percent(fl.curr, 1)}</span>
+                    <span className="site-floor-tab-pct">{fl.tbc ? 'TBC' : percent(fl.curr, 1)}</span>
                     {fl.changedCount > 0 && <span className="site-floor-tab-dot" title={`${fl.changedCount} changed this week`} />}
                   </span>
                 </button>
@@ -295,13 +295,17 @@ export function SiteProgress({
         <div className="site-floor-bar-title">
           <span>Summary Work Progress — {selectedFloor.sheetName}</span>
           <span className="nbc-pill" data-status={selectedFloor.curr >= 1 ? 'Complete' : 'Updated'}>
-            {percent(selectedFloor.curr)}
+            {selectedFloor.tbc ? 'TBC' : percent(selectedFloor.curr)}
           </span>
         </div>
         <div className="site-floor-bar-metrics">
-          <span>Last week: <strong>{percent(selectedFloor.prev)}</strong></span>
+          <span>Last week: <strong>{selectedFloor.tbc && selectedFloor.prev === 0 ? 'TBC' : percent(selectedFloor.prev)}</strong></span>
           <span>This week: <DeltaPill value={selectedFloor.delta} /></span>
-          <span>Weight sum: <strong>{Math.round(selectedFloor.weightSum * 100)}%</strong></span>
+          <span>
+            {selectedFloor.stage
+              ? <>Overall share: <strong>{Math.round((selectedFloor.stage === 'design' ? tracker.info.stageWeights?.design ?? 0.05 : tracker.info.stageWeights?.handover ?? 0.05) * 100)}%</strong></>
+              : <>Weight sum: <strong>{Math.round(selectedFloor.weightSum * 100)}%</strong></>}
+          </span>
           <span>Activities: <strong>{selectedFloor.startedCount}</strong> started / <strong>{selectedFloor.leafCount}</strong> total</span>
         </div>
       </div>
@@ -341,7 +345,7 @@ export function SiteProgress({
                           <ChevronDown size={14} aria-hidden="true" />
                           <span>{cat.name}</span>
                           <span className="nbc-count">{cat.leafCount}</span>
-                          {cat.stage && (
+                          {cat.stage && !selectedFloor.stage && (
                             <span className="site-stage-badge">
                               Overall {Math.round(cat.weight * 100)}%
                             </span>

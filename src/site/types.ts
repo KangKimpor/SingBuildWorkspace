@@ -53,6 +53,8 @@ export interface SiteFloor {
   shortLabel: string
   activityWeight: number
   summaryRow: number
+  /** Dedicated stage sheet (Design Stage / Handover Stage) instead of a Construction Stage floor. */
+  stage?: 'design' | 'handover'
   categories: SiteCategory[]
 }
 

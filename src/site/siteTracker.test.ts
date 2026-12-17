@@ -22,7 +22,7 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
     expect(excelAverage([null, null])).toBe(0)
   })
 
-  test('WK-02 floor and overall rollups treat unset construction cells as 0% and roll Design/Handover from Common Work', () => {
+  test('WK-02 floor and overall rollups treat unset construction cells as 0% and roll Design/Handover from their dedicated sheets', () => {
     const res = calcOverall(CHAMKARMON_SEED_TRACKER.structure, CHAMKARMON_SEED_TRACKER.info, wk2, wk1)
     const byId = Object.fromEntries(res.floors.map((f) => [f.id, f.curr]))
 
@@ -42,7 +42,7 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
     expect(res.overall).toBeCloseTo(0.9 * (7.67 / 169), 9)
     expect(res.totalLeaves).toBe(194)
 
-    // Updating Design Stage & Handover Stage items in Common Work rolls up directly into Overall without changing Common ID
+    // Updating Design Stage & Handover Stage tabs rolls up directly into Overall without changing Common Work
     const withStages = calcOverall(
       CHAMKARMON_SEED_TRACKER.structure,
       CHAMKARMON_SEED_TRACKER.info,
@@ -50,9 +50,9 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
         ...wk2,
         progress: {
           ...wk2.progress,
-          'common-a22': 1, // ID Design 100%
-          'common-a23': 0.5, // MEP Design 50%
-          'common-a25': 1, // Site Final Inspection 100% (1 of 4 = 25%)
+          'design-a01': 1, // ID Design 100%
+          'design-a02': 0.5, // MEP Design 50%
+          'handover-a01': 1, // Site Final Inspection 100% (1 of 4 = 25%)
         },
       },
       wk1,
@@ -119,12 +119,13 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
     expect(parseSitePercent('abc').error).toBeTruthy()
   })
 
-  test('generateSiteWorkbook creates a valid XLSX with all 12 yellow sheets', () => {
+  test('generateSiteWorkbook creates a valid XLSX with all 14 yellow sheets including Design Stage and Handover Stage', () => {
     const bytes = generateSiteWorkbook(CHAMKARMON_SEED_TRACKER, CHAMKARMON_SEED_WEEKS, wk2.weekStart)
     const files = unzipSync(bytes)
     const wbXml = strFromU8(files['xl/workbook.xml']!)
     for (const name of [
       'EXECUTIVE SUMMARY',
+      'Design Stage',
       'Ground Floor',
       '1st Floor',
       '2nd Floor',
@@ -134,6 +135,7 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
       '6th Floor',
       'Roof Floor',
       'Common Work',
+      'Handover Stage',
       'MANPOWER',
       'S-CURVE',
     ]) {
@@ -152,7 +154,7 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
       progress: { ...wk2.progress, 'ground-a02': 0.5 },
     }
     const patched = patchSiteWorkbook(fresh, CHAMKARMON_SEED_TRACKER, [wk1, editedWk2], wk2.weekStart)
-    expect(patched.sheetsUpdated).toBe(12)
+    expect(patched.sheetsUpdated).toBe(14)
     expect(patched.cellsWritten).toBeGreaterThan(20)
     const outFiles = unzipSync(patched.bytes)
     expect(strFromU8(outFiles['xl/worksheets/sheet1.xml']!)).toContain('WK-02-REV')
