@@ -47,6 +47,9 @@ export interface CategoryCalc {
   name: string
   weight: number
   excelRow: number
+  stage?: 'design' | 'handover'
+  /** True when a Design Stage category has no numeric inputs yet (displayed as TBC). */
+  tbc?: boolean
   prev: number
   curr: number
   delta: number
@@ -94,15 +97,15 @@ const valOf = (map: Record<string, number> | undefined, id: string): number | nu
 
 function calcSubgroup(sub: SiteSubgroup, currMap: Record<string, number>, prevMap?: Record<string, number>): SubgroupCalc {
   const activities: ActivityCalc[] = sub.activities.map((a) => {
-    const prev = valOf(prevMap, a.id)
-    const curr = valOf(currMap, a.id)
+    const prev = valOf(prevMap, a.id) ?? 0
+    const curr = valOf(currMap, a.id) ?? 0
     return {
       id: a.id,
       name: a.name,
       excelRow: a.excelRow,
       prev,
       curr,
-      delta: (curr ?? 0) - (prev ?? 0),
+      delta: curr - prev,
     }
   })
   const prev = excelAverage(activities.map((a) => a.prev))
@@ -112,6 +115,7 @@ function calcSubgroup(sub: SiteSubgroup, currMap: Record<string, number>, prevMa
 }
 
 function calcCategory(cat: SiteCategory, currMap: Record<string, number>, prevMap?: Record<string, number>): CategoryCalc {
+  const allowBlank = cat.stage === 'design'
   if (cat.subgroups.length > 0) {
     const subgroups = cat.subgroups.map((s) => calcSubgroup(s, currMap, prevMap))
     const prev = excelAverage(subgroups.map((s) => s.prev))
@@ -130,6 +134,7 @@ function calcCategory(cat: SiteCategory, currMap: Record<string, number>, prevMa
       name: cat.name,
       weight: cat.weight,
       excelRow: cat.excelRow,
+      stage: cat.stage,
       prev,
       curr,
       delta,
@@ -140,8 +145,10 @@ function calcCategory(cat: SiteCategory, currMap: Record<string, number>, prevMa
     }
   }
   const activities: ActivityCalc[] = cat.activities.map((a) => {
-    const prev = valOf(prevMap, a.id)
-    const curr = valOf(currMap, a.id)
+    const rawPrev = valOf(prevMap, a.id)
+    const rawCurr = valOf(currMap, a.id)
+    const prev = allowBlank ? rawPrev : (rawPrev ?? 0)
+    const curr = allowBlank ? rawCurr : (rawCurr ?? 0)
     return {
       id: a.id,
       name: a.name,
@@ -151,15 +158,18 @@ function calcCategory(cat: SiteCategory, currMap: Record<string, number>, prevMa
       delta: (curr ?? 0) - (prev ?? 0),
     }
   })
+  const hasAnyCurr = activities.some((a) => a.curr !== null)
   const prev = excelAverage(activities.map((a) => a.prev))
   const curr = excelAverage(activities.map((a) => a.curr))
-  const delta = excelAverage(activities.map((a) => a.delta))
+  const delta = allowBlank ? (hasAnyCurr ? curr - prev : 0) : excelAverage(activities.map((a) => a.delta))
   const changedCount = activities.filter((a) => Math.abs(a.delta) > 1e-9).length
   return {
     id: cat.id,
     name: cat.name,
     weight: cat.weight,
     excelRow: cat.excelRow,
+    stage: cat.stage,
+    tbc: allowBlank && !hasAnyCurr,
     prev,
     curr,
     delta,
@@ -185,10 +195,12 @@ export function calcFloor(
   let changedCount = 0
 
   for (const c of categories) {
-    // Matches Excel D5 = SUMPRODUCT($G$7:$G$N, F7:FN) directly (Roof Floor weightSum is 0.4).
-    curr += c.weight * c.curr
-    prev += c.weight * c.prev
-    weightSum += c.weight
+    // Only construction categories roll up into the floor's D5 total; Design/Handover stage categories roll up into Overall.
+    if (!c.stage) {
+      curr += c.weight * c.curr
+      prev += c.weight * c.prev
+      weightSum += c.weight
+    }
     leafCount += c.leafCount
     changedCount += c.changedCount
     const leaves = c.subgroups.length > 0 ? c.subgroups.flatMap((s) => s.activities) : c.activities
@@ -229,13 +241,25 @@ export function calcOverall(
     ? floors.reduce((sum, f) => sum + f.prev * f.activityWeight, 0) / totalWeight
     : 0
 
+  // Design Stage and Handover Stage roll up directly from Common Work stage categories when present.
+  let designCat: CategoryCalc | undefined
+  let handoverCat: CategoryCalc | undefined
+  for (const fl of floors) {
+    for (const cat of fl.categories) {
+      if (cat.stage === 'design') designCat = cat
+      if (cat.stage === 'handover') handoverCat = cat
+    }
+  }
+
   const weights = info.stageWeights ?? { design: 0.05, construction: 0.9, handover: 0.05 }
-  const design = week.designPct
-  const handover = week.handoverPct ?? 0
+  const design = designCat ? (designCat.tbc ? null : designCat.curr) : week.designPct
+  const handover = handoverCat ? handoverCat.curr : (week.handoverPct ?? 0)
   const overall = weights.design * (design ?? 0) + weights.construction * construction + weights.handover * handover
+  const designPrev = designCat ? designCat.prev : (prevWeek?.designPct ?? 0)
+  const handoverPrev = handoverCat ? handoverCat.prev : (prevWeek?.handoverPct ?? 0)
   const overallPrev = prevWeek?.actualPct !== null && prevWeek?.actualPct !== undefined
     ? prevWeek.actualPct
-    : weights.design * (prevWeek?.designPct ?? 0) + weights.construction * constructionPrev + weights.handover * (prevWeek?.handoverPct ?? 0)
+    : weights.design * designPrev + weights.construction * constructionPrev + weights.handover * handoverPrev
 
   let totalLeaves = 0
   let completedLeaves = 0

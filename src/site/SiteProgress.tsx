@@ -10,11 +10,13 @@ import type { SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
 function PercentInput({
   activity,
+  allowBlank = false,
   rowIndex,
   onCommit,
   onNavigate,
 }: {
   activity: ActivityCalc
+  allowBlank?: boolean
   rowIndex: number
   onCommit: (id: string, value: number | null) => void
   onNavigate: (nextIndex: number) => void
@@ -30,14 +32,15 @@ function PercentInput({
       setText(formatPctInput(activity.curr))
       return
     }
+    const finalVal = parsed.value === null && !allowBlank ? 0 : parsed.value
     const unchanged =
-      parsed.value === activity.curr ||
-      (parsed.value !== null && activity.curr !== null && Math.abs(parsed.value - activity.curr) < 1e-6)
+      finalVal === activity.curr ||
+      (finalVal !== null && activity.curr !== null && Math.abs(finalVal - activity.curr) < 1e-6)
     if (unchanged) {
       setText(formatPctInput(activity.curr))
       return
     }
-    onCommit(activity.id, parsed.value)
+    onCommit(activity.id, finalVal)
   }
 
   return (
@@ -49,7 +52,7 @@ function PercentInput({
         type="text"
         inputMode="decimal"
         aria-label={`${activity.name} accumulate percentage`}
-        placeholder="—"
+        placeholder={allowBlank ? 'TBC' : '0'}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onFocus={(e) => e.currentTarget.select()}
@@ -327,7 +330,7 @@ export function SiteProgress({
                 const catOpen = !collapsed.has(cat.id)
                 return (
                   <Fragment key={cat.id}>
-                    <tr data-kind="category">
+                    <tr data-kind="category" data-stage={cat.stage}>
                       <td>
                         <button
                           type="button"
@@ -338,11 +341,16 @@ export function SiteProgress({
                           <ChevronDown size={14} aria-hidden="true" />
                           <span>{cat.name}</span>
                           <span className="nbc-count">{cat.leafCount}</span>
+                          {cat.stage && (
+                            <span className="site-stage-badge">
+                              Overall {Math.round(cat.weight * 100)}%
+                            </span>
+                          )}
                         </button>
                       </td>
-                      <td data-num>{percent(cat.prev)}</td>
+                      <td data-num>{cat.tbc && cat.prev === 0 ? 'TBC' : percent(cat.prev)}</td>
                       <td data-num><DeltaPill value={cat.delta} /></td>
-                      <td data-num>{percent(cat.curr)}</td>
+                      <td data-num>{cat.tbc ? 'TBC' : percent(cat.curr)}</td>
                       <td data-num>{percent(cat.weight, 1)}</td>
                     </tr>
 
@@ -403,24 +411,26 @@ export function SiteProgress({
                     {catOpen && cat.activities.map((a) => {
                       const idx = runningLeafIdx++
                       const changed = Math.abs(a.delta) > 1e-6
+                      const allowBlank = cat.stage === 'design'
                       return (
                         <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
                           <td className="site-leaf-indent">
                             <span className="site-leaf-cell">{a.name}</span>
                           </td>
                           <td data-num className={a.prev === null ? 'muted' : undefined}>
-                            {a.prev === null ? '—' : percent(a.prev)}
+                            {a.prev === null ? 'TBC' : percent(a.prev)}
                           </td>
                           <td data-num><DeltaPill value={a.delta} /></td>
                           <td className="site-pct-cell" data-num>
                             <PercentInput
                               activity={a}
+                              allowBlank={allowBlank}
                               rowIndex={idx}
                               onCommit={handleCommit}
                               onNavigate={focusIndex}
                             />
                             {changed && (
-                              <ChangedDot previous={a.prev === null ? 'Blank' : percent(a.prev)} />
+                              <ChangedDot previous={a.prev === null ? 'TBC' : percent(a.prev)} />
                             )}
                           </td>
                           <td data-num className="muted">—</td>

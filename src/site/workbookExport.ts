@@ -176,11 +176,14 @@ export function patchSiteWorkbook(
   let sheetsUpdated = 0
   let cellsWritten = 0
 
-  const applySheet = (sheetName: string, patches: Map<string, CellPatch>) => {
+  const applySheet = (sheetName: string, patches: Map<string, CellPatch>, stripBlankCf = false) => {
     const path = paths.get(sheetName)
     if (!path || !files[path]) return
     const res = patchSheetXml(strFromU8(files[path]!), patches)
-    files[path] = strToU8(res.xml)
+    const xml = stripBlankCf
+      ? res.xml.replace(/<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>/g, '')
+      : res.xml
+    files[path] = strToU8(xml)
     sheetsUpdated++
     cellsWritten += res.written
   }
@@ -221,19 +224,26 @@ export function patchSiteWorkbook(
   }
   applySheet('EXECUTIVE SUMMARY', esPatches)
 
-  // 2. All 9 Floor & Common Work sheets
+  // 2. All 9 Floor & Common Work sheets (construction & handover default to 0%, Design Stage stays blank when TBC)
   for (const floor of tracker.structure.floors) {
     const flPatches = new Map<string, CellPatch>()
     for (const cat of floor.categories) {
+      const allowBlank = cat.stage === 'design'
       const leaves = cat.subgroups.length > 0 ? cat.subgroups.flatMap((s) => s.activities) : cat.activities
       for (const a of leaves) {
         const prevVal = prevWeek?.progress[a.id]
         const currVal = week.progress[a.id]
-        flPatches.set(`D${a.excelRow}`, typeof prevVal === 'number' ? { kind: 'number', value: prevVal } : { kind: 'empty' })
-        flPatches.set(`F${a.excelRow}`, typeof currVal === 'number' ? { kind: 'number', value: currVal } : { kind: 'empty' })
+        flPatches.set(
+          `D${a.excelRow}`,
+          typeof prevVal === 'number' ? { kind: 'number', value: prevVal } : allowBlank ? { kind: 'empty' } : { kind: 'number', value: 0 },
+        )
+        flPatches.set(
+          `F${a.excelRow}`,
+          typeof currVal === 'number' ? { kind: 'number', value: currVal } : allowBlank ? { kind: 'empty' } : { kind: 'number', value: 0 },
+        )
       }
     }
-    applySheet(floor.sheetName, flPatches)
+    applySheet(floor.sheetName, flPatches, true)
   }
 
   // 3. MANPOWER
@@ -510,12 +520,13 @@ export function generateSiteWorkbook(
       }
       for (const a of cat.activities) {
         const r = rows.length + 1
+        const isDesign = cat.stage === 'design'
         rows.push([
           null,
           { t: 's', v: a.name },
-          a.prev !== null ? { t: 'n', v: a.prev, s: S_PCT } : null,
-          { t: 'f', f: `E${r}-C${r}`, s: S_PCT },
-          a.curr !== null ? { t: 'n', v: a.curr, s: S_PCT } : null,
+          a.prev !== null ? { t: 'n', v: a.prev, s: S_PCT } : isDesign ? null : { t: 'n', v: 0, s: S_PCT },
+          { t: 'f', f: isDesign ? `IF(E${r}="","",E${r}-N(C${r}))` : `E${r}-C${r}`, s: S_PCT },
+          a.curr !== null ? { t: 'n', v: a.curr, s: S_PCT } : isDesign ? null : { t: 'n', v: 0, s: S_PCT },
           null,
         ])
       }

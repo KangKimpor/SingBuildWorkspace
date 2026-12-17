@@ -10,7 +10,7 @@ const PROJECT: ProjectSummary = {
   id: 'chamkarmon',
   name: 'Chamkarmon – Mixed Use Building',
   color: 'blue',
-  progress: 0.05501183431952664,
+  progress: 0.0408461538,
   description: 'ID & MEP fit-out · Chamkarmon, Phnom Penh',
   target: '',
   status: 'Active',
@@ -41,7 +41,7 @@ describe('SiteTrackerProject UI', () => {
       </MemoryRouter>,
     )
 
-    await waitFor(() => expect(screen.getAllByText('5.50%').length).toBeGreaterThanOrEqual(2))
+    await waitFor(() => expect(screen.getAllByText('4.08%').length).toBeGreaterThanOrEqual(2))
     expect(screen.getByText('162 man-days')).toBeInTheDocument()
     expect(screen.getByText('25 days')).toBeInTheDocument()
     expect(screen.getByText('S-Curve & Weekly Record')).toBeInTheDocument()

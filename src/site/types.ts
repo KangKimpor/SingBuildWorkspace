@@ -41,6 +41,8 @@ export interface SiteCategory {
   name: string
   weight: number
   excelRow: number
+  /** When set, this category rolls up into the Overall Design or Handover stage instead of the floor's Construction total. */
+  stage?: 'design' | 'handover'
   subgroups: SiteSubgroup[]
   activities: SiteActivity[]
 }

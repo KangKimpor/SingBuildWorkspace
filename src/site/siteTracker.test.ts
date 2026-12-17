@@ -22,25 +22,45 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
     expect(excelAverage([null, null])).toBe(0)
   })
 
-  test('WK-02 floor and overall rollups match Chamkarmon_Site Progress Tracking.xlsx exactly', () => {
+  test('WK-02 floor and overall rollups treat unset construction cells as 0% and roll Design/Handover from Common Work', () => {
     const res = calcOverall(CHAMKARMON_SEED_TRACKER.structure, CHAMKARMON_SEED_TRACKER.info, wk2, wk1)
     const byId = Object.fromEntries(res.floors.map((f) => [f.id, f.curr]))
 
-    expect(byId.ground).toBeCloseTo(0.01, 9)
-    expect(byId.f1).toBeCloseTo(0.1, 9)
-    expect(byId.f2).toBeCloseTo(0.095, 9)
-    expect(byId.f3).toBeCloseTo(0.07, 9)
-    expect(byId.f4).toBeCloseTo(0.09, 9)
-    expect(byId.f5).toBeCloseTo(0.04, 9)
-    expect(byId.f6).toBeCloseTo(0.04, 9)
+    expect(byId.ground).toBeCloseTo(0.005, 9)
+    expect(byId.f1).toBeCloseTo(0.095, 9)
+    expect(byId.f2).toBeCloseTo(0.09, 9)
+    expect(byId.f3).toBeCloseTo(0.065, 9)
+    expect(byId.f4).toBeCloseTo(0.045, 9)
+    expect(byId.f5).toBeCloseTo(0.02, 9)
+    expect(byId.f6).toBeCloseTo(0.02, 9)
     expect(byId.roof).toBeCloseTo(0, 9)
     expect(byId.common).toBeCloseTo(0, 9)
 
-    expect(res.construction).toBeCloseTo(0.0611242603550296, 9)
-    expect(res.overall).toBeCloseTo(0.05501183431952664, 9)
-    expect(res.overallPrev).toBeCloseTo(0.048, 9)
-    expect(res.delta).toBeCloseTo(0.007011834319526636, 9)
-    expect(res.totalLeaves).toBe(187)
+    expect(res.design).toBeNull()
+    expect(res.handover).toBe(0)
+    expect(res.construction).toBeCloseTo(7.67 / 169, 9)
+    expect(res.overall).toBeCloseTo(0.9 * (7.67 / 169), 9)
+    expect(res.totalLeaves).toBe(194)
+
+    // Updating Design Stage & Handover Stage items in Common Work rolls up directly into Overall without changing Common ID
+    const withStages = calcOverall(
+      CHAMKARMON_SEED_TRACKER.structure,
+      CHAMKARMON_SEED_TRACKER.info,
+      {
+        ...wk2,
+        progress: {
+          ...wk2.progress,
+          'common-a22': 1, // ID Design 100%
+          'common-a23': 0.5, // MEP Design 50%
+          'common-a25': 1, // Site Final Inspection 100% (1 of 4 = 25%)
+        },
+      },
+      wk1,
+    )
+    expect(withStages.floors.find((f) => f.id === 'common')!.curr).toBe(0)
+    expect(withStages.design).toBeCloseTo(0.75, 9)
+    expect(withStages.handover).toBeCloseTo(0.25, 9)
+    expect(withStages.overall).toBeCloseTo(0.05 * 0.75 + 0.9 * (7.67 / 169) + 0.05 * 0.25, 9)
   })
 
   test('WK-02 manpower statistics match MANPOWER sheet totals and KPIs', () => {

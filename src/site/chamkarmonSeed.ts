@@ -1615,6 +1615,61 @@ export const CHAMKARMON_SEED_TRACKER: SiteTracker = {
               "excelRow": 30
             }
           ]
+        },
+        {
+          "id": "common-c4",
+          "name": "Design Stage",
+          "weight": 0.05,
+          "excelRow": 32,
+          "stage": "design",
+          "subgroups": [],
+          "activities": [
+            {
+              "id": "common-a22",
+              "name": "ID Design",
+              "excelRow": 33
+            },
+            {
+              "id": "common-a23",
+              "name": "MEP Design",
+              "excelRow": 34
+            },
+            {
+              "id": "common-a24",
+              "name": "Material Approval",
+              "excelRow": 35
+            }
+          ]
+        },
+        {
+          "id": "common-c5",
+          "name": "Handover Stage",
+          "weight": 0.05,
+          "excelRow": 37,
+          "stage": "handover",
+          "subgroups": [],
+          "activities": [
+            {
+              "id": "common-a25",
+              "name": "Site Final Inspection",
+              "excelRow": 38
+            },
+            {
+              "id": "common-a26",
+              "name": "Site Defect Clearing",
+              "excelRow": 39
+            },
+            {
+              "id": "common-a27",
+              "name": "Site Final Cleaning",
+              "excelRow": 40
+            },
+            {
+              "id": "common-a28",
+              "name": "Handover Project",
+              "excelRow": 41
+            }
+          ]
         }
       ]
     }
@@ -2095,7 +2150,7 @@ export const CHAMKARMON_SEED_WEEKS: SiteWeek[] = [
       "Find out pipe sleeve existing and connecting"
     ],
     "plannedPct": null,
-    "actualPct": 0.0550118343,
+    "actualPct": 0.0408461538,
     "designPct": null,
     "handoverPct": 0,
     "projectId": "chamkarmon",

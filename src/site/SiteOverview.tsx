@@ -10,8 +10,6 @@ import {
   calcContractualDates,
   calcManpower,
   calcOverall,
-  formatPctInput,
-  parseSitePercent,
   previousWeekOf,
 } from './calc'
 import { SiteSCurve } from './SiteSCurve'
@@ -107,56 +105,6 @@ function BulletEditor({
         </button>
       )}
     </div>
-  )
-}
-
-function StagePctInput({
-  label,
-  value,
-  placeholder,
-  onSave,
-}: {
-  label: string
-  value: number | null
-  placeholder: string
-  onSave: (next: number | null) => void
-}) {
-  const [text, setText] = useState(() => formatPctInput(value))
-  useEffect(() => {
-    setText(formatPctInput(value))
-  }, [value])
-
-  function commit() {
-    const parsed = parseSitePercent(text)
-    if (parsed.error && parsed.value === null) {
-      setText(formatPctInput(value))
-      return
-    }
-    if (parsed.value === value || (parsed.value !== null && value !== null && Math.abs(parsed.value - value) < 1e-6)) {
-      setText(formatPctInput(value))
-      return
-    }
-    onSave(parsed.value)
-  }
-
-  return (
-    <input
-      className="site-stage-inline-input"
-      type="text"
-      inputMode="decimal"
-      aria-label={label}
-      placeholder={placeholder}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur()
-        if (e.key === 'Escape') {
-          setText(formatPctInput(value))
-          ;(e.currentTarget as HTMLInputElement).blur()
-        }
-      }}
-    />
   )
 }
 
@@ -355,21 +303,16 @@ export function SiteOverview({
           </div>
           <div className="site-card-body">
             <div className="site-stage-strip">
-              <div className="site-stage-pill">
+              <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=common`}>
                 <div className="site-stage-pill-top">
                   <span>Design Stage</span>
                   <span>{Math.round((tracker.info.stageWeights?.design ?? 0.05) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
-                  <span>{week.designPct !== null ? percent(week.designPct) : 'TBC'}</span>
-                  <StagePctInput
-                    label="Design stage %"
-                    value={week.designPct}
-                    placeholder="TBC"
-                    onSave={(designPct) => void onSaveWeek(week.weekStart, { designPct })}
-                  />
+                  <span>{calc.design !== null ? percent(calc.design) : 'TBC'}</span>
+                  <span className="small muted">Common Work ›</span>
                 </div>
-              </div>
+              </Link>
 
               <div className="site-stage-pill">
                 <div className="site-stage-pill-top">
@@ -382,21 +325,16 @@ export function SiteOverview({
                 </div>
               </div>
 
-              <div className="site-stage-pill">
+              <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=common`}>
                 <div className="site-stage-pill-top">
                   <span>Handover Stage</span>
                   <span>{Math.round((tracker.info.stageWeights?.handover ?? 0.05) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{percent(calc.handover)}</span>
-                  <StagePctInput
-                    label="Handover stage %"
-                    value={week.handoverPct}
-                    placeholder="0"
-                    onSave={(handoverPct) => void onSaveWeek(week.weekStart, { handoverPct })}
-                  />
+                  <span className="small muted">Common Work ›</span>
                 </div>
-              </div>
+              </Link>
             </div>
 
             <ul className="site-floor-list">
