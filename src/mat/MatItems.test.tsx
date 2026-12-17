@@ -1454,23 +1454,139 @@ test('the panel Notes section shows the week window and the history windows', as
   expect(within(thread).getByRole('button', { name: 'Copy 1 – 7 Nov note' })).toBeInTheDocument()
 })
 
-test('the List material cell shows code, location and a faint meta line of brand, spec and quantities', async () => {
+test('the List material cell shows code, prioritizes brand and location on the third line, and falls back to spec and quantity', async () => {
   const base = material('x1', 2, 'ST-01', 4)
   const detailed: MatItem = {
     ...base,
     data: {
       ...base.data,
-      cols: { ...base.data.cols, code: 'ST-01', description: 'Green Polished Marble', location: 'Green Stone on Furniture', brand: 'FLL Stone', spec: 'Polished 20 mm', unit: 'pcs' },
+      cols: { ...base.data.cols, code: 'ST-01', description: 'Green Polished Marble', location: 'Lobby, L1-L3', brand: 'HauZhong Stone', spec: 'Polished 20 mm', unit: 'pcs' },
       cells: { ...base.data.cells, total: { v: 357 }, onsite: { v: 276 } },
     },
   }
-  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), detailed, material('x2', 3, 'XX-02', 8)]))
+  const brandOnly: MatItem = {
+    ...base,
+    id: 'x2',
+    pos: 3,
+    data: { ...base.data, cols: { ...base.data.cols, code: 'XX-02', description: 'Brand only panel', brand: 'FLL Stone' } },
+  }
+  const specQtyOnly: MatItem = {
+    ...base,
+    id: 'x3',
+    pos: 4,
+    data: {
+      ...base.data,
+      cols: { ...base.data.cols, code: 'XX-03', description: 'Spec and qty only', spec: 'Polished 20 mm', unit: 'pcs' },
+      cells: { ...base.data.cells, total: { v: 357 } },
+    },
+  }
+  const plainItem: MatItem = {
+    ...base,
+    id: 'x4',
+    pos: 5,
+    data: {
+      ...base.data,
+      cols: { ...base.data.cols, code: 'XX-04', description: 'Plain empty panel' },
+      cells: {},
+    },
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), detailed, brandOnly, specQtyOnly, plainItem]))
   open()
   const name = await screen.findByText('Green Polished Marble')
   const cell = name.closest('.mi-name') as HTMLElement
-  expect(cell.querySelector('.mi-sub')).toHaveTextContent('ST-01 · Green Stone on Furniture')
-  expect(cell.querySelector('.mi-meta')).toHaveTextContent('FLL Stone · Polished 20 mm · Qty 357 pcs · 276 on site')
+  expect(cell.querySelector('.mi-sub')).toHaveTextContent('ST-01')
+  expect(cell.querySelector('.mi-meta')).toHaveTextContent('HauZhong Stone · Lobby, L1-L3')
+  expect(cell.querySelector('.mi-meta')).toHaveAttribute('title', 'HauZhong Stone · Lobby, L1-L3 · Polished 20 mm · Qty 357 pcs · 276 on site')
   // Empty parts are omitted with no stray separators.
-  const plain = screen.getByText('Sample panel XX-02').closest('.mi-name') as HTMLElement
-  expect(plain.querySelector('.mi-meta')?.textContent).toBe('Qty 10')
+  const onlyBrand = screen.getByText('Brand only panel').closest('.mi-name') as HTMLElement
+  expect(onlyBrand.querySelector('.mi-meta')?.textContent).toBe('FLL Stone')
+  // When brand and location are both empty, spec and quantity show on the third line.
+  const fallback = screen.getByText('Spec and qty only').closest('.mi-name') as HTMLElement
+  expect(fallback.querySelector('.mi-meta')?.textContent).toBe('Polished 20 mm · Qty 357 pcs')
+  const plain = screen.getByText('Plain empty panel').closest('.mi-name') as HTMLElement
+  expect(plain.querySelector('.mi-meta')).toBeNull()
+})
+
+test('moving to Shipping then recording partial onsite updates Sheet percentages and keeps Shipped open in Timeline', async () => {
+  const base = material('x1', 2, 'XX-01', 100)
+  const item100: MatItem = {
+    ...base,
+    data: {
+      ...base.data,
+      cols: { ...base.data.cols, poActual: '2026-10-01' },
+      cells: { ...base.data.cells, total: { v: 100 }, po: { v: 100 }, onsite: { v: 0 } },
+    },
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), item100]))
+  open()
+  const x1 = await row('XX-01')
+
+  // Move to Shipping via Procurement popover (creates 1-element batches with today's ship date).
+  fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
+  const procPop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  fireEvent.click(within(procPop).getByRole('button', { name: /^Shipping/ }))
+  fireEvent.click(within(procPop).getByRole('button', { name: /^Today/ }))
+  await waitFor(() => expect(within(x1).getByRole('button', { name: /^Procurement: Shipping/ })).toBeInTheDocument())
+
+  // Record 50/100 on site -> Partly on site, Shipped still open ("Shipping") in timeline, and Sheet shows 100% / 50% / 50%.
+  fireEvent.click(within(x1).getByRole('button', { name: 'On site: 0. Change' }))
+  const qtyPop = await screen.findByRole('dialog', { name: 'Change quantity' })
+  fireEvent.change(within(qtyPop).getByLabelText('On site'), { target: { value: '50' } })
+  fireEvent.click(within(qtyPop).getByRole('button', { name: 'Set' }))
+  await waitFor(() => expect(within(x1).getByRole('button', { name: /^Procurement: Partly on site/ })).toBeInTheDocument())
+  expect(within(x1).getByRole('button', { name: /^Timeline: .*\. Next: Shipping,/ })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
+  expect(await screen.findByLabelText('XX-01 Shipping On The Way (follows the Procurement status)')).toHaveTextContent('100%')
+  expect(screen.getByLabelText('XX-01 Arrived WH & Site (follows the Procurement status)')).toHaveTextContent('50%')
+  expect(screen.getByLabelText('XX-01 Waiting For Shipment (follows the Procurement status)')).toHaveTextContent('50%')
+})
+
+test('typing 40/100 onsite, moving to On site fills 100, and moving back to Shipping clears onsite to 0', async () => {
+  const base = material('x1', 2, 'XX-01', 100)
+  const item100: MatItem = {
+    ...base,
+    data: {
+      ...base.data,
+      cols: { ...base.data.cols, poActual: '2026-10-01' },
+      cells: { ...base.data.cells, total: { v: 100 }, po: { v: 100 }, onsite: { v: 0 } },
+    },
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), item100]))
+  open()
+  const x1 = await row('XX-01')
+
+  fireEvent.click(within(x1).getByRole('button', { name: 'On site: 0. Change' }))
+  const qtyPop = await screen.findByRole('dialog', { name: 'Change quantity' })
+  fireEvent.change(within(qtyPop).getByLabelText('On site'), { target: { value: '40' } })
+  fireEvent.click(within(qtyPop).getByRole('button', { name: 'Set' }))
+  await waitFor(() => expect(within(x1).getByRole('button', { name: /^Procurement: Partly on site/ })).toBeInTheDocument())
+
+  fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
+  const onsitePop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  fireEvent.click(within(onsitePop).getByRole('button', { name: /^On site/ }))
+  fireEvent.click(within(onsitePop).getByRole('button', { name: /^Today/ }))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ onsite: 100 })))
+  expect(within(x1).getByRole('button', { name: /^Procurement: On site/ })).toBeInTheDocument()
+
+  fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
+  const shipPop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  fireEvent.click(within(shipPop).getByRole('button', { name: /^Shipping/ }))
+  fireEvent.click(within(shipPop).getByRole('button', { name: 'Move back' }))
+  await waitFor(() => expect(saveFields).toHaveBeenLastCalledWith('x1', expect.objectContaining({ onsite: null })))
+  expect(within(x1).getByRole('button', { name: /^Procurement: Shipping/ })).toBeInTheDocument()
+})
+
+test('setting an approval date in the UI preserves custom Approved status text', async () => {
+  const custom = material('x1', 2, 'XX-01', 0, {
+    data: { ...material('x1', 2, 'XX-01', 0).data, cols: { code: 'XX-01', description: 'Sample panel XX-01', msStatus: 'Approved with comments', msActual: '2026-11-01' } },
+  })
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), custom]))
+  open()
+  const x1 = await row('XX-01')
+  fireEvent.click(within(x1).getByRole('button', { name: /^Submission:/ }))
+  const pop = await screen.findByRole('dialog', { name: 'Change submission stage' })
+  const approvalInput = within(pop).getByLabelText('Material approved actual date')
+  fireEvent.change(approvalInput, { target: { value: '2026-11-12' } })
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { msApproved: '2026-11-12' }))
 })

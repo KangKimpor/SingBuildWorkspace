@@ -361,7 +361,7 @@ function SheetView({ sheet, state, caption, expanded, onToggleExpand, onCell, on
           <p className="quiet-empty">No materials match these filters.{' '}
             <button type="button" className="text-link" onClick={clear}>Clear filters</button></p>
         </div>
-      : <MatTable items={rows} week={state.week} remarks={state.remarks} view={view} matchedIds={matchedIds} caption={caption} collapsed={collapsed}
+      : <MatTable items={rows} week={state.week} remarks={state.remarks} log={state.log} people={state.people} view={view} matchedIds={matchedIds} caption={caption} collapsed={collapsed}
           omit={sheet === 'mep' ? MEP_OMIT : undefined} changed={changed}
           onToggle={toggleSection} onCell={onCell} onRemark={onRemark}
           onOpenSource={setSourceItemId} onPicture={setPicture}/>}

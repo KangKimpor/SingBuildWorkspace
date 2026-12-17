@@ -194,6 +194,16 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.ph-mat-sub {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .ph-mat-row-meta {
   display: flex;
   align-items: center;

@@ -563,18 +563,72 @@ test('a transient fetch network error queues the edit instead of rolling back, a
   expect(edits(result.current.state, 'a')).toEqual({})
 })
 
-test('reloading recovers manual vs system edit origins from the activity log', async () => {
-  const { isManualEdit } = await import('./stage')
-  vi.mocked(fetchPackage).mockResolvedValue(response({
-    items: [item('a', 1, { po: 6, onsite: 10, arrActual: '2026-11-12', production: 1, shipping: 1 })],
-    log: [
-      { id: 1, itemId: 'a', at: '2026-11-15T01:00:00Z', by: 'u1', kind: 'fields', detail: { onsite: 10, arrActual: '2026-11-12', production: 1, shipping: 1 }, before: { onsite: null, arrActual: null } },
-      { id: 2, itemId: 'a', at: '2026-11-15T02:00:00Z', by: 'u1', kind: 'fields', detail: { po: 6 }, before: { po: 4 } },
-    ],
+test('Under review -> Approved -> back to Under review and Not submitted works after a simulated reload', async () => {
+  const { submissionOf, submissionPatch } = await import('./stage')
+  vi.mocked(fetchPackage).mockResolvedValueOnce(response({
+    items: [item('a', 1, { msStatus: 'Under Review', msActual: '2026-10-01' })],
   }))
-  const { result } = await mount()
-  const loadedItem = result.current.state!.items.find((i) => i.id === 'a')!
-  expect(isManualEdit(loadedItem, 'po')).toBe(true)
-  expect(isManualEdit(loadedItem, 'onsite')).toBe(false)
-  expect(isManualEdit(loadedItem, 'arrActual')).toBe(false)
+  const { result, unmount } = await mount()
+  const a1 = result.current.state!.items.find((i) => i.id === 'a')!
+  await act(() => result.current.setFields('a', submissionPatch(a1, 'approved', '2026-11-15', true)))
+  expect(submissionOf(result.current.state!.items.find((i) => i.id === 'a')!)).toBe('approved')
+
+  // Simulate full browser reload with fresh server payload (no client-only state).
+  unmount()
+  resetMatCacheForTests()
+  stored.clear()
+  vi.mocked(fetchPackage).mockResolvedValueOnce(response({
+    items: [item('a', 1, { msStatus: 'Approved', msActual: '2026-10-01', msApproved: '2026-11-15' })],
+  }))
+  const reloaded = await mount()
+  const a2 = reloaded.result.current.state!.items.find((i) => i.id === 'a')!
+  expect(submissionOf(a2)).toBe('approved')
+
+  await act(() => reloaded.result.current.setFields('a', submissionPatch(a2, 'review', '2026-11-16')))
+  const a3 = reloaded.result.current.state!.items.find((i) => i.id === 'a')!
+  expect(submissionOf(a3)).toBe('review')
+  expect(a3.edits.msActual).toBe('2026-10-01')
+
+  await act(() => reloaded.result.current.setFields('a', submissionPatch(a3, 'notsub', '2026-11-16')))
+  const a4 = reloaded.result.current.state!.items.find((i) => i.id === 'a')!
+  expect(submissionOf(a4)).toBe('notsub')
+})
+
+test('offline-queued status patch replayed after reload reaches target status while preserving Sheet edits', async () => {
+  const { procurementOf, procurementPatch } = await import('./stage')
+  const baseItem: MatItem = {
+    ...item('a', 1, { poActual: '2026-10-05', po: 6, arrActual: '2026-11-10', onsite: 4 }),
+    data: { cols: { description: 'Sample panel a', msStatus: 'Approved' }, cells: { total: { v: 10 }, po: { v: 0 }, onsite: { v: 0 } } },
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(response({ items: [baseItem] }))
+  const { result, unmount } = await mount()
+  await waitFor(() => expect(stored.has('bp03')).toBe(true))
+
+  const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  act(() => { window.dispatchEvent(new Event('offline')) })
+
+  const loadedA = result.current.state!.items.find((i) => i.id === 'a')!
+  await act(() => result.current.setFields('a', procurementPatch(loadedA, 'onsite', '2026-11-15')))
+  expect(result.current.pendingCount).toBe(1)
+  const offlineA = result.current.state!.items.find((i) => i.id === 'a')!
+  expect(procurementOf(offlineA)).toBe('onsite')
+  expect(offlineA.edits).toMatchObject({ poActual: '2026-10-05', po: 6, arrActual: '2026-11-10', onsite: 10 })
+
+  // Reload offline, then reconnect and replay the queued status patch.
+  unmount()
+  vi.setSystemTime(Date.parse(NOW) + 90_000)
+  const reloaded = renderHook(() => useMat('bp03'))
+  await waitFor(() => expect(reloaded.result.current.loading).toBe(false))
+  await waitFor(() => expect(reloaded.result.current.pendingCount).toBe(1))
+
+  vi.mocked(fetchPackage).mockResolvedValue(response({
+    items: [{ ...baseItem, edits: { poActual: '2026-10-05', po: 6, arrActual: '2026-11-10', onsite: 10 } }],
+  }))
+  onlineSpy.mockReturnValue(true)
+  act(() => { window.dispatchEvent(new Event('online')) })
+  await waitFor(() => expect(reloaded.result.current.pendingCount).toBe(0))
+  expect(saveFields).toHaveBeenCalledWith('a', expect.objectContaining({ onsite: 10 }))
+  expect(vi.mocked(saveFields).mock.calls[0]![1]).not.toHaveProperty('arrActual')
+  expect(vi.mocked(saveFields).mock.calls[0]![1]).not.toHaveProperty('poActual')
+  expect(procurementOf(reloaded.result.current.state!.items.find((i) => i.id === 'a')!)).toBe('onsite')
 })

@@ -97,7 +97,7 @@
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs th { display: table-cell !important; height: 36px; max-height: none; min-height: 0; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs thead th { width: auto !important; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs :is(th, td).nbc-num { width: var(--pp-w-prev) !important; min-width: var(--pp-w-prev); padding: 0 10px; }
-:is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs :is(th, td).nbc-num:nth-child(4) { width: var(--pp-w-now) !important; min-width: var(--pp-w-now); padding: 0 15px 0 10px; }
+:is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs :is(th, td).nbc-num:nth-child(4) { width: var(--pp-w-now) !important; min-width: var(--pp-w-now); padding: 0 10px 0 16px; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs :is(td, th)[data-label]:not([data-delta])::before { content: none; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs :is(td, th).nbc-room-item { width: var(--pp-w-item); min-width: var(--pp-w-item); padding: 0 6px; }
 :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs td.nbc-room-sticky, :is(.nbc-update, .nbc-activities) .nbc-rooms.nbc-wbs th.nbc-room-sticky { width: var(--pp-w-desc); min-width: var(--pp-w-desc); }

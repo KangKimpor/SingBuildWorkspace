@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { CheckCircle2, ChevronsDown, ChevronsUp, CircleAlert, CloudUpload, LoaderCircle, Search } from '@/components/icons'
+import { formatChangedWhen } from '@/components/ChangedDot'
 import { MoreMenu } from '../ui/MoreMenu'
 import { WbsTable } from '../ui/WbsTable'
 import { RoomMatrix } from '../ui/RoomMatrix'
@@ -164,7 +165,7 @@ export function UpdateEditor({ projectId, week, handler, activities, submission,
   const live = useRef({ draft, advanceRoom })
   useLayoutEffect(() => { live.current = { draft, advanceRoom } })
   const roomSignature = (row: RoomRow) => {
-    let sig = `${busy ? 1 : 0}${confirmed ? 1 : 0}`
+    let sig = `${busy ? 1 : 0}${confirmed ? 1 : 0}|${submission?.updatedAt ?? ''}`
     for (const room of row.cells.keys()) {
       const l = mine(row.cells.get(room)!, row.co.get(room))
       sig += `|${draft.text(l.id)}${changedIds.has(l.id) ? 'c' : ''}${problems.has(l.id) ? 'p' : ''}${(shownById.get(l.id)?.progress ?? l.progress) === 1 ? 'd' : ''}${draft.invalid.has(l.id) ? 'i' : ''}${confirmed ? shownById.get(l.id)?.progress ?? '' : ''}`
@@ -200,13 +201,20 @@ export function UpdateEditor({ projectId, week, handler, activities, submission,
           cell={(l, _row, co) => roomCell(mine(l, co))}
           cellAttrs={(first, co) => {
             const l = mine(first, co), e = shownById.get(l.id), prog = e?.progress ?? l.progress, moved = changedIds.has(l.id)
-            return { 'data-changed': moved ? 'true' : undefined, 'data-prev': moved && e ? `${Number((e.previous * 100).toFixed(1))}%` : undefined, 'data-problem': problems.has(l.id) ? 'true' : undefined, 'data-done': prog === 1 ? 'true' : undefined }
+            const who = moved ? (l.handler || handler) : undefined
+            const when = moved && submission?.updatedAt ? formatChangedWhen(submission.updatedAt) : undefined
+            return { 'data-changed': moved ? 'true' : undefined, 'data-prev': moved && e ? `${Number((e.previous * 100).toFixed(1))}%` : undefined, 'data-who': who, 'data-when': when, 'data-problem': problems.has(l.id) ? 'true' : undefined, 'data-done': prog === 1 ? 'true' : undefined }
           }}/>
       : rows.length === 0
       ? <div className="nbc-update-empty"><p>{emptyText}</p>{filter !== 'all' && <button className="btn-secondary" onClick={() => setFilter('all')}>Show all activities</button>}</div>
       : <WbsTable virtual={false} rows={rows} caption={`${handler} activities · ${weekLabel(week)}`} collapsed={openGroups} onToggle={toggle}
           previous={(a) => previous.get(a.id) ?? a.progress}
-          rowAttrs={(row) => ({ 'data-activity-id': row.activity.id, 'data-changed': changedIds.has(row.activity.id) ? 'true' : undefined, 'data-problem': problems.has(row.activity.id) ? 'true' : undefined })}
+          rowAttrs={(row) => {
+            const moved = changedIds.has(row.activity.id)
+            const who = moved ? (row.activity.handler || handler) : undefined
+            const when = moved && submission?.updatedAt ? formatChangedWhen(submission.updatedAt) : undefined
+            return { 'data-activity-id': row.activity.id, 'data-changed': moved ? 'true' : undefined, 'data-who': who, 'data-when': when, 'data-problem': problems.has(row.activity.id) ? 'true' : undefined }
+          }}
           current={({ activity: a }) => {
             const e = shownById.get(a.id), diff = e ? e.progress - e.previous : 0
             const chip = Math.abs(diff) > 1e-12 ? <span className="nbc-delta" data-dir={diff > 0 ? 'up' : 'down'}>{points(diff)}</span> : null

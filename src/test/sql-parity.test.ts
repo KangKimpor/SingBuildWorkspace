@@ -43,7 +43,8 @@ test('kw_private.mat_valid_field matches TypeScript Material field, mark, and ba
   const cellMatch = body.match(/if\s+p_key\s+in\s*\(([^)]+)\)\s+then/i)
   expect(cellMatch).not.toBeNull()
   const sqlCellKeys = new Set(parseSqlQuotedList(cellMatch![1]!))
-  expect(sqlCellKeys).toEqual(new Set([...QTY_CELLS, ...PCT_CELLS]))
+  // The server still accepts the legacy Not Yet PO cell (hidden in the app since D-151) so older saved edits stay valid.
+  expect(sqlCellKeys).toEqual(new Set([...QTY_CELLS, ...PCT_CELLS, 'notYetPo']))
 
   // 2. Editable string column keys (short 0..200 + long 0..2000) match EditableColKey
   const colMatches = [...body.matchAll(/elsif\s+p_key\s+in\s*\(([^)]+)\)\s+then[\s\S]*?length\(p_value #>> '\{\}'\)\s+between\s+0\s+and\s+(?:200|2000)/gi)]

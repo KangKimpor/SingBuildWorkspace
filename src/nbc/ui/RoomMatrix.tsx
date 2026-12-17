@@ -75,11 +75,14 @@ const MatrixRow = memo(function MatrixRow({ row, rooms, open, count, now, before
           const leaf = row.cells.get(room), co = row.co.get(room)
           if (!leaf) return <td key={room} className="nbc-room-na" aria-label={`${room}: not applicable`}/>
           const attrs = cellAttrs?.(leaf, co)
-          const isChanged = attrs?.['data-changed'] === 'true'
-          const prevLabel = typeof attrs?.['data-prev'] === 'string' ? attrs['data-prev'] : undefined
-          return <td key={room} className="nbc-room-cell" data-label={room} {...attrs}>
+          const { 'data-who': rawWho, 'data-when': rawWhen, ...tdAttrs } = attrs ?? {}
+          const isChanged = tdAttrs['data-changed'] === 'true'
+          const prevLabel = typeof tdAttrs['data-prev'] === 'string' ? tdAttrs['data-prev'] : undefined
+          const who = typeof rawWho === 'string' ? rawWho : undefined
+          const when = typeof rawWhen === 'string' ? rawWhen : undefined
+          return <td key={room} className="nbc-room-cell" data-label={room} {...tdAttrs}>
             {cell(leaf, row, co)}
-            {isChanged && <ChangedDot previous={prevLabel}/>}
+            {isChanged && <ChangedDot previous={prevLabel} who={who} when={when}/>}
           </td>
         })}
       </>

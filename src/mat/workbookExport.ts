@@ -200,7 +200,7 @@ function planSheet(xml: string, strings: string[], items: MatItem[], remarks: Re
   for (const item of items) {
     const writes = new Map<Role, Value>()
     for (const [key, raw] of Object.entries(item.edits)) {
-      if (key === 'image' || key === 'sample' || key === 'batches' || key === 'mark') continue
+      if (key === 'image' || key === 'sample' || key === 'batches' || key === 'mark' || key === 'notYetPo') continue
       const v = valueOf(raw, key as Role)
       if (v && columns.has(key as Role)) writes.set(key as Role, v)
     }
@@ -211,7 +211,7 @@ function planSheet(xml: string, strings: string[], items: MatItem[], remarks: Re
       if (body && columns.has(role)) writes.set(role, { kind: 'text', value: body })
     }
     // The Sheet's percentages follow the Procurement status (D-98): write the derived value wherever the workbook's own
-    // value or formula would read differently, so the exported workbook matches the app.
+    // value or formula would read differently, so the exported workbook matches the app. Not Yet PO keeps its own value/formula.
     const raw = effective(item), derived = stagePercentages(item)
     for (const cell of PCT_CELLS) {
       if (!columns.has(cell)) continue

@@ -69,6 +69,7 @@ export default function ExportWorkbook({ projectId, activities, submissions, onC
   const [format, setFormat] = useState<'report' | 'tracker'>(reportable ? 'report' : 'tracker'), [reportFile, setReportFile] = useState<{ data: ArrayBuffer; name: string } | null>(null)
   const reporting = reportable && format === 'report'
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(!generated), [error, setError] = useState('')
+  const [popContainer, setPopContainer] = useState<HTMLDivElement | null>(null)
   const weeks = [...new Set([current, addDays(current, -7), ...submissions.filter(s => s.confirmedAt && s.weekStart <= current).map(s => s.weekStart)])].sort().reverse()
   const confirmed = confirmedCount(activities, submissions, week)
   const currentYear = Number(current.slice(0, 4))
@@ -161,8 +162,8 @@ export default function ExportWorkbook({ projectId, activities, submissions, onC
       </header>
       <form onSubmit={event => { event.preventDefault(); void download() }}>
         <div className="report-group" role="group" aria-label="Export">
-          <label className="report-row" htmlFor="export-week"><span className="report-row-label">Reporting week</span><GlassSelect id="export-week" aria-label="Reporting week" disabled={busy} value={week} onChange={event => setWeek(event.target.value)}>{weeks.map(value => <option key={value} value={value}>{shortWeek(value, addDays(value, 6), currentYear)}{value === current ? ' · This week' : ''}</option>)}</GlassSelect></label>
-          {reportable && <label className="report-row" htmlFor="export-format"><span className="report-row-label">Format</span><GlassSelect id="export-format" aria-label="Export format" disabled={busy} value={format} onChange={event => setFormat(event.target.value as 'report' | 'tracker')}><option value="report">Update my weekly report</option><option value="tracker">Tracker workbook</option></GlassSelect></label>}
+          <label className="report-row" htmlFor="export-week"><span className="report-row-label">Reporting week</span><GlassSelect id="export-week" aria-label="Reporting week" disabled={busy} portalContainer={popContainer} value={week} onChange={event => setWeek(event.target.value)}>{weeks.map(value => <option key={value} value={value}>{shortWeek(value, addDays(value, 6), currentYear)}{value === current ? ' · This week' : ''}</option>)}</GlassSelect></label>
+          {reportable && <label className="report-row" htmlFor="export-format"><span className="report-row-label">Format</span><GlassSelect id="export-format" aria-label="Export format" disabled={busy} portalContainer={popContainer} value={format} onChange={event => setFormat(event.target.value as 'report' | 'tracker')}><option value="report">Update my weekly report</option><option value="tracker">Tracker workbook</option></GlassSelect></label>}
           {reporting && <label className="report-row report-row-file" data-empty={!reportFile}><span className="report-row-label">Weekly report</span><span className="report-row-value">{reportFile?.name ?? 'Choose .xlsx'}</span><ChevronRight className="report-row-chevron" size={15} aria-hidden="true"/><input className="report-file-input" type="file" accept=".xlsx" aria-label="Weekly report file" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void chooseReport(file).catch(() => setError('Could not read that file.')); event.target.value = '' }}/></label>}
           {!generated && scope === 'guest' && <label className="report-row report-row-file" data-empty={!template}><span className="report-row-label">Excel template</span><span className="report-row-value">{template?.name ?? 'Choose .xlsx'}</span><ChevronRight className="report-row-chevron" size={15} aria-hidden="true"/><input className="report-file-input" type="file" accept=".xlsx" aria-label="Weekly report template" disabled={busy || loading} onChange={event => { const file = event.target.files?.[0]; if (file) void choose(file); event.target.value = '' }}/></label>}
         </div>
@@ -175,6 +176,7 @@ export default function ExportWorkbook({ projectId, activities, submissions, onC
           <button className="report-primary" type="submit" disabled={(!template && !generated) || (reporting && !reportFile) || busy || loading}>{busy ? 'Preparing…' : 'Export XLSX'}</button>
         </footer>
       </form>
+      <div ref={setPopContainer} className="mat-dialog-popovers"/>
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>
 }

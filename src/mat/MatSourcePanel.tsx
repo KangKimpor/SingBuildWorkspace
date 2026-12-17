@@ -54,6 +54,7 @@ export function MatSourcePanel({ item, picOptions, pictureOpen = false, onClose,
   const [lastItem, setLastItem] = useState(item)
   if (item && item !== lastItem) setLastItem(item)
   const shown = item ?? lastItem
+  const [popContainer, setPopContainer] = useState<HTMLDivElement | null>(null)
   return <Dialog.Root open={!!item} modal={!pictureOpen} onOpenChange={(open) => { if (!open) onClose() }}>
     <Dialog.Portal>
       <Dialog.Overlay className="mat-scrim"/>
@@ -61,8 +62,9 @@ export function MatSourcePanel({ item, picOptions, pictureOpen = false, onClose,
         onPointerDownOutside={(e) => { if (pictureOpen) e.preventDefault() }}
         onInteractOutside={(e) => { if (pictureOpen) e.preventDefault() }}
         onEscapeKeyDown={(e) => { if (pictureOpen) e.preventDefault() }}>
-        {shown && <SourceForm key={shown.id} item={shown} picOptions={picOptions}
+        {shown && <SourceForm key={shown.id} item={shown} picOptions={picOptions} portalContainer={popContainer}
           onClose={onClose} onFields={onFields} onPicture={onPicture}/>}
+        <div ref={setPopContainer} className="mat-dialog-popovers"/>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>
@@ -71,12 +73,13 @@ export function MatSourcePanel({ item, picOptions, pictureOpen = false, onClose,
 interface SourceFormProps {
   item: MatItem
   picOptions: string[]
+  portalContainer: HTMLDivElement | null
   onClose: () => void
   onFields: OnFields
   onPicture: (picture: MatPicture) => void
 }
 
-function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFormProps) {
+function SourceForm({ item, picOptions, portalContainer, onClose, onFields, onPicture }: SourceFormProps) {
   const code = codeOf(item)
   // MEP rows keep no Person In Charge: the sheet hides the column and the tracker leaves it out.
   const cols = item.sheet === 'mep' ? SOURCE_COLS.filter((c) => c !== 'pic') : SOURCE_COLS
@@ -227,7 +230,7 @@ function SourceForm({ item, picOptions, onClose, onFields, onPicture }: SourceFo
       </label>
       <div className="mat-source-grid">
         {item.sheet !== 'mep' && <>
-          <PicField label="Person In Charge" value={draft.pic} options={picOptions} onChange={(v) => setCol('pic', v)}/>
+          <PicField label="Person In Charge" value={draft.pic} options={picOptions} portalContainer={portalContainer} onChange={(v) => setCol('pic', v)}/>
         </>}
         <label className="mat-field">
           <span>BP02 Mat Approval</span>

@@ -207,6 +207,7 @@ function MaterialDetailSheet({
   const [uploading, setUploading] = useState<ImageSet | null>(null)
   const [feedback, setFeedback] = useState<{ text: string; tone?: 'error' | 'warn' } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [popContainer, setPopContainer] = useState<HTMLDivElement | null>(null)
 
   const pastNotes = useMemo(() => pastNotesFor(remarks, item.id, noteTeam, week), [remarks, item.id, noteTeam, week])
 
@@ -346,6 +347,7 @@ function MaterialDetailSheet({
                 aria-label="Submission status"
                 value={subStage}
                 disabled={saving}
+                portalContainer={popContainer}
                 onChange={(e) => void handleSubmissionChange(e.target.value as SubStage)}
               >
                 {SUB_STAGES.map((s) => (
@@ -360,6 +362,7 @@ function MaterialDetailSheet({
                 aria-label="Procurement status"
                 value={procStage}
                 disabled={saving}
+                portalContainer={popContainer}
                 onChange={(e) => {
                   const val = e.target.value as ProcStage
                   if (val !== 'partial') void handleProcurementChange(val)
@@ -497,6 +500,7 @@ function MaterialDetailSheet({
           )}
         </section>
       </div>
+      <div ref={setPopContainer} className="mat-dialog-popovers"/>
     </BottomSheet>
   )
 }
@@ -524,6 +528,7 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
   const [picFilter, setPicFilter] = useState('')
   const [markFilter, setMarkFilter] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
+  const [filterPopContainer, setFilterPopContainer] = useState<HTMLDivElement | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [picture, setPicture] = useState<{ ref: string; alt: string } | null>(null)
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE)
@@ -730,6 +735,9 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
                 {group.items.map((item) => {
                   const code = codeOf(item)
                   const desc = formatCol(effectiveCol(item, 'description')).trim()
+                  const brand = formatCol(effectiveCol(item, 'brand')).trim()
+                  const location = formatCol(effectiveCol(item, 'location')).trim()
+                  const brandLocation = [brand, location].filter(Boolean).join(' · ')
                   const sub = submissionOf(item)
                   const proc = procurementOf(item)
                   const stage = stageOf(item)
@@ -758,6 +766,7 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
                             )}
                           </span>
                           {code && desc && <span className="ph-mat-desc">{desc}</span>}
+                          {brandLocation && <span className="ph-mat-sub">{brandLocation}</span>}
                           <span className="ph-mat-row-meta">
                             <span className="ph-mat-pill" data-tone={stageTone(stage)}>
                               {proc === 'none' ? STAGE[sub].label : stageLabel(proc)}
@@ -791,7 +800,7 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
         <div className="ph-mat-filter-form">
           <label className="ph-mat-field">
             <span>Stage</span>
-            <GlassSelect aria-label="Stage filter" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)}>
+            <GlassSelect aria-label="Stage filter" value={stageFilter} portalContainer={filterPopContainer} onChange={(e) => setStageFilter(e.target.value)}>
               <option value="">All stages</option>
               {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </GlassSelect>
@@ -799,7 +808,7 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
           {picOptions.length > 0 && (
             <label className="ph-mat-field">
               <span>Person in charge</span>
-              <GlassSelect aria-label="Handler filter" value={picFilter} onChange={(e) => setPicFilter(e.target.value)}>
+              <GlassSelect aria-label="Handler filter" value={picFilter} portalContainer={filterPopContainer} onChange={(e) => setPicFilter(e.target.value)}>
                 <option value="">All handlers</option>
                 {picOptions.map((p) => <option key={p} value={p}>{p}</option>)}
               </GlassSelect>
@@ -808,7 +817,7 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
           {markOptions.length > 0 && (
             <label className="ph-mat-field">
               <span>Mark</span>
-              <GlassSelect aria-label="Mark filter" value={markFilter} onChange={(e) => setMarkFilter(e.target.value)}>
+              <GlassSelect aria-label="Mark filter" value={markFilter} portalContainer={filterPopContainer} onChange={(e) => setMarkFilter(e.target.value)}>
                 <option value="">All marks</option>
                 {markOptions.map((m) => <option key={m} value={m}>{MARK_LABELS[m]}</option>)}
                 <option value="none">No mark</option>
@@ -824,6 +833,7 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
             </button>
           </div>
         </div>
+        <div ref={setFilterPopContainer} className="mat-dialog-popovers"/>
       </BottomSheet>
 
       {selectedItem && (

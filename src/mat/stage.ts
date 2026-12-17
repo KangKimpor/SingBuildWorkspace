@@ -102,7 +102,7 @@ function workbookProcurement(item: MatItem): ProcStage {
   return 'ordered'
 }
 
-/** The six percentage cells the Sheet shows per material (types.ts `PCT_CELLS`). */
+/** The five percentage cells the Sheet shows per material (types.ts `PCT_CELLS`). */
 export type PctCell = (typeof PCT_CELLS)[number]
 /** A row's percentages: a number, or the workbook's own text ("N/A") for an omitted material. */
 export type PctValues = Record<PctCell, Scalar>
@@ -115,7 +115,6 @@ const pctCache = new WeakMap<MatData, WeakMap<MatEdits, PctValues>>()
  * status is decided from the workbook and these values follow it; they never feed back into it.
  */
 export function stagePercentages(item: MatItem): PctValues {
-  if (item.manualEdits) return computeStagePercentages(item)
   let byEdits = pctCache.get(item.data)
   if (byEdits) {
     const hit = byEdits.get(item.edits)
@@ -129,74 +128,12 @@ export function stagePercentages(item: MatItem): PctValues {
   return out
 }
 
-const PCT_SET: ReadonlySet<string> = new Set(PCT_CELLS)
-const sameFieldValue = (a: FieldValue | undefined, b: FieldValue | undefined) =>
-  a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
-
-/**
- * True when `key` currently holds a value entered by hand rather than derived/written by a status change.
- * Editable cells default to manual unless they still match `systemEdits[key]`; read-only percentage cells
- * remain derived unless explicitly flagged in `manualEdits`.
- */
-export function isManualEdit(item: MatItem, key: FieldKey): boolean {
-  const edits = item.edits as Record<string, FieldValue | undefined>
-  if (!(key in edits) || edits[key] === undefined) return false
-  if (PCT_SET.has(key)) return !!item.manualEdits?.[key]
-  if (item.manualEdits?.[key]) return true
-  const sys = item.systemEdits as Record<string, FieldValue | undefined> | undefined
-  if (sys && key in sys && sameFieldValue(edits[key], sys[key])) return false
-  return true
-}
-
-const SYSTEM_KEYS = new WeakMap<object, ReadonlySet<FieldKey>>()
-/** Which keys in a `Patch` were auto-derived/written by status logic rather than entered directly by a handler. */
-export function systemKeysOf(patch: Patch): ReadonlySet<FieldKey> | undefined { return SYSTEM_KEYS.get(patch) }
-/** Marks `keys` on `patch` as system-written so later status changes may update them while manual edits stay protected. */
-export function markSystemKeys<T extends Patch>(patch: T, keys: Iterable<FieldKey>): T {
-  const existing = SYSTEM_KEYS.get(patch)
-  const next = new Set<FieldKey>(existing)
-  for (const k of keys) next.add(k)
-  if (next.size) SYSTEM_KEYS.set(patch, next)
-  return patch
-}
-function mergeSystemKeys(target: Patch, ...sources: Patch[]) {
-  const next = new Set<FieldKey>()
-  for (const src of sources) {
-    const keys = SYSTEM_KEYS.get(src)
-    if (keys) for (const k of keys) if (k in target) next.add(k)
-  }
-  if (next.size) SYSTEM_KEYS.set(target, next)
-  return target
-}
-
-/** Applies `patch` onto `item` in memory, updating `edits`, `systemEdits`, and `manualEdits`. */
-export function applyPatchToItem(item: MatItem, patch: Patch): MatItem {
-  const edits: Record<string, FieldValue | undefined> = { ...item.edits }
-  const systemEdits: Record<string, FieldValue | undefined> = { ...item.systemEdits }
-  const manualEdits: Partial<Record<FieldKey, true>> = { ...item.manualEdits }
-  const sys = systemKeysOf(patch)
-  for (const [key, value] of Object.entries(patch) as [FieldKey, FieldValue | undefined][]) {
-    if (value === null || value === undefined) {
-      delete edits[key]
-      delete systemEdits[key]
-      delete manualEdits[key]
-    } else {
-      edits[key] = value
-      if (sys?.has(key)) {
-        systemEdits[key] = value
-        delete manualEdits[key]
-      } else {
-        delete systemEdits[key]
-        manualEdits[key] = true
-      }
-    }
-  }
-  return {
-    ...item,
-    edits: edits as MatEdits,
-    systemEdits: Object.keys(systemEdits).length ? (systemEdits as Partial<Record<FieldKey, FieldValue>>) : undefined,
-    manualEdits: Object.keys(manualEdits).length ? manualEdits : undefined,
-  }
+function stagePctValues(proc: ProcStage, arrived: number): { production: number; waiting: number; shipping: number } {
+  if (proc === 'waiting') return { production: 1, waiting: 1, shipping: 0 }
+  if (proc === 'shipping') return { production: 1, waiting: 0, shipping: 0 }
+  if (proc === 'partial') return { production: 1, waiting: 1 - arrived, shipping: 1 }
+  if (proc === 'onsite') return { production: 1, waiting: 0, shipping: 1 }
+  return { production: 0, waiting: 0, shipping: 0 }
 }
 
 function computeStagePercentages(item: MatItem): PctValues {
@@ -206,25 +143,16 @@ function computeStagePercentages(item: MatItem): PctValues {
   const q = qtyOf(item), proc = procurementOf(item)
   const placed = q.total > 0 ? Math.min(1, q.po / q.total) : proc === 'none' ? 0 : 1
   const arrived = q.total > 0 ? Math.min(1, Math.max(0, q.onsite) / q.total) : proc === 'onsite' ? 1 : 0
-  const out: PctValues = { notYetPo: 1 - placed, placed, production: 0, waiting: 0, shipping: 0, arrived: 0 }
+  const out: PctValues = { placed, production: 0, waiting: 0, shipping: 0, arrived: 0 }
   const stored = storedBatches(item)
-  if (stored) {
-    // Split into batches: the shares of `batchesPatch`, so the Sheet and the saved cells cannot drift.
+  if (stored && stored.length > 1) {
+    // Truly split into 2+ batches: the shares of `batchesPatch`, so the Sheet and the saved cells cannot drift.
     Object.assign(out, batchPctShares(stored.map(batchStage)))
-  } else if (proc === 'none') {
-    Object.assign(out, { notYetPo: 1, placed: 0 })
-  } else if (proc === 'waiting') {
-    Object.assign(out, { production: 1, waiting: 1 })
-  } else if (proc === 'shipping') {
-    Object.assign(out, { production: 1 })
-  } else if (proc === 'partial') {
-    // Partly on site: shipping is done (100%), production is finished (100%), arrived follows on-site qty, the rest waits.
-    Object.assign(out, { production: 1, waiting: 1 - arrived, shipping: 1, arrived })
-  } else if (proc === 'onsite') {
-    Object.assign(out, { notYetPo: 0, placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
-  }
-  for (const c of PCT_CELLS) {
-    if (isManualEdit(item, c)) out[c] = raw[c]
+  } else {
+    if (proc === 'none') out.placed = 0
+    Object.assign(out, stagePctValues(proc, arrived))
+    if (proc === 'partial') out.arrived = arrived
+    else if (proc === 'onsite') { out.placed = 1; out.arrived = 1 }
   }
   return out
 }
@@ -289,70 +217,68 @@ export function cellPatch(item: MatItem, key: CellKey, value: number): FieldValu
 export type MoveStage = Exclude<StageId, 'partial'>
 
 /**
+ * Status-patch rule (stateless, no edit-origin tracking):
+ * 1. An explicit status move ALWAYS reaches its target status: it may change the cells that decide the stage
+ *    (clearing msApproved/msActual when moving Submission back; setting onsite to total for On site; clearing
+ *    onsite, poActual/po, or arrActual when no numeric total exists, when moving back before those stages).
+ * 2. Every other cell a status move touches is fill-only: it writes only when empty and never overwrites a
+ *    non-empty value entered in the Sheet (existing PO/arrival/plan dates, PO qty when it already holds the
+ *    stage, or custom msStatus text in the same stage family). Stamping "today" never overwrites an existing date.
+ * 3. When a stage-deciding cell already satisfies the target stage (e.g. Ordered with poActual or po > 0 set,
+ *    or On site with onsite >= total), leave it as it is.
+ *
  * Moves the Submission track only: the submission and approval dates and the status. Procurement is left as it is, so marking
  * an ordered material "Under review" again does not cancel its order. When `explicitDate` is true (the user picked a date),
  * the target stage's date is updated to `on` even if a date was already recorded.
  */
-export function submissionPatch(item: MatItem, to: SubStage, on: string, explicitDate = false, preserveManualStatus = false): Patch {
+export function submissionPatch(item: MatItem, to: SubStage, on: string, explicitDate = false): Patch {
   const patch: Patch = {}
-  const sys = new Set<FieldKey>()
-  const setCol = (key: EditableColKey, value: string) => {
-    if (isManualEdit(item, key)) return
-    col(item, key, value, patch)
-    sys.add(key)
-  }
   const keep = (key: EditableColKey) => date(item, key) ?? on
-  const clearDate = (key: EditableColKey) => { if (date(item, key)) setCol(key, '') }
+  const clearDate = (key: EditableColKey) => { if (date(item, key)) col(item, key, '', patch) }
+  const status = text(item, 'msStatus')
   if (to === 'notsub') {
-    if (date(item, 'msActual') || isNa(text(item, 'msActual'))) setCol('msActual', '')
+    if (date(item, 'msActual') || isNa(text(item, 'msActual'))) col(item, 'msActual', '', patch)
     clearDate('msApproved')
-    const srcStatus = formatCol(item.data.cols.msStatus).trim()
-    if (!(preserveManualStatus && isManualEdit(item, 'msStatus'))) {
+    if (!status || /^(approved|revise|reject|under review)/i.test(status) || NOT_REQUIRED.test(status)) {
+      const srcStatus = formatCol(item.data.cols.msStatus).trim()
       col(item, 'msStatus', srcStatus ? 'Not Yet Submit' : '', patch)
-      sys.add('msStatus')
     }
   }
   // A resubmission or explicit date choice takes the date given; otherwise a first submission keeps a date already recorded.
   if (to === 'review') {
-    setCol('msActual', explicitDate || submissionOf(item) === 'revise' ? on : keep('msActual'))
+    col(item, 'msActual', explicitDate || submissionOf(item) === 'revise' ? on : keep('msActual'), patch)
     clearDate('msApproved')
-    if (!(preserveManualStatus && isManualEdit(item, 'msStatus'))) { col(item, 'msStatus', 'Under Review', patch); sys.add('msStatus') }
+    if (!/under review/i.test(status)) col(item, 'msStatus', 'Under Review', patch)
   }
   if (to === 'revise') {
-    setCol('msActual', keep('msActual'))
+    col(item, 'msActual', keep('msActual'), patch)
     clearDate('msApproved')
-    if (!(preserveManualStatus && isManualEdit(item, 'msStatus'))) { col(item, 'msStatus', 'Revise & Resubmit', patch); sys.add('msStatus') }
+    if (!/revise|reject/i.test(status)) col(item, 'msStatus', 'Revise & Resubmit', patch)
   }
   // Not required: the status says so (the Sheet's status column shows it); an approval date would still read as approved, so it goes.
   if (to === 'notreq') {
     clearDate('msApproved')
-    if ((submissionOf(item) !== 'notreq' || date(item, 'msApproved')) && !(preserveManualStatus && isManualEdit(item, 'msStatus'))) {
-      col(item, 'msStatus', NOT_REQUIRED_STATUS, patch)
-      sys.add('msStatus')
-    }
+    if (submissionOf(item) !== 'notreq' || date(item, 'msApproved')) col(item, 'msStatus', NOT_REQUIRED_STATUS, patch)
   }
   if (to === 'approved') {
-    setCol('msActual', keep('msActual'))
-    setCol('msApproved', explicitDate ? on : keep('msApproved'))
-    if (!/^approved/i.test(text(item, 'msStatus')) && !(preserveManualStatus && isManualEdit(item, 'msStatus'))) {
-      col(item, 'msStatus', 'Approved', patch)
-      sys.add('msStatus')
-    }
+    col(item, 'msActual', keep('msActual'), patch)
+    col(item, 'msApproved', explicitDate ? on : keep('msApproved'), patch)
+    if (!/^approved/i.test(status)) col(item, 'msStatus', 'Approved', patch)
   }
-  return markSystemKeys(patch, sys)
+  return patch
 }
 
-function applyOrderOrderPatch(item: MatItem, to: Exclude<ProcStage, 'partial'>, on: string, explicitDate: boolean, patch: Patch, sys: Set<FieldKey>, preserveOrderedPo: boolean) {
+function applyOrderPatch(item: MatItem, to: Exclude<ProcStage, 'partial'>, on: string, explicitDate: boolean, patch: Patch) {
   const q = qtyOf(item)
   if (to === 'none') {
-    if (date(item, 'poActual') && !isManualEdit(item, 'poActual')) { col(item, 'poActual', '', patch); sys.add('poActual') }
-    if (q.po > 0 && !isManualEdit(item, 'po')) { patch.po = cellPatch(item, 'po', 0); sys.add('po') }
+    if (date(item, 'poActual')) col(item, 'poActual', '', patch)
+    if (q.po > 0) patch.po = cellPatch(item, 'po', 0)
   } else if (to === 'ordered' && explicitDate) {
-    if (!isManualEdit(item, 'poActual')) { col(item, 'poActual', on, patch); sys.add('poActual') }
-    if (q.po <= 0 && q.total > 0 && !isManualEdit(item, 'po')) { patch.po = cellPatch(item, 'po', q.total); sys.add('po') }
-  } else if (!date(item, 'poActual') && (!preserveOrderedPo || q.po <= 0)) {
-    if (!isManualEdit(item, 'poActual')) { col(item, 'poActual', on, patch); sys.add('poActual') }
-    if (q.po <= 0 && q.total > 0 && !isManualEdit(item, 'po')) { patch.po = cellPatch(item, 'po', q.total); sys.add('po') }
+    col(item, 'poActual', on, patch)
+    if (q.po <= 0 && q.total > 0) patch.po = cellPatch(item, 'po', q.total)
+  } else if (!date(item, 'poActual') && q.po <= 0) {
+    col(item, 'poActual', on, patch)
+    if (q.total > 0) patch.po = cellPatch(item, 'po', q.total)
   }
 }
 
@@ -366,15 +292,21 @@ function applyOrderOrderPatch(item: MatItem, to: Exclude<ProcStage, 'partial'>, 
  */
 export function procurementPatch(item: MatItem, to: Exclude<ProcStage, 'partial'>, on: string, explicitDate = false): Patch {
   const step = PROC_STEP[to], upTo = step ? BATCH_STEP_KEYS.indexOf(step) : -1
-  const next = batchesOf(item).batches.map((b) => {
+  const existing = batchesOf(item).batches
+  const next = existing.map((b) => {
     let out = upTo < BATCH_STEP_KEYS.length - 1 ? setBatchStep(b, BATCH_STEP_KEYS[upTo + 1]!, '') : { ...b }
-    if (step) out = setBatchStep(out, step, explicitDate ? on : isDone(out[step]) ? out[step]! : on)
+    if (step) {
+      const keepExisting = isDone(out[step]) ? out[step]! : (step === 'arr' && existing.length === 1 ? date(item, 'arrActual') : null)
+      out = setBatchStep(out, step, explicitDate ? on : keepExisting ?? on)
+    }
     return out
   })
-  const patch = batchesPatch(item, next, on)
-  const sys = new Set<FieldKey>(systemKeysOf(patch))
-  applyOrderOrderPatch(item, to, on, explicitDate, patch, sys, false)
-  return markSystemKeys(patch, sys)
+  const patch = batchesPatch(item, next, on, explicitDate && to === 'onsite')
+  if (to !== 'onsite' && qtyOf(item).onsite > 0 && !('onsite' in patch)) {
+    patch.onsite = cellPatch(item, 'onsite', 0)
+  }
+  applyOrderPatch(item, to, on, explicitDate, patch)
+  return patch
 }
 
 /** What a percentage cell reads once the other edits in `patch` are applied and its own override is removed. */
@@ -402,14 +334,11 @@ function setPct(item: MatItem, key: 'waiting', value: number | null, patch: Patc
  */
 export function stagePatch(item: MatItem, stage: MoveStage, on: string, explicitDate = false): Patch {
   if ((SUB_STAGES as readonly string[]).includes(stage)) {
-    const proc = procurementPatch(item, 'none', on)
-    const sub = submissionPatch(item, stage as SubStage, on, explicitDate)
-    return mergeSystemKeys({ ...proc, ...sub }, proc, sub)
+    return { ...procurementPatch(item, 'none', on), ...submissionPatch(item, stage as SubStage, on, explicitDate) }
   }
-  // A material that needs no submission keeps that when it is ordered; any other is marked approved (preserving manual msStatus).
-  const sub = submissionOf(item) === 'notreq' ? {} : submissionPatch(item, 'approved', on, false, true)
-  const proc = procurementPatch(item, stage as Exclude<ProcStage, 'partial'>, on, explicitDate)
-  return mergeSystemKeys({ ...sub, ...proc }, sub, proc)
+  // A material that needs no submission keeps that when it is ordered; any other is marked approved (preserving custom Approved status text).
+  const sub = submissionOf(item) === 'notreq' ? {} : submissionPatch(item, 'approved', on)
+  return { ...sub, ...procurementPatch(item, stage as Exclude<ProcStage, 'partial'>, on, explicitDate) }
 }
 
 /** Existing recorded ISO date for a stage, used to prefill the completion-date picker when editing or moving stages. */
@@ -425,22 +354,20 @@ export function stageRecordedDate(item: MatItem, stage: StageId | 'none', batchI
   return isIsoDate(raw) ? raw : step === 'arr' ? (date(item, 'arrActual') ?? '') : ''
 }
 
-/** Sets the quantity on site; reaching the total stamps the arrival date and a first delivery stamps the order. More than the total is kept. */
+/** Sets the quantity on site; reaching the total fills an empty arrival date and a first delivery fills an empty order. More than the total is kept. */
 export function onsitePatch(item: MatItem, onsite: number, on: string): Patch {
   const q = qtyOf(item), value = Math.max(0, onsite)
   const patch: Patch = { onsite: cellPatch(item, 'onsite', value) }
-  const sys = new Set<FieldKey>()
-  if (value > 0 && !date(item, 'poActual')) {
-    if (!isManualEdit(item, 'poActual')) { col(item, 'poActual', on, patch); sys.add('poActual') }
-    if (q.po <= 0 && q.total > 0 && !isManualEdit(item, 'po')) { patch.po = cellPatch(item, 'po', q.total); sys.add('po') }
+  if (value > 0 && !date(item, 'poActual') && q.po <= 0) {
+    col(item, 'poActual', on, patch)
+    if (q.total > 0) patch.po = cellPatch(item, 'po', q.total)
   }
   if (q.total > 0 && value >= q.total) {
-    if (!isManualEdit(item, 'arrActual')) { col(item, 'arrActual', date(item, 'arrActual') ?? on, patch); sys.add('arrActual') }
-  } else if (date(item, 'arrActual') && !isManualEdit(item, 'arrActual')) {
+    if (!date(item, 'arrActual')) col(item, 'arrActual', on, patch)
+  } else if (q.total <= 0 && date(item, 'arrActual')) {
     col(item, 'arrActual', '', patch)
-    sys.add('arrActual')
   }
-  return markSystemKeys(patch, sys)
+  return patch
 }
 
 /** The current edits for the keys a patch touches, so the change can be put back exactly (undefined: no override). */
@@ -457,7 +384,7 @@ export function effectivePatch(item: MatItem, patch: Patch): Patch {
   const out: Patch = {}
   const same = (a: FieldValue | undefined, b: FieldValue) => a === b || (typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
   for (const [key, value] of Object.entries(patch) as [FieldKey, FieldValue][]) if (!same(edits[key] ?? null, value)) out[key] = value
-  return mergeSystemKeys(out, patch)
+  return out
 }
 
 /** One section header row of the workbook: its number ("1.1.2"), its name, and how deep it sits. */
@@ -563,16 +490,22 @@ export function batchProcStage(item: MatItem, b: Batch): Exclude<ProcStage, 'par
 /** Moves a single batch to `to` (keeping earlier recorded dates, clearing later ones) and syncs the workbook summary. */
 export function batchStagePatch(item: MatItem, batchId: string, to: BatchProcStage, on: string, explicitDate = false): Patch {
   const step = PROC_STEP[to], upTo = step ? BATCH_STEP_KEYS.indexOf(step) : -1
-  const next = batchesOf(item).batches.map((b) => {
+  const existing = batchesOf(item).batches
+  const next = existing.map((b) => {
     if (b.id !== batchId) return { ...b }
     let out = upTo < BATCH_STEP_KEYS.length - 1 ? setBatchStep(b, BATCH_STEP_KEYS[upTo + 1]!, '') : { ...b }
-    if (step) out = setBatchStep(out, step, explicitDate ? on : isDone(out[step]) ? out[step]! : on)
+    if (step) {
+      const keepExisting = isDone(out[step]) ? out[step]! : (step === 'arr' && existing.length === 1 ? date(item, 'arrActual') : null)
+      out = setBatchStep(out, step, explicitDate ? on : keepExisting ?? on)
+    }
     return out
   })
-  const patch = batchesPatch(item, next, on)
-  const sys = new Set<FieldKey>(systemKeysOf(patch))
-  applyOrderOrderPatch(item, to, on, explicitDate, patch, sys, true)
-  return markSystemKeys(patch, sys)
+  const patch = batchesPatch(item, next, on, explicitDate && to === 'onsite')
+  if (to !== 'onsite' && existing.length === 1 && qtyOf(item).onsite > 0 && !('onsite' in patch)) {
+    patch.onsite = cellPatch(item, 'onsite', 0)
+  }
+  applyOrderPatch(item, to, on, explicitDate, patch)
+  return patch
 }
 
 /** The batches a person has set up, or null for a material delivered as one (read from the workbook columns). */
@@ -689,7 +622,7 @@ export function cleanBatch(b: Batch, fallback?: number | string): Batch {
  * production and shipping percentages (the share of the order started, and the share on the way; Waiting for shipment is the
  * workbook's own formula over them).
  */
-export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
+export function batchesPatch(item: MatItem, next: Batch[], on: string, explicitArr = false): Patch {
   const cleaned = next.slice(0, MAX_BATCHES).map((b, i) => cleanBatch(b, `b${i + 1}`))
   if (cleaned.length === 0) return storedBatches(item) ? { batches: null } : {}
   const only = cleaned.length === 1 ? cleaned[0]! : null
@@ -698,52 +631,49 @@ export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
   const keepStored = !only || isIsoDate(only.start) || isIsoDate(only.made) || isIsoDate(only.ship)
     || ['production', 'shipping'].includes(batchStage(only))
   const patch: Patch = keepStored ? { batches: cleaned } : storedBatches(item) ? { batches: null } : {}
-  const sys = new Set<FieldKey>()
   if (!keepStored && only) {
-    // Collapsing back to one batch with no batch-only actual dates: restore plan dates to the flat columns so no stale `batches` edit stays behind.
+    // Collapsing back to one batch with no batch-only actual dates: fill empty flat plan columns without overwriting existing ones.
     for (const st of BATCH_STEPS) {
-      if (isManualEdit(item, st.col)) continue
       const plan = isIsoDate(only[st.plan]) ? only[st.plan]! : ''
-      if (plan !== (date(item, st.col) ?? '')) { col(item, st.col, plan, patch); sys.add(st.col) }
+      if (plan && !date(item, st.col)) col(item, st.col, plan, patch)
     }
   } else {
     const latest = (list: (string | undefined)[]) => list.filter((v): v is string => isIsoDate(v)).sort().at(-1)
     const plan = latest(cleaned.map((b) => b.arrPlan))
-    if (plan && plan !== date(item, 'arrPlan') && !isManualEdit(item, 'arrPlan')) { col(item, 'arrPlan', plan, patch); sys.add('arrPlan') }
+    if (plan && !date(item, 'arrPlan')) col(item, 'arrPlan', plan, patch)
   }
   const shape = (list: Batch[]) => JSON.stringify(list.map((b) => [b.qty ?? null, batchStage(b)]))
-  if (storedBatches(item) && keepStored && shape(batchesOf(item).batches) === shape(cleaned)) return markSystemKeys(patch, sys)
+  if (storedBatches(item) && keepStored && shape(batchesOf(item).batches) === shape(cleaned)) return patch
   const q = qtyOf(item), base = orderBase(q), qty = batchQty(cleaned, base), st = cleaned.map(batchStage)
   const share = (test: (s: BatchStage) => boolean) => cleaned.reduce((sum, _, i) => sum + (test(st[i]!) ? qty[i]! : 0), 0)
   const setCell = (key: 'po' | 'onsite' | 'production' | 'shipping', value: number) => {
-    if (isManualEdit(item, key)) return
-    if (n(effective(item)[key]) !== value) { patch[key] = cellPatch(item, key, value); sys.add(key) }
+    if (n(effective(item)[key]) !== value) patch[key] = cellPatch(item, key, value)
   }
   const all = st.every((s) => s === 'onsite')
   // A batch under way means the order was placed; one already ordered by quantity keeps its (missing) date rather than a made-up one.
   if (st.some((s) => s !== 'planned') && !date(item, 'poActual') && q.po <= 0) {
-    if (!isManualEdit(item, 'poActual')) { col(item, 'poActual', on, patch); sys.add('poActual') }
+    col(item, 'poActual', on, patch)
     if (q.total > 0) setCell('po', q.total)
   }
   const latestArr = cleaned.map((b) => b.arr).filter((v): v is string => isIsoDate(v)).sort().at(-1)
   if (all) {
-    if (!isManualEdit(item, 'arrActual')) { col(item, 'arrActual', latestArr ?? date(item, 'arrActual') ?? on, patch); sys.add('arrActual') }
-  } else if (date(item, 'arrActual') && !isManualEdit(item, 'arrActual')) {
+    const arr = explicitArr ? (latestArr ?? date(item, 'arrActual') ?? on) : (date(item, 'arrActual') ?? latestArr ?? on)
+    if (arr !== date(item, 'arrActual')) col(item, 'arrActual', arr, patch)
+  } else if (q.total <= 0 && date(item, 'arrActual')) {
     col(item, 'arrActual', '', patch)
-    sys.add('arrActual')
   }
-  if (base > 0) setCell('onsite', all ? Math.max(q.onsite, q.total > 0 ? q.total : base) : round3(share((s) => s === 'onsite')))
-  // D-98: each batch counts as an equal part (two batches: 50% each, three: 33.3%). Production In Progress is the part that has
-  // finished production, Shipping On The Way is 100% only once a batch has arrived on site, and Waiting for shipment is the
-  // part made and not yet shipped (the workbook's formula is overridden where it reads otherwise).
-  const shares = batchPctShares(st)
+  const nextOnsite = base > 0 ? (all ? Math.max(q.onsite, q.total > 0 ? q.total : base) : round3(share((s) => s === 'onsite'))) : q.onsite
+  if (base > 0) setCell('onsite', nextOnsite)
+  // D-98: split materials (2+ batches) share percentages equally by batch count; single-batch materials match the Sheet's
+  // stage percentages (`stagePctValues`) so saved cells and the Sheet stay consistent.
+  const arrived = q.total > 0 ? Math.min(1, Math.max(0, nextOnsite) / q.total) : all ? 1 : 0
+  const shares = cleaned.length > 1
+    ? batchPctShares(st)
+    : stagePctValues(all ? 'onsite' : nextOnsite > 0 ? 'partial' : st[0] === 'planned' ? 'ordered' : st[0]!, arrived)
   setCell('production', shares.production)
   setCell('shipping', shares.shipping)
-  if (!isManualEdit(item, 'waiting')) {
-    setPct(item, 'waiting', shares.waiting, patch)
-    if ('waiting' in patch) sys.add('waiting')
-  }
-  return markSystemKeys(patch, sys)
+  setPct(item, 'waiting', shares.waiting, patch)
+  return patch
 }
 
 /** Where a timeline date is kept: a workbook column, or a field of one batch. */
@@ -771,7 +701,7 @@ export interface Stone {
   /** The real date it was reached, when there is one; `note` holds workbook text such as "TBC" in that column. */
   date: string; note: string; done: boolean; late: boolean; skipped: boolean; sub?: string
 }
-type StoneInput = Omit<Stone, 'done' | 'late' | 'skipped' | 'due' | 'date' | 'note'> & { reached: boolean; skip: boolean; due?: string; date?: string; note?: string }
+type StoneInput = Omit<Stone, 'done' | 'late' | 'skipped' | 'due' | 'date' | 'note'> & { reached: boolean; skip: boolean; keepOpen?: boolean; due?: string; date?: string; note?: string }
 const STONES = new WeakMap<MatItem, { today: string; stones: Stone[] }>()
 export function stonesOf(item: MatItem, today: string): Stone[] {
   const hit = STONES.get(item)
@@ -781,10 +711,10 @@ export function stonesOf(item: MatItem, today: string): Stone[] {
   const sub = submissionOf(item), proc = procurementOf(item), submitted = iso('msActual'), noSub = sub === 'notreq'
   const sampleSent = iso('ssActual'), sampleApproved = !!iso('ssApproved') || /^approved/i.test(raw('ssApproved')), noSample = sampleSkipped(item)
   const out: Stone[] = []
-  const add = ({ reached, skip, ...s }: StoneInput) => {
+  const add = ({ reached, skip, keepOpen, ...s }: StoneInput) => {
     const colAt = s.doneAt && 'col' in s.doneAt ? s.doneAt.col : null
     const date = s.date ?? (colAt ? iso(colAt) : '')
-    const done = !!date || reached, skipped = skip && !done, due = s.due ?? s.plan
+    const done = keepOpen ? false : (!!date || reached), skipped = skip && !done, due = s.due ?? s.plan
     out.push({ ...s, due, date, note: skipped ? '' : s.note ?? (colAt ? raw(colAt) : ''), done, skipped, late: !done && !skipped && !!due && days(due, today) < 0 })
   }
   add({ key: 'submitted', group: 'submission', title: 'Material submitted', todo: 'Submit material', plan: iso('msPlan'), planAt: { col: 'msPlan' }, doneAt: { col: 'msActual' }, reached: sub !== 'notsub' && !noSub, skip: noSub })
@@ -796,9 +726,10 @@ export function stonesOf(item: MatItem, today: string): Stone[] {
   batches.forEach((b, index) => BATCH_STEPS.forEach((st, si) => {
     const v = b[st.key], plan = isIsoDate(b[st.plan]) ? b[st.plan]! : ''
     const todo = count > 1 ? `${st.todo} · Batch ${index + 1}`
-      : proc === 'partial' && st.key === 'ship' ? 'Ship the balance'
+      : proc === 'partial' && st.key === 'ship' ? 'Shipping'
       : proc === 'partial' && st.key === 'arr' ? 'Deliver the balance'
       : st.todo
+    const keepOpen = count === 1 && proc === 'partial' && st.key === 'ship'
     add({
       key: `${b.id}:${st.key}`, group: 'batch', title: st.key === 'arr' && count === 1 ? 'Fully on site' : st.title, todo, plan,
       due: BATCH_STEPS.slice(si).map((x) => b[x.plan]).find((p): p is string => isIsoDate(p)) ?? '',
@@ -806,8 +737,8 @@ export function stonesOf(item: MatItem, today: string): Stone[] {
       doneAt: stored ? { batch: b.id, field: st.key } : st.key === 'arr' ? { col: 'arrActual' } : { batch: b.id, field: st.key },
       batch: { id: b.id, index, count, step: st.key, stored, stage: st.stage },
       date: isIsoDate(v) ? v : '', note: !stored && st.key === 'arr' ? raw('arrActual') : '',
-      // Partly on site in one unsplit batch: production stays done, while Shipped stays open unless an explicit ship date was recorded.
-      reached: count === 1 && proc === 'partial' && st.key === 'ship' ? false : BATCH_STEP_KEYS.slice(si).some((k) => isDone(b[k])), skip: false,
+      // Partly on site in one unsplit batch: production stays done, while Shipped stays open regardless of a recorded ship date.
+      reached: keepOpen ? false : BATCH_STEP_KEYS.slice(si).some((k) => isDone(b[k])), keepOpen, skip: false,
     })
   }))
   STONES.set(item, { today, stones: out })

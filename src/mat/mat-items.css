@@ -1385,11 +1385,11 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
    --mi-min is the column minimums plus the gaps and row padding, so the narrower template fits a 1,536 px screen beside
    the sidebar without scrolling sideways. */
 .mi-list {
-  --mi-cols: var(--mi-lead) minmax(200px, 1.25fr) 118px 164px 232px 216px minmax(220px, 1.7fr) minmax(220px, 1.7fr);
+  --mi-cols: var(--mi-lead) minmax(240px, 1.6fr) 118px 164px 232px 216px minmax(200px, 1.6fr) minmax(200px, 1.6fr);
   --mi-min: 1536px;
 }
 @container mi (min-width: 761px) and (max-width: 1535px) {
-  .mi-list .mi-grid { --mi-cols: var(--mi-lead) minmax(150px, 1.25fr) 112px 156px 208px 180px minmax(150px, 1.7fr) minmax(150px, 1.7fr); --mi-min: 1254px; }
+  .mi-list .mi-grid { --mi-cols: var(--mi-lead) minmax(192px, 1.6fr) 112px 156px 208px 180px minmax(120px, 1.4fr) minmax(120px, 1.4fr); --mi-min: 1254px; }
   .mi-list .mi-gh { --mi-min: 1254px; }
   /* The one-segment "Order" label runs a few pixels into the gap beside it rather than ellipsizing. */
   .mi-row .mi-tm-gl { overflow: visible; }
@@ -2054,8 +2054,19 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 /* Item cell details and note week windows */
 .mi-name .mi-s { flex-wrap: wrap; row-gap: 1px; }
 .mi-name .mi-s[data-tagged] { row-gap: 3px; }
-.mi-name .mi-s > .mi-sub,
-.mi-name .mi-s > .mi-meta { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mi-name .mi-s > .mi-sub { line-height: 16px; }
-.mi-name .mi-s > .mi-meta { font-size: 11.5px; line-height: 15px; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
+.mi-name .mi-s > .mi-sub { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
+.mi-name .mi-s > .mi-meta {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--mi-ink-3);
+  font-variant-numeric: tabular-nums;
+}
 .mi-wk-win { font-weight: 500; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }

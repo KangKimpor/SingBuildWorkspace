@@ -13,8 +13,10 @@ export const sheetLabel = (pkg: Pkg, sheet: 'id' | 'mep') => sheet === 'mep' ? '
 export type Team = 'pm' | 'purchase'
 export const remarkKey = (itemId: string, team: Team, week: string) => `${itemId}:${team}:${week}`
 export const QTY_CELLS = ['total', 'po', 'shd', 'onsite', 'remaining'] as const
-export const PCT_CELLS = ['notYetPo', 'placed', 'production', 'waiting', 'shipping', 'arrived'] as const
-export type CellKey = (typeof QTY_CELLS)[number] | (typeof PCT_CELLS)[number]
+export const PCT_CELLS = ['placed', 'production', 'waiting', 'shipping', 'arrived'] as const
+/** Legacy workbook-only percentage cell kept for reading/importing columns; never shown or exported. */
+export type LegacyPctCell = 'notYetPo'
+export type CellKey = (typeof QTY_CELLS)[number] | (typeof PCT_CELLS)[number] | LegacyPctCell
 export type FormulaKey =
   | 'notYetPo' | 'placedPoOverTotal' | 'shdOverPo' | 'waiting' | 'arrived'
   | 'totalMinusOnsite' | 'shdMinusOnsite' | 'totalMinusShd'
@@ -94,10 +96,6 @@ export interface MatItem {
   weekEdits?: MatEdits | null
   /** Who made the last edit (auth user id); null for rows only the workbook import has touched. */
   updatedBy?: string | null
-  /** Client-side record of `edits` values written by automated status changes (never sent to Postgres). */
-  systemEdits?: Partial<Record<FieldKey, FieldValue>>
-  /** Client-side record of fields explicitly entered by hand (used for read-only derived fields if ever edited manually). */
-  manualEdits?: Partial<Record<FieldKey, true>>
 }
 
 /** One change in the activity log (D-58): what a setter wrote, by whom and when. */

@@ -1,7 +1,16 @@
 import { expect, test } from 'vitest'
-import { applyPatchToItem, batchStagePatch, batchesPatch, nextOf, nextSectionNo, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, stagePercentages, submissionOf, submissionPatch } from './stage'
+import { batchStagePatch, batchesPatch, nextOf, nextSectionNo, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, stagePercentages, submissionOf, submissionPatch } from './stage'
 import { computeSheetAverages, effective } from './formulas'
 import type { MatItem } from './types'
+
+const applyPatch = (base: MatItem, patch: Record<string, unknown>): MatItem => {
+  const edits: Record<string, unknown> = { ...base.edits }
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === undefined) delete edits[k]
+    else edits[k] = v
+  }
+  return { ...base, edits: edits as MatItem['edits'] }
+}
 
 const item = (cols: MatItem['data']['cols'], qty: [number, number, number] = [10, 0, 0], edits: MatItem['edits'] = {}): MatItem => ({
   id: 'i', package: 'bp03', sheet: 'id', pos: 2, kind: 'item', updatedAt: '2026-11-20T00:00:00Z', edits,
@@ -364,31 +373,30 @@ test('every procurement and stage move from an unordered item produces batches a
 
 test('the Sheet percentages follow the Procurement status and batches (D-98)', () => {
   // Not ordered.
-  expect(stagePercentages(item({}, [10, 0, 0]))).toEqual({ notYetPo: 1, placed: 0, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+  expect(stagePercentages(item({}, [10, 0, 0]))).toEqual({ placed: 0, production: 0, waiting: 0, shipping: 0, arrived: 0 })
 
   // Ordered and in production: nothing finished yet.
   const ordered = item({ poActual: '2026-10-01' }, [10, 10, 0])
-  expect(stagePercentages(ordered)).toEqual({ notYetPo: 0, placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+  expect(stagePercentages(ordered)).toEqual({ placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
   const production = { ...ordered, edits: { batches: [{ id: 'b1', start: 'done' }] } }
   expect(procurementOf(production)).toBe('production')
-  expect(stagePercentages(production)).toEqual({ notYetPo: 0, placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+  expect(stagePercentages(production)).toEqual({ placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
 
   // Waiting for shipment: production finished, not shipped yet.
   const waiting = { ...ordered, edits: { batches: [{ id: 'b1', start: 'done', made: 'done' }] } }
   expect(procurementOf(waiting)).toBe('waiting')
-  expect(stagePercentages(waiting)).toEqual({ notYetPo: 0, placed: 1, production: 1, waiting: 1, shipping: 0, arrived: 0 })
+  expect(stagePercentages(waiting)).toEqual({ placed: 1, production: 1, waiting: 1, shipping: 0, arrived: 0 })
 
   // Shipping: production finished and on the way, nothing on site yet.
   const shipping = { ...ordered, edits: { batches: [{ id: 'b1', start: 'done', made: 'done', ship: 'done' }] } }
   expect(procurementOf(shipping)).toBe('shipping')
-  expect(stagePercentages(shipping)).toEqual({ notYetPo: 0, placed: 1, production: 1, waiting: 0, shipping: 0, arrived: 0 })
+  expect(stagePercentages(shipping)).toEqual({ placed: 1, production: 1, waiting: 0, shipping: 0, arrived: 0 })
 
   // Partly on site: the delivered part shows as shipped and arrived, the balance waits.
   const partial = item({ poActual: '2026-10-01' }, [357, 357, 276])
   expect(procurementOf(partial)).toBe('partial')
   const p = stagePercentages(partial)
   expect(p.placed).toBe(1)
-  expect(p.notYetPo).toBe(0)
   expect(p.production).toBe(1)
   expect(p.arrived).toBeCloseTo(276 / 357)
   expect(p.shipping).toBe(1)
@@ -397,14 +405,14 @@ test('the Sheet percentages follow the Procurement status and batches (D-98)', (
   // On site: everything done.
   const onsite = item({}, [10, 10, 10])
   expect(procurementOf(onsite)).toBe('onsite')
-  expect(stagePercentages(onsite)).toEqual({ notYetPo: 0, placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
+  expect(stagePercentages(onsite)).toEqual({ placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
 })
 
 test('split materials share each percentage by batch count, matching batchesPatch (two and three batches)', () => {
   const ordered = item({ poActual: '2026-10-01' }, [10, 10, 5])
   const two = { ...ordered, edits: { batches: [{ id: 'b1', qty: 5, arr: '2026-11-10' }, { id: 'b2', qty: 5, start: 'done' }] } }
   expect(procurementOf(two)).toBe('partial')
-  expect(stagePercentages(two)).toEqual({ notYetPo: 0, placed: 1, production: 0.5, waiting: 0, shipping: 1, arrived: 0.5 })
+  expect(stagePercentages(two)).toEqual({ placed: 1, production: 0.5, waiting: 0, shipping: 1, arrived: 0.5 })
 
   const three = {
     ...item({ poActual: '2026-10-01' }, [10, 10, 0]),
@@ -421,17 +429,17 @@ test('split materials share each percentage by batch count, matching batchesPatc
   const base = item({}, [10, 0, 0])
   const patch = batchesPatch(base, [{ id: 'b1', qty: 6, arr: '2026-11-20' }, { id: 'b2', qty: 4, made: '2026-11-21' }], '2026-11-25')
   const saved: MatItem = { ...base, edits: Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)) as MatItem['edits'] }
-  expect(stagePercentages(saved)).toMatchObject({ notYetPo: 0, production: patch.production, waiting: patch.waiting, shipping: patch.shipping, arrived: 0.5 })
+  expect(stagePercentages(saved)).toMatchObject({ production: patch.production, waiting: patch.waiting, shipping: patch.shipping, arrived: 0.5 })
 })
 
 test('a text total keeps the stage-based percentages (1/0)', () => {
   const textCells = { total: { v: 'As per BOQ' }, po: { v: 'TBC' }, onsite: { v: null } }
   const none: MatItem = { ...item({}, [0, 0, 0]), data: { cols: {}, cells: textCells } }
   expect(procurementOf(none)).toBe('none')
-  expect(stagePercentages(none)).toEqual({ notYetPo: 1, placed: 0, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+  expect(stagePercentages(none)).toEqual({ placed: 0, production: 0, waiting: 0, shipping: 0, arrived: 0 })
   const ordered: MatItem = { ...none, data: { cols: { poActual: '2026-10-01' }, cells: textCells } }
   expect(procurementOf(ordered)).toBe('ordered')
-  expect(stagePercentages(ordered)).toEqual({ notYetPo: 0, placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+  expect(stagePercentages(ordered)).toEqual({ placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
 })
 
 test('omitted materials keep the raw workbook percentages', () => {
@@ -440,7 +448,7 @@ test('omitted materials keep the raw workbook percentages', () => {
     ...base, edits: { mark: 'omit' },
     data: { cols: {}, cells: { total: { v: 10 }, po: { v: 10 }, onsite: { v: 4 }, production: { v: 0.5 }, waiting: { v: 0.2 } } },
   }
-  expect(stagePercentages(omitted)).toEqual({ notYetPo: null, placed: null, production: 0.5, waiting: 0.2, shipping: null, arrived: null })
+  expect(stagePercentages(omitted)).toEqual({ placed: null, production: 0.5, waiting: 0.2, shipping: null, arrived: null })
 })
 
 test('section and sheet averages use the derived percentages', () => {
@@ -464,14 +472,14 @@ test('Partly on site with text total or over-delivery handles arrived and waitin
     data: { cols: { poActual: '2026-10-01' }, cells: { total: { v: 'As per BOQ' }, po: { v: 10 }, onsite: { v: 4 } } },
   }
   expect(procurementOf(textTotal)).toBe('partial')
-  expect(stagePercentages(textTotal)).toEqual({ notYetPo: 0, placed: 1, production: 1, waiting: 1, shipping: 1, arrived: 0 })
+  expect(stagePercentages(textTotal)).toEqual({ placed: 1, production: 1, waiting: 1, shipping: 1, arrived: 0 })
 
   const overDelivered = item({ poActual: '2026-10-01' }, [10, 10, 12])
   expect(procurementOf(overDelivered)).toBe('onsite')
-  expect(stagePercentages(overDelivered)).toEqual({ notYetPo: 0, placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
+  expect(stagePercentages(overDelivered)).toEqual({ placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
 })
 
-test('Partly on site leaves Shipped open as the next step unless an explicit ship date was recorded', () => {
+test('Partly on site keeps Shipped open as the next step even when a ship date was recorded', () => {
   const partial = item({
     msStatus: 'Approved', msActual: '2026-09-01', msApproved: '2026-09-10',
     ssActual: '2026-09-05', ssApproved: '2026-09-15',
@@ -482,19 +490,26 @@ test('Partly on site leaves Shipped open as the next step unless an explicit shi
   expect(stones.filter((s) => s.done)).toHaveLength(7)
   expect(stones.find((s) => s.key === 'b1:start')?.done).toBe(true)
   expect(stones.find((s) => s.key === 'b1:made')?.done).toBe(true)
-  expect(stones.find((s) => s.key === 'b1:ship')).toMatchObject({ title: 'Shipped', todo: 'Ship the balance', done: false, late: true })
+  expect(stones.find((s) => s.key === 'b1:ship')).toMatchObject({ title: 'Shipped', todo: 'Shipping', done: false, late: true })
   expect(stones.find((s) => s.key === 'b1:arr')).toMatchObject({ title: 'Fully on site', todo: 'Deliver the balance', done: false, late: true })
-  expect(nextOf(partial, '2026-11-25')).toMatchObject({ label: 'Ship the balance', date: '2026-11-20', diff: -5, done: false })
+  expect(nextOf(partial, '2026-11-25')).toMatchObject({ label: 'Shipping', date: '2026-11-20', diff: -5, done: false })
 
   // A single stored batch without an explicit ship date also keeps Shipped open.
   const withoutShipDate = { ...partial, edits: { batches: [{ id: 'b1', start: '2026-10-05', made: '2026-10-20', ship: 'done' }] } }
   expect(stonesOf(withoutShipDate, '2026-11-25').find((s) => s.key === 'b1:ship')?.done).toBe(false)
-  expect(nextOf(withoutShipDate, '2026-11-25').label).toBe('Ship the balance')
+  expect(nextOf(withoutShipDate, '2026-11-25').label).toBe('Shipping')
 
-  // An explicit shipped date on the single batch marks Shipped done and advances Next to Deliver the balance.
-  const shipped = { ...partial, edits: { batches: [{ id: 'b1', start: '2026-10-05', made: '2026-10-20', ship: '2026-11-10' }] } }
-  expect(stonesOf(shipped, '2026-11-25').find((s) => s.key === 'b1:ship')).toMatchObject({ done: true, date: '2026-11-10' })
-  expect(nextOf(shipped, '2026-11-25').label).toBe('Deliver the balance')
+  // Even with a recorded ship date, a single-batch Partly on site material keeps Shipped open ("Shipping") and retains the date.
+  const shipped = { ...partial, edits: { batches: [{ id: 'b1', start: '2026-10-05', made: '2026-10-20', ship: '2026-11-10', arrPlan: '2026-11-20' }] } }
+  const shippedStones = stonesOf(shipped, '2026-11-25')
+  expect(shippedStones.filter((s) => s.done)).toHaveLength(7)
+  expect(shippedStones.find((s) => s.key === 'b1:ship')).toMatchObject({ done: false, date: '2026-11-10', todo: 'Shipping', late: true })
+  expect(nextOf(shipped, '2026-11-25')).toMatchObject({ label: 'Shipping', date: '2026-11-20', diff: -5, done: false })
+
+  // A truly split multi-batch material keeps each batch's recorded Shipped step done.
+  const split = { ...partial, edits: { batches: [{ id: 'b1', qty: 276, arr: '2026-11-05' }, { id: 'b2', qty: 81, start: '2026-10-05', made: '2026-10-20', ship: '2026-11-10' }] } }
+  expect(stonesOf(split, '2026-11-25').find((s) => s.key === 'b2:ship')).toMatchObject({ done: true, date: '2026-11-10' })
+  expect(nextOf(split, '2026-11-25').label).toBe('Deliver to site · Batch 2')
 })
 
 test('ATTENTION strip lists Late, Due in 14 days, and No changes for 2+ wks without Under Review', async () => {
@@ -508,44 +523,75 @@ test('ATTENTION strip lists Late, Due in 14 days, and No changes for 2+ wks with
   expect(ATTENTION.find((a) => a.id === 'quiet')!.test(stale, '2026-11-25')).toBe(true)
 })
 
-test('status changes preserve manual cell edits while still updating system-written values', () => {
-  // Manual PO and On site edits survive Procurement and stage changes.
-  const base = item({ msStatus: 'Approved', poActual: '2026-10-01' }, [10, 4, 0])
-  const manualEdited = applyPatchToItem(base, { po: 6, onsite: 4, arrActual: '2026-11-10', arrPlan: '2026-12-20' })
-
-  const toShipping = procurementPatch(manualEdited, 'shipping', '2026-11-25', true)
-  expect(toShipping).not.toHaveProperty('onsite')
-  expect(toShipping).not.toHaveProperty('arrActual')
-  expect(toShipping).not.toHaveProperty('po')
-  expect(toShipping).not.toHaveProperty('arrPlan')
-
-  const toOnsite = procurementPatch(manualEdited, 'onsite', '2026-11-25', true)
-  expect(toOnsite).not.toHaveProperty('onsite')
-  expect(toOnsite).not.toHaveProperty('arrActual')
-
-  const toNone = procurementPatch(manualEdited, 'none', '2026-11-25')
-  expect(toNone).not.toHaveProperty('po')
-  expect(toNone).not.toHaveProperty('onsite')
-  expect(toNone).not.toHaveProperty('arrActual')
-
-  // Manual submission dates and custom status survive Board stagePatch.
-  const manualSub = applyPatchToItem(item({ msStatus: 'Not Yet Submit' }, [10, 0, 0]), {
-    msActual: '2026-11-02', msApproved: '2026-11-09', msStatus: 'Approved with comments',
+test('stateless status-patch rule: moves always reach target stage while preserving existing Sheet edits', () => {
+  // Sheet-edited PO date and PO qty survive moves to Ordered / In production.
+  const withPo = applyPatch(item({ msStatus: 'Approved' }, [100, 0, 0]), {
+    poActual: '2026-10-01', po: 60, arrPlan: '2026-12-20',
   })
-  const boardMove = stagePatch(manualSub, 'review', '2026-11-25', true)
-  expect(boardMove).not.toHaveProperty('msActual')
-  expect(boardMove).not.toHaveProperty('msApproved')
+  const toOrdered = stagePatch(withPo, 'ordered', '2026-11-25')
+  expect(toOrdered).not.toHaveProperty('poActual')
+  expect(toOrdered).not.toHaveProperty('po')
+  expect(toOrdered).not.toHaveProperty('arrPlan')
+  const toProd = procurementPatch(withPo, 'production', '2026-11-25', true)
+  expect(toProd).not.toHaveProperty('poActual')
+  expect(toProd).not.toHaveProperty('po')
+  expect(toProd).not.toHaveProperty('arrPlan')
+  const inProd = applyPatch(withPo, toProd)
+  expect(procurementOf(inProd)).toBe('production')
+  expect(inProd.edits.poActual).toBe('2026-10-01')
 
-  // System-written values ARE updated/cleared on subsequent status moves until a handler edits them manually.
-  const fresh = item({ msStatus: 'Approved', poActual: '2026-10-01' }, [10, 4, 0])
-  const sysOnsite = applyPatchToItem(fresh, procurementPatch(fresh, 'onsite', '2026-11-25', true))
-  expect(sysOnsite.edits).toMatchObject({ onsite: 10, arrActual: '2026-11-25' })
-  const sysBack = procurementPatch(sysOnsite, 'shipping', '2026-11-26', true)
-  expect(sysBack).toMatchObject({ onsite: null, arrActual: null })
+  // Sheet-edited arrival date survives moving to On site when stamping today (non-explicit date).
+  const withArr = applyPatch(item({ msStatus: 'Approved', poActual: '2026-10-01' }, [100, 100, 0]), {
+    arrActual: '2026-11-10',
+  })
+  const toOnsite = stagePatch(withArr, 'onsite', '2026-11-25')
+  expect(toOnsite).toMatchObject({ onsite: 100 })
+  expect(toOnsite).not.toHaveProperty('arrActual')
+  expect(procurementOf(applyPatch(withArr, toOnsite))).toBe('onsite')
 
-  // Manual percentage override (if present via manualEdits) wins over derived percentage until cleared.
-  const manualPct = applyPatchToItem(fresh, { shipping: 0.75 })
-  expect(stagePercentages(manualPct).shipping).toBe(0.75)
-  const clearedPct = applyPatchToItem(manualPct, { shipping: null })
-  expect(stagePercentages(clearedPct).shipping).toBe(0)
+  // Moving to On site when onsite already >= total leaves onsite untouched.
+  const alreadyFull = applyPatch(item({ msStatus: 'Approved', poActual: '2026-10-01' }, [100, 100, 0]), { onsite: 120 })
+  expect(procurementPatch(alreadyFull, 'onsite', '2026-11-25')).not.toHaveProperty('onsite')
+
+  // Typing onsite 40/100 then moving to On site sets onsite=100; moving back to Shipping clears onsite to 0.
+  const partial = applyPatch(withArr, onsitePatch(withArr, 40, '2026-11-20'))
+  expect(procurementOf(partial)).toBe('partial')
+  const full = applyPatch(partial, procurementPatch(partial, 'onsite', '2026-11-25'))
+  expect(full.edits.onsite).toBe(100)
+  expect(full.edits.arrActual).toBe('2026-11-10')
+  expect(procurementOf(full)).toBe('onsite')
+  const backToShip = applyPatch(full, procurementPatch(full, 'shipping', '2026-11-26'))
+  expect(procurementOf(backToShip)).toBe('shipping')
+  expect(backToShip.edits.onsite).toBeUndefined()
+
+  // Under review -> Approved -> back to Under review -> Not submitted works with no client-side origin state.
+  const fresh = item({ msStatus: 'Not Yet Submit' }, [100, 0, 0])
+  const reviewed = applyPatch(fresh, submissionPatch(fresh, 'review', '2026-11-01', true))
+  expect(submissionOf(reviewed)).toBe('review')
+  const approved = applyPatch(reviewed, submissionPatch(reviewed, 'approved', '2026-11-05', true))
+  expect(submissionOf(approved)).toBe('approved')
+  const reloadedApproved: MatItem = JSON.parse(JSON.stringify(approved))
+  const backToReview = applyPatch(reloadedApproved, submissionPatch(reloadedApproved, 'review', '2026-11-10'))
+  expect(submissionOf(backToReview)).toBe('review')
+  expect(backToReview.edits.msActual).toBe('2026-11-01')
+  expect(backToReview.edits.msApproved).toBeUndefined()
+  const backToNotSub = applyPatch(backToReview, submissionPatch(backToReview, 'notsub', '2026-11-11'))
+  expect(submissionOf(backToNotSub)).toBe('notsub')
+  expect(backToNotSub.edits.msActual).toBeUndefined()
+
+  // Custom msStatus text in the same stage family is preserved on non-back moves.
+  const customApproved = applyPatch(fresh, { msActual: '2026-11-01', msStatus: 'Approved with comments' })
+  expect(stagePatch(customApproved, 'ordered', '2026-11-25')).not.toHaveProperty('msStatus')
+})
+
+test('single-batch material moved to Shipping then Partly on site shows Shipping 100%, Arrived 50%, Waiting 50%', () => {
+  const ordered = item({ msStatus: 'Approved', poActual: '2026-10-01' }, [100, 100, 0])
+  const shipping = applyPatch(ordered, procurementPatch(ordered, 'shipping', '2026-11-20', true))
+  expect(shipping.edits.batches).toHaveLength(1)
+  expect(procurementOf(shipping)).toBe('shipping')
+  expect(stagePercentages(shipping)).toEqual({ placed: 1, production: 1, waiting: 0, shipping: 0, arrived: 0 })
+
+  const partial = applyPatch(shipping, onsitePatch(shipping, 50, '2026-11-21'))
+  expect(procurementOf(partial)).toBe('partial')
+  expect(stagePercentages(partial)).toEqual({ placed: 1, production: 1, waiting: 0.5, shipping: 1, arrived: 0.5 })
 })

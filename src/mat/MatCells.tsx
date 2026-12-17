@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, RefObject } from 'react'
-import { Calendar, RotateCcw } from '@/components/icons'
+import { Calendar, RotateCcw, RotateCw } from '@/components/icons'
 import {
   formatCell,
   formatCol,
@@ -77,6 +77,9 @@ export interface NumberCellProps extends ActiveCellCallbacks {
   override: boolean
   calculated: boolean
   note?: string
+  redoValue?: Scalar
+  onRecordRedo?: (value: Scalar) => void
+  onClearRedo?: () => void
   onCell: OnCell
 }
 
@@ -89,6 +92,9 @@ export function NumberCell({
   override,
   calculated,
   note,
+  redoValue,
+  onRecordRedo,
+  onClearRedo,
   onCell,
   onClose,
   onFail,
@@ -101,8 +107,48 @@ export function NumberCell({
   const [text, setText] = useState(initialDraft ?? seed ?? shown)
   const [invalid, setInvalid] = useState<string | null>(null)
   const committed = useRef(false)
+  const dirty = useRef(initialDraft !== undefined || seed !== undefined)
+  const pendingReset = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   useOpenSelection(inputRef, seed === undefined)
+
+  useEffect(() => {
+    if (pendingReset.current || !dirty.current) {
+      pendingReset.current = false
+      setText(shown)
+      setInvalid(null)
+    }
+  }, [shown])
+
+  const canUndo = override && text === shown && !invalid
+  const canRedo = !override && redoValue !== undefined && text === shown && !invalid
+
+  function handleUndo() {
+    if (!canUndo) return
+    const undoneValue = value
+    pendingReset.current = true
+    dirty.current = false
+    onRecordRedo?.(undoneValue)
+    fireSave('', () => onCell(id, cell, null), (f) => {
+      onClearRedo?.()
+      onFail(f)
+    }, onClearFail)
+    inputRef.current?.focus()
+  }
+
+  function handleRedo() {
+    if (!canRedo) return
+    const nextValue = redoValue!
+    const nextText = formatCell(cell, nextValue)
+    pendingReset.current = true
+    dirty.current = false
+    onClearRedo?.()
+    fireSave(nextText, () => onCell(id, cell, nextValue), (f) => {
+      onRecordRedo?.(nextValue)
+      onFail(f)
+    }, onClearFail)
+    inputRef.current?.focus()
+  }
 
   function commit(closeOnSuccess: boolean, move?: CellMove): boolean {
     if (committed.current) return true
@@ -125,6 +171,7 @@ export function NumberCell({
     if (cell === 'total' && !window.confirm(`Change Total by BOQ from ${shown || 'blank'} to ${text.trim() || 'blank'}?
 
 This is the contract quantity from the BOQ. Change it only after a BOQ revision.`)) return true
+    onClearRedo?.()
     fireSave(text, () => onCell(id, cell, next), onFail, onClearFail)
     return true
   }
@@ -135,6 +182,13 @@ This is the contract quantity from the BOQ. Change it only after a BOQ revision.
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    const mod = (e.ctrlKey || e.metaKey) && !e.altKey
+    if (mod && e.key.toLowerCase() === 'z' && text === shown && !invalid) {
+      if (e.shiftKey && canRedo) { e.preventDefault(); handleRedo(); return }
+      if (!e.shiftKey && canUndo) { e.preventDefault(); handleUndo(); return }
+    } else if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'y' && text === shown && !invalid && canRedo) {
+      e.preventDefault(); handleRedo(); return
+    }
     if (e.key === 'Enter') {
       e.preventDefault()
       commit(true, e.shiftKey ? 'up' : 'down')
@@ -153,20 +207,23 @@ This is the contract quantity from the BOQ. Change it only after a BOQ revision.
   }
 
   const source = override ? 'override' : calculated ? 'formula' : 'value'
-  return <div className="mat-active-cell mat-num" data-source={source} onBlur={onBlur}>
+  const action = canUndo ? 'undo' : canRedo ? 'redo' : null
+  return <div className="mat-active-cell mat-num" data-source={source} data-has-action={action ? 'true' : undefined} onBlur={onBlur}>
     <input ref={inputRef} aria-label={label} value={text} title={invalid ?? note} aria-invalid={invalid ? true : undefined}
       inputMode="decimal" autoFocus autoComplete="off" spellCheck={false}
-      onChange={(e) => { setText(e.target.value); setInvalid(null) }} onKeyDown={onKeyDown}/>
+      onChange={(e) => { dirty.current = e.target.value !== shown; setText(e.target.value); setInvalid(null) }} onKeyDown={onKeyDown}/>
     {override && <span className="mat-dot" aria-hidden="true"/>}
-    {override && text === shown && !invalid &&
-      <button type="button" className="mat-formula" aria-label={`Use formula for ${label}`} title="Use formula"
+    {action === 'undo' &&
+      <button type="button" className="mat-formula" aria-label="Undo change" title="Undo change"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
-          committed.current = true
-          onClose('stay')
-          fireSave('', () => onCell(id, cell, null), onFail, onClearFail)
-        }}>
-        <RotateCcw size={11} strokeWidth={2.2} aria-hidden="true"/>
+        onClick={handleUndo}>
+        <RotateCcw size={13} strokeWidth={2.2} aria-hidden="true"/>
+      </button>}
+    {action === 'redo' &&
+      <button type="button" className="mat-formula" aria-label="Redo change" title="Redo change"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={handleRedo}>
+        <RotateCw size={13} strokeWidth={2.2} aria-hidden="true"/>
       </button>}
   </div>
 }

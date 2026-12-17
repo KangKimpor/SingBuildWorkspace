@@ -180,6 +180,7 @@ html .nbc-update-gate .nbc-gate .nbc-gate-list > button[aria-pressed='true']:hov
   outline: none !important;
 }
 .nbc-update .nbc-wbs tr[data-changed=true] td { background: color-mix(in srgb, var(--pp-accent) 5%, var(--pp-l3)); }
+.nbc-update .nbc-wbs tr[data-changed=true] td[data-label='This week %'] .nbc-cell { padding-inline-start: 14px; }
 .nbc-update .nbc-wbs tr[data-problem=true] td { background: color-mix(in srgb, var(--danger-text) 8%, var(--pp-l3)); }
 
 .nbc-update .nbc-desc {

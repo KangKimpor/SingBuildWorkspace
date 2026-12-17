@@ -74,3 +74,19 @@ test('the floor picker marks a floor holding a cell this update changed', async 
   expect(screen.getByRole('button', { name: 'Floor 9, changed this week' })).toHaveAttribute('data-changed', 'true')
   expect(screen.getByRole('button', { name: 'Floor 10' })).not.toHaveAttribute('data-changed')
 })
+
+test('room matrix ChangedDot updates its timestamp when autosave populates submission.updatedAt', async () => {
+  render(<Screen/>)
+  fireEvent.change(input('9.1.1.1'), { target: { value: '50' } })
+
+  // Before autosave, the cell is changed without a timestamp yet.
+  const td = input('9.1.1.1').closest('td')!
+  const beforeDot = td.querySelector<HTMLElement>('.changed-dot')!
+  expect(beforeDot).toBeInTheDocument()
+  expect(beforeDot.dataset.when).toBeUndefined()
+
+  // After autosave finishes, submission.updatedAt is populated and the memoized row refreshes data-when.
+  await act(async () => { await vi.advanceTimersByTimeAsync(450) })
+  const afterDot = input('9.1.1.1').closest('td')!.querySelector<HTMLElement>('.changed-dot')!
+  expect(afterDot.dataset.when).toBeTruthy()
+})

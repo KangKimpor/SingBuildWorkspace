@@ -52,6 +52,7 @@ function fieldDiffsOf(item: MatItem, week: string): FieldDiffCache {
     const now = effective(item)
     const then = keys.size ? effective(base) : now
     for (const key of keys) {
+      if (key === 'notYetPo') continue
       if (CELL_KEYS.has(key)) {
         if (!sameCell(now[key as CellKey], then[key as CellKey])) fields.push(key)
       } else if (IMAGE_KEYS.has(key)) {

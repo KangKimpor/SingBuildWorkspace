@@ -1,7 +1,7 @@
 import { PCT_CELLS, QTY_CELLS, type CellKey, type ColKey, type EditableColKey, type FormulaKey, type ImageSet, type MatData, type MatEdits, type MatItem, type Scalar } from './types'
 
-const CELLS: readonly CellKey[] = [...QTY_CELLS, ...PCT_CELLS]
-const PERCENT = new Set<CellKey>(PCT_CELLS)
+const CELLS: readonly CellKey[] = [...QTY_CELLS, ...PCT_CELLS, 'notYetPo']
+const PERCENT = new Set<CellKey>([...PCT_CELLS, 'notYetPo'])
 const MAX_INPUT = 60
 export const MAX_SHORT_TEXT = 200
 export const MAX_LONG_TEXT = 2000

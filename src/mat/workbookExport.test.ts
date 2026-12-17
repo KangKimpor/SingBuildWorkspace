@@ -150,7 +150,7 @@ test('derived percentages are written into the workbook so it matches the Sheet'
   expect(xml).toContain(`<c r="AI9"><v>${1 - 276 / 357}</v></c>`)
   expect(xml).toContain('<c r="AJ9"><v>1</v></c>')
   expect(xml).toContain(`<c r="AK9"><v>${276 / 357}</v></c>`)
-  // Not Yet PO and Placed Order already read the derived values and are left alone.
+  // Placed Order already reads the derived value and is left alone; Not Yet PO is never written.
   expect(xml).toContain('<c r="AF9"><v>0</v></c>')
   expect(xml).toContain('<c r="AG9"><v>1</v></c>')
   expect(res.cells).toBe(4)
@@ -158,6 +158,55 @@ test('derived percentages are written into the workbook so it matches the Sheet'
   // An omitted material keeps the workbook's own percentages: nothing to write.
   const omitted = { ...partial, edits: { mark: 'omit' as const } }
   expect(exportToWorkbook(pctWorkbook(), 'bp04', [omitted], {}, '2026-11-22', '2026-11-15').cells).toBe(0)
+})
+
+test('export leaves Not Yet PO value and formula untouched for an ordered material', () => {
+  const sheet = `<worksheet><sheetData>
+<row r="3">${s('A3', 'PACKAGE : BP04')}</row>
+<row r="6">${s('A6', 'No')}${s('D6', 'Material Code ')}${s('E6', 'Description ')}${s('S6', 'Procurement ')}${s('X6', 'Total Quantity ')}${s('AF6', 'Percentage (%)')}</row>
+<row r="7">${s('S7', 'Plan Place Order')}${s('T7', 'Actual Place Order')}${s('W7', 'Remarks')}${s('Y7', 'Total Quantity (By QS)')}${s('Z7', 'PO Quantity (By Purchase)')}${s('AB7', 'On site Quantity ')}${s('AF7', 'Not Yet PO')}${s('AG7', 'Placed Order')}${s('AH7', 'Production In Progress')}${s('AI7', 'Waiting For Shipment')}${s('AJ7', 'Shipping On The Way')}${s('AK7', 'Arrived WH & Site')}</row>
+<row r="9"><c r="D9" t="inlineStr"><is><t>ST-01</t></is></c><c r="E9" t="inlineStr"><is><t>Stone</t></is></c><c r="Y9"><v>10</v></c><c r="Z9"><v>10</v></c><c r="AB9"><v>0</v></c><c r="AF9"><f>1-AG9</f><v>0.5</v></c><c r="AG9"><v>1</v></c><c r="AH9"><v>0</v></c><c r="AI9"><v>0</v></c><c r="AJ9"><v>0</v></c><c r="AK9"><v>0</v></c></row>
+</sheetData></worksheet>`
+  const book = zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'xl/workbook.xml': strToU8('<workbook><sheets><sheet name="ID Material" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+    'xl/worksheets/sheet1.xml': strToU8(sheet),
+  })
+  const ordered: MatItem = {
+    ...item('a', 9, 'ST-01', 'Stone', { poActual: '2026-11-20' }),
+    data: {
+      cols: { code: 'ST-01', description: 'Stone' },
+      cells: { total: { v: 10 }, po: { v: 10 }, onsite: { v: 0 }, notYetPo: { f: 'oneMinusPlaced' }, placed: { v: 1 } },
+    },
+  }
+  const res = exportToWorkbook(book, 'bp04', [ordered], {}, '2026-11-22', '2026-11-15')
+  const xml = sheetOf(res.bytes)
+  expect(xml).toContain('<c r="AF9"><f>1-AG9</f><v>0.5</v></c>')
+  // Only T9 (Actual Place Order) and not Last Updated? Wait: there's no Last Updated col in this sheet, so only T9 changes.
+  expect(res.cells).toBe(1)
+})
+
+test('single-batch material moved to Shipping then 50/100 onsite exports shipping 1, arrived 0.5, waiting 0.5', async () => {
+  const { onsitePatch, procurementPatch } = await import('./stage')
+  const base: MatItem = {
+    ...item('a', 9, 'ST-01', 'Stone', {}),
+    data: {
+      cols: { code: 'ST-01', description: 'Stone', poActual: '2026-10-01' },
+      cells: { total: { v: 100 }, po: { v: 100 }, onsite: { v: 0 } },
+    },
+  }
+  const shipPatch = procurementPatch(base, 'shipping', '2026-11-20', true)
+  const shipping: MatItem = { ...base, edits: { ...shipPatch } as MatItem['edits'] }
+  const partialPatch = onsitePatch(shipping, 50, '2026-11-21')
+  const partial: MatItem = { ...shipping, edits: { ...shipping.edits, ...partialPatch } as MatItem['edits'] }
+
+  const res = exportToWorkbook(pctWorkbook(), 'bp04', [partial], {}, '2026-11-22', '2026-11-15')
+  const xml = sheetOf(res.bytes)
+  expect(xml).toContain('<c r="AH9"><v>1</v></c>')
+  expect(xml).toContain('<c r="AI9"><v>0.5</v></c>')
+  expect(xml).toContain('<c r="AJ9"><v>1</v></c>')
+  expect(xml).toContain('<c r="AK9"><v>0.5</v></c>')
 })
 
 /** The Chamkarmon tracker's "Material Master": headers in rows 7 and 8, a section band in row 9, materials from row 10. */

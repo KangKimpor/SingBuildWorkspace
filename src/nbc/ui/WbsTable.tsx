@@ -55,8 +55,11 @@ export function WbsTable({ rows, caption, collapsed, onToggle, previous, current
       {before > 0 && <tr aria-hidden="true"><td aria-hidden="true" colSpan={columns} style={{ height: before, padding: 0, border: 0 }}/></tr>}
       {items.map(({ index }) => {
         const row = rows[index]!, a = row.activity, open = !collapsed.has(a.id), attrs = rowAttrs?.(row)
-        const prev = previous(a), changed = !row.group && attrs?.['data-changed'] === 'true'
-        return <tr key={a.id} data-index={index} ref={virtual ? virtualizer.measureElement : undefined} data-level={row.level} data-group={row.group} data-depth={row.group ? Math.min(row.depth, 3) : undefined} data-wbs={a.wbs} {...attrs} onContextMenu={event => {
+        const { 'data-who': rawWho, 'data-when': rawWhen, ...trAttrs } = attrs ?? {}
+        const prev = previous(a), changed = !row.group && trAttrs['data-changed'] === 'true'
+        const who = typeof rawWho === 'string' ? rawWho : undefined
+        const when = typeof rawWhen === 'string' ? rawWhen : undefined
+        return <tr key={a.id} data-index={index} ref={virtual ? virtualizer.measureElement : undefined} data-level={row.level} data-group={row.group} data-depth={row.group ? Math.min(row.depth, 3) : undefined} data-wbs={a.wbs} {...trAttrs} onContextMenu={event => {
           if ((event.target as HTMLElement).closest('input,textarea,[contenteditable=true]')) return
           event.preventDefault()
           setMenu({ id: a.id, title: a.name, projectId: a.projectId, nbcActivityId: a.id, x: event.clientX, y: event.clientY })
@@ -69,7 +72,7 @@ export function WbsTable({ rows, caption, collapsed, onToggle, previous, current
           <td className="nbc-num" data-label="Previous week %">{percent(prev)}</td>
           <td className="nbc-num" data-label="This week %" {...nowCellProps(row.progress, prev)}>
             {row.group ? percent(row.progress) : current(row)}
-            {changed && <ChangedDot previous={percent(prev)}/>}
+            {changed && <ChangedDot previous={percent(prev)} who={who} when={when}/>}
           </td>
           {remark && <td data-label="Remark">{row.group ? null : remark(row)}</td>}
           {extra.map((c) => <td key={c.header} data-label={c.header}>{c.cell(row)}</td>)}

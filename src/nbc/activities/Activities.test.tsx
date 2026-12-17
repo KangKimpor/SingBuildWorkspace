@@ -178,3 +178,41 @@ test('with Changed this week on, the handler filter marks the handlers who moved
   expect(screen.getByRole('option', { name: 'Tola, changed this week' }).querySelector('.nbc-handler-chg')).not.toBeNull()
   expect(screen.getByRole('option', { name: 'Sitha' }).querySelector('.nbc-handler-chg')).toBeNull()
 })
+
+test('Project Progress renders ChangedDot on changed cells even without the filter, and shows previous value on hover/focus', () => {
+  const activities = fixtureActivities(), tola = activities.find((a) => a.editable && a.handler === 'Tola')!
+  tola.updatedAt = '2026-11-15T03:00:00.000Z'
+  const baseline = new Map(activities.map((a) => [a.id, a.id === tola.id ? 0.1 : a.progress]))
+  render(<MemoryRouter><Activities projectId={fixtureProject.id} activities={activities} baseline={baseline} view="activities"/></MemoryRouter>)
+
+  const dot = screen.getByRole('button', { name: 'Previous value: 10.00%, changed this week' })
+  fireEvent.mouseEnter(dot)
+  const tip = screen.getByRole('tooltip')
+  expect(tip).toHaveTextContent('Previous10.00%')
+  expect(tip).toHaveTextContent('Tola')
+  fireEvent.mouseLeave(dot)
+  expect(screen.queryByRole('tooltip')).toBeNull()
+
+  fireEvent.focus(dot)
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Previous10.00%')
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('tooltip')).toBeNull()
+})
+
+test('Project Progress room matrix renders ChangedDot on changed room cells by default and shows previous value on hover', () => {
+  const base = fixtureActivities()[0]!
+  const floor = { ...base, id: 'f1', wbs: '1', name: 'Level 23', parentId: null, editable: false, globalWeight: 1, relativeWeight: 1, roomList: ['2301'] }
+  const task = { ...base, id: 't1', wbs: '1.1', name: 'Wall framing', parentId: 'f1', editable: false, globalWeight: 1, relativeWeight: 1 }
+  const room = { ...base, id: 'r1', wbs: '1.1.1', name: 'Room 2301', room: '2301', parentId: 't1', editable: true, handler: 'Sitha', progress: 0.5, globalWeight: 1, relativeWeight: 1, updatedAt: '2026-11-15T03:00:00.000Z' }
+  const activities = [floor, task, room]
+  const baseline = new Map(activities.map((a) => [a.id, a.id === 'r1' ? 0.1 : a.progress]))
+  render(<MemoryRouter><Activities projectId="nbc-bp02" activities={activities} baseline={baseline} view="activities"/></MemoryRouter>)
+
+  const dot = screen.getByRole('button', { name: 'Previous value: 10%, changed this week' })
+  fireEvent.mouseEnter(dot)
+  const tip = screen.getByRole('tooltip')
+  expect(tip).toHaveTextContent('Previous10%')
+  expect(tip).toHaveTextContent('Sitha')
+  fireEvent.mouseLeave(dot)
+  expect(screen.queryByRole('tooltip')).toBeNull()
+})

@@ -93,7 +93,7 @@ html[data-mat] .canvas { padding-block: 0; }
 :is(.mat-swatch, .mat-table tr)[data-mark='omit'] { --mat-mark: #ffb800; }
 .mat-swatch { background: var(--mat-mark); }
 .mat-swatch:is([data-mark='done'], [data-mark='tracking'], [data-mark='omit']) { width: 8px; height: 8px; border: 0; border-radius: 50%; }
-.mat-swatch[data-mark='changed'] { width: 6px; height: 6px; border: 0; border-radius: 50%; background: var(--pp-accent); }
+.mat-swatch[data-mark='changed'] { width: 6px; height: 6px; border: 1.5px solid var(--pp-accent); border-radius: 50%; background: #ffffff; box-sizing: border-box; }
 
 .mat-error { margin: 0; padding-block: var(--space-12); font-size: var(--fs-small); color: var(--danger-text); }
 .mat-empty-scroll { display: grid; place-items: center; }
@@ -265,13 +265,14 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-cell-num[data-done='true'] { color: var(--pp-done-ink); font-weight: 500; }
 .mat-cell-num[data-source='override'] { position: relative; font-weight: 600; }
 .mat-cell-num[data-source='override']::before {
-  content: ''; position: absolute; top: 6px; left: 6px; width: 5px; height: 5px; border-radius: 50%;
+  content: ''; position: absolute; top: 5px; left: 5px; width: 6px; height: 6px; border-radius: 50%;
   border: 1.5px solid var(--pp-accent); background: #ffffff; box-sizing: border-box;
 }
-/* Cells edited this week carry the interactive top-right ChangedDot, matching the other tabs; suppress the static override ring and leave room for the dot. */
+/* Cells edited this week carry the interactive top-left hollow ChangedDot; suppress the static override ring so only one ring renders, and clear text cells on the left. */
 .mat-table td[data-changed='true'] .mat-cell-num[data-source='override']::before { content: none; }
-.mat-table td[data-changed='true'] .mat-cell-btn { padding-inline-end: 16px; }
-.mat-table td[data-changed='true']:not(.mat-edit) { padding-inline-end: 16px; }
+.mat-table td[data-changed='true'] .mat-cell-btn:not(.mat-cell-num) { padding-inline-start: 16px; }
+.mat-table td[data-changed='true']:not(.mat-edit):not(.mat-pic-cell) { padding-inline-start: 16px; }
+.mat-table th[data-changed='true'] .mat-source-btn { padding-inline-start: 16px; }
 .mat-cell-status { justify-content: space-between; font-size: 12.5px; }
 .mat-cell-status::after {
   content: ''; flex: none; width: 0; height: 0;
@@ -299,13 +300,19 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-date-pick:hover { background: var(--pp-wash); color: var(--pp-ink); }
 .mat-date-pick input[type='date'] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 
-/* Calculated values are quieter; a typed override is full ink with a dot, and offers "Use formula". */
+/* Calculated values are quieter; a typed override is full ink with a hollow ring, and offers Undo / Redo vertically centred clear of the ring and value. */
 .mat-num[data-source='formula'] input { color: var(--pp-ink-2); }
-.mat-num[data-source='override'] input { font-weight: 600; }
-.mat-dot { position: absolute; top: 7px; left: 7px; width: 5px; height: 5px; border-radius: 50%; border: 1.5px solid var(--pp-accent); background: #ffffff; box-sizing: border-box; pointer-events: none; }
-.mat-formula, .mat-retry { position: absolute; left: 4px; bottom: 4px; padding: 0 3px; border: 0; border-radius: 3px; background: var(--pp-l3); font: inherit; font-size: 10.5px; line-height: 14px; cursor: pointer; }
-.mat-formula { display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; color: var(--pp-accent-ink); }
-.mat-retry { color: var(--danger-text); font-weight: 600; text-decoration: underline; z-index: 1; }
+.mat-num[data-source='override'] input { font-weight: 600; padding-inline-start: 16px; }
+.mat-num[data-has-action='true'] input { padding: 0 6px 0 40px; }
+.mat-dot { position: absolute; top: 5px; left: 5px; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--pp-accent); background: #ffffff; box-sizing: border-box; pointer-events: none; }
+.mat-formula {
+  position: absolute; top: 50%; left: 15px; translate: 0 -50%; z-index: 1;
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 5px; background: transparent; color: var(--pp-accent-ink); cursor: pointer;
+}
+.mat-formula:hover { background: var(--pp-wash); }
+.mat-formula:focus-visible { outline: 2px solid var(--pp-accent-ink); outline-offset: -1px; }
+.mat-retry { position: absolute; left: 4px; bottom: 4px; padding: 0 3px; border: 0; border-radius: 3px; background: var(--pp-l3); font: inherit; font-size: 10.5px; line-height: 14px; color: var(--danger-text); font-weight: 600; text-decoration: underline; z-index: 1; cursor: pointer; }
 .mat-retry:hover { text-decoration: none; }
 :is(.mat-num input, .mat-remark textarea, .mat-text input, .mat-date input:not([type='date']), .mat-select)[aria-invalid='true'] { border-color: var(--danger-text); }
 

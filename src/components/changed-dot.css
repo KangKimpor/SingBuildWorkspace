@@ -1,8 +1,8 @@
-/* Hoverable 6px Apple blue changed-this-week indicator with a portaled floating tooltip. */
+/* Hoverable top-left hollow Apple blue ring for changed-this-week cells with a portaled floating tooltip. */
 .changed-dot {
   position: absolute;
   top: 0;
-  right: 0;
+  left: 0;
   width: 16px;
   height: 16px;
   padding: 0;
@@ -16,12 +16,13 @@
   content: '';
   position: absolute;
   top: 5px;
-  right: 5px;
+  left: 5px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--pp-accent, #0071e3);
-  box-shadow: 0 0 0 1.5px #ffffff;
+  border: 1.5px solid var(--pp-accent, #0071e3);
+  background: #ffffff;
+  box-sizing: border-box;
   transition: transform 140ms ease;
 }
 
@@ -44,11 +45,10 @@
   position: fixed;
   z-index: 80;
   pointer-events: none;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
+  display: grid;
+  gap: 2px;
   max-width: min(260px, calc(100vw - 24px));
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 6px;
   background: #1d1d1f;
   color: #ffffff;
@@ -59,12 +59,27 @@
   animation: changed-tip-in 120ms ease-out;
 }
 
+.changed-tip-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
 .changed-tip[data-place='above'] {
   transform: translate(-50%, -100%);
 }
 
 .changed-tip[data-place='below'] {
   transform: translate(-50%, 0);
+}
+
+.changed-tip[data-align='start'][data-place='above'] {
+  transform: translate(0, -100%);
+}
+
+.changed-tip[data-align='start'][data-place='below'] {
+  transform: translate(0, 0);
 }
 
 .changed-tip[data-align='end'][data-place='above'] {
@@ -87,6 +102,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.changed-tip-meta {
+  color: rgb(255 255 255 / 0.68);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.changed-tip-meta[hidden] {
+  display: none;
 }
 
 @keyframes changed-tip-in {
