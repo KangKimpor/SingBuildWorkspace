@@ -206,13 +206,13 @@ function computeStagePercentages(item: MatItem): PctValues {
   const q = qtyOf(item), proc = procurementOf(item)
   const placed = q.total > 0 ? Math.min(1, q.po / q.total) : proc === 'none' ? 0 : 1
   const arrived = q.total > 0 ? Math.min(1, Math.max(0, q.onsite) / q.total) : proc === 'onsite' ? 1 : 0
-  const out: PctValues = { notYetPo: 1, placed, production: 0, waiting: 0, shipping: 0, arrived: 0 }
+  const out: PctValues = { notYetPo: 1 - placed, placed, production: 0, waiting: 0, shipping: 0, arrived: 0 }
   const stored = storedBatches(item)
   if (stored) {
     // Split into batches: the shares of `batchesPatch`, so the Sheet and the saved cells cannot drift.
     Object.assign(out, batchPctShares(stored.map(batchStage)))
   } else if (proc === 'none') {
-    Object.assign(out, { placed: 0 })
+    Object.assign(out, { notYetPo: 1, placed: 0 })
   } else if (proc === 'waiting') {
     Object.assign(out, { production: 1, waiting: 1 })
   } else if (proc === 'shipping') {
@@ -221,7 +221,7 @@ function computeStagePercentages(item: MatItem): PctValues {
     // Partly on site: shipping is done (100%), production is finished (100%), arrived follows on-site qty, the rest waits.
     Object.assign(out, { production: 1, waiting: 1 - arrived, shipping: 1, arrived })
   } else if (proc === 'onsite') {
-    Object.assign(out, { placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
+    Object.assign(out, { notYetPo: 0, placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
   }
   for (const c of PCT_CELLS) {
     if (isManualEdit(item, c)) out[c] = raw[c]

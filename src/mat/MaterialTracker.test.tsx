@@ -200,7 +200,7 @@ test('typing in PO by Purchase saves the quantity and derived percentages follow
   await openList()
   expect(screen.queryByRole('button', { name: /Placed Order/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Not Yet PO/ })).toBeNull()
-  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('100%')
+  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('60%')
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('40%')
   const po = activate('XX-01 PO by Purchase')
   fireEvent.change(po, { target: { value: '10' } })
@@ -208,7 +208,7 @@ test('typing in PO by Purchase saves the quantity and derived percentages follow
   await waitFor(() => expect(saveCell).toHaveBeenCalled())
   expect(saveCell).toHaveBeenCalledExactlyOnceWith('x1', 'po', 10)
   expect(cellButton('XX-01 PO by Purchase')).toHaveTextContent('10')
-  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('100%')
+  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('0%')
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('100%')
 })
 
