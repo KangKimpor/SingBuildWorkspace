@@ -1,6 +1,7 @@
 import { expect, test } from './workspace-test'
 import type { Page } from './workspace-test'
 import { readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { strFromU8, unzipSync } from 'fflate'
 import { fixtureTemplate } from '../src/nbc/export/test-template'
@@ -91,7 +92,7 @@ test('saving an export template upgrades existing local storage without losing r
   await setup(page); await page.goto('/projects-progress/nbc-bp03/overview')
   await page.getByRole('button', { name: 'Export XLSX', exact: true }).click()
   await page.getByLabel('Weekly report template').setInputFiles({ name: 'NBC-template.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(fixtureTemplate()) })
-  await expect(page.getByText('Saved template: NBC-template.xlsx')).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('NBC-template.xlsx')).toBeVisible()
   const preserved = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {
     const request = indexedDB.open('kimpor-workspace')
     request.onerror = () => reject(request.error)
@@ -113,16 +114,16 @@ for (const mobile of [false, true]) test(`weekly XLSX exports confirmed snapshot
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('status')).toContainText('0 of 7 handlers confirmed')
   await page.getByLabel('Weekly report template').setInputFiles({ name: 'NBC-template.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(fixtureTemplate()) })
-  await expect(page.getByText('Saved template: NBC-template.xlsx')).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('NBC-template.xlsx')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('export.png') })
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([])
   const file = await exportFile(page), xml = strFromU8(unzipSync(file.bytes)['xl/worksheets/sheet1.xml']!)
   expect(file.name).toBe('NBC-BP03-Progress Tracking by BOQ-(25 October to 31 October).xlsx')
   expect(value(xml, 'N8')).toBe(.8); expect(value(xml, 'L8')).toBe(.4); expect(value(xml, 'M8')).toBe(.4)
   await page.reload(); await openExport()
-  await expect(page.getByText('Saved template: NBC-template.xlsx')).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('NBC-template.xlsx')).toBeVisible()
   await page.getByRole('combobox', { name: 'Reporting week', exact: true }).click()
-  await page.getByRole('option', { name: /18 October/ }).click()
+  await page.getByRole('option', { name: /18 – 24 Oct/ }).click()
   const earlier = await exportFile(page), old = strFromU8(unzipSync(earlier.bytes)['xl/worksheets/sheet1.xml']!)
   expect(earlier.name).toBe('NBC-BP03-Progress Tracking by BOQ-(18 October to 24 October).xlsx'); expect(value(old, 'N8')).toBe(.4); expect(value(old, 'L8')).toBe(.25)
 })
@@ -140,7 +141,7 @@ test('actual private client template exports all BOQ rows in the browser', async
   await setup(page, state)
   await page.goto('/projects-progress/nbc-bp03/overview'); await page.getByRole('button', { name: 'Export XLSX', exact: true }).click()
   await page.getByLabel('Weekly report template').setInputFiles(process.env.NBC_EXPORT_TEMPLATE!)
-  await expect(page.getByText(/^Saved template:/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByText(basename(process.env.NBC_EXPORT_TEMPLATE!))).toBeVisible()
   const file = await exportFile(page), files = unzipSync(file.bytes), xml = strFromU8(files['xl/worksheets/sheet1.xml']!)
   expect(file.name).toBe('NBC-BP03-Progress Tracking by BOQ-(25 October to 31 October).xlsx')
   expect(value(xml, 'N5')).toBeCloseTo(calculate(state.activities).overall, 10)

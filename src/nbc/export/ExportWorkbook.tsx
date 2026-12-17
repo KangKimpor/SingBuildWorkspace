@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { ChevronRight, Download, X } from '@/components/icons'
+import { ChevronRight, X } from '@/components/icons'
 import { useEffect, useState } from 'react'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { useWorkspace } from '@/data'
@@ -9,7 +9,7 @@ import { addDays, openWeek } from '../submissions'
 import { projectHandlers } from '../types'
 import type { NbcActivity, NbcSubmission } from '../types'
 import { isAreaProject, isRoomProject } from '../rooms'
-import { confirmedCount, MAX_TEMPLATE_BYTES, reportFilename, reportingBlock, weeklyWorkbook, XLSX_TYPE } from './workbook'
+import { confirmedCount, MAX_TEMPLATE_BYTES, reportFilename, weeklyWorkbook, XLSX_TYPE } from './workbook'
 import { areaWorkbook } from './areaWorkbook'
 import { roomWorkbook } from './roomWorkbook'
 import { loadReportTemplate } from './template'
@@ -17,6 +17,17 @@ import { hasReportPatch, patchWeeklyReport } from './reportPatch'
 import type { PatchResult } from './reportPatch'
 import type { NbcExportWorkerRequest, NbcExportWorkerResponse } from './ExportWorkbook.worker'
 import './export.css'
+
+/** A short reporting week for the sheet: "13 – 19 Dec", or with years when outside the current year. */
+function shortWeek(week: string, last: string, currentYear: number) {
+  const start = new Date(`${week}T00:00:00Z`), end = new Date(`${last}T00:00:00Z`)
+  if (!Number.isFinite(+start) || !Number.isFinite(+end)) return week
+  const month = (d: Date) => new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(d)
+  const day = (d: Date) => d.getUTCDate(), year = (d: Date) => d.getUTCFullYear()
+  if (year(start) !== year(end)) return `${day(start)} ${month(start)} ${year(start)} – ${day(end)} ${month(end)} ${year(end)}`
+  const suffix = year(end) === currentYear ? '' : ` ${year(end)}`
+  return `${day(start)}${start.getUTCMonth() === end.getUTCMonth() ? '' : ` ${month(start)}`} – ${day(end)} ${month(end)}${suffix}`
+}
 
 /** Yield one paint frame so the "Preparing…" label reaches the screen before heavy export work. */
 const nextFrame = () => new Promise<void>((resolve) => {
@@ -60,6 +71,12 @@ export default function ExportWorkbook({ projectId, activities, submissions, onC
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(!generated), [error, setError] = useState('')
   const weeks = [...new Set([current, addDays(current, -7), ...submissions.filter(s => s.confirmedAt && s.weekStart <= current).map(s => s.weekStart)])].sort().reverse()
   const confirmed = confirmedCount(activities, submissions, week)
+  const currentYear = Number(current.slice(0, 4))
+  const subtitle = reporting
+    ? 'Updates percentages in your weekly report workbook.'
+    : generated
+      ? (isAreaProject(activities) ? 'Exports overall, area and handler progress sheets.' : 'Exports overall, floor and handler progress sheets.')
+      : 'Exports confirmed progress in your workbook template.'
   useEffect(() => {
     if (generated) return
     let active = true
@@ -138,32 +155,24 @@ export default function ExportWorkbook({ projectId, activities, submissions, onC
       <header className="report-sheet-head">
         <div className="report-sheet-heading">
           <Dialog.Title className="report-sheet-title">Weekly client report</Dialog.Title>
-          <Dialog.Description className="report-sheet-lede">{reporting ? 'Choose your weekly report on this computer. Its percentages are updated from the app; formulas, weights and layout stay as they are.' : generated ? (isAreaProject(activities) ? 'Export Overall Progress, the ID and MEP sheets and every handler sheet with one column per area.' : 'Export Overall Progress, every floor and every handler sheet with one column per room.') : 'Export the Progress sheet and every handler sheet in your workbook’s existing format.'}</Dialog.Description>
+          <Dialog.Description className="report-sheet-lede">{subtitle}</Dialog.Description>
         </div>
         <Dialog.Close disabled={busy} className="report-sheet-close" aria-label="Close export"><X size={15} strokeWidth={2.75}/></Dialog.Close>
       </header>
       <form onSubmit={event => { event.preventDefault(); void download() }}>
-        <p className="report-section-label" id="report-settings-label">Report</p>
-        <div className="report-group" role="group" aria-labelledby="report-settings-label">
-          <label className="report-row" htmlFor="export-week"><span className="report-row-label">Reporting week</span><GlassSelect id="export-week" aria-label="Reporting week" disabled={busy} value={week} onChange={event => setWeek(event.target.value)}>{weeks.map(value => <option key={value} value={value}>{reportingBlock(value)} {value.slice(0, 4)}{value === current ? ' · This week' : ''}</option>)}</GlassSelect></label>
+        <div className="report-group" role="group" aria-label="Export">
+          <label className="report-row" htmlFor="export-week"><span className="report-row-label">Reporting week</span><GlassSelect id="export-week" aria-label="Reporting week" disabled={busy} value={week} onChange={event => setWeek(event.target.value)}>{weeks.map(value => <option key={value} value={value}>{shortWeek(value, addDays(value, 6), currentYear)}{value === current ? ' · This week' : ''}</option>)}</GlassSelect></label>
           {reportable && <label className="report-row" htmlFor="export-format"><span className="report-row-label">Format</span><GlassSelect id="export-format" aria-label="Export format" disabled={busy} value={format} onChange={event => setFormat(event.target.value as 'report' | 'tracker')}><option value="report">Update my weekly report</option><option value="tracker">Tracker workbook</option></GlassSelect></label>}
+          {reporting && <label className="report-row report-row-file" data-empty={!reportFile}><span className="report-row-label">Weekly report</span><span className="report-row-value">{reportFile?.name ?? 'Choose .xlsx'}</span><ChevronRight className="report-row-chevron" size={15} aria-hidden="true"/><input className="report-file-input" type="file" accept=".xlsx" aria-label="Weekly report file" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void chooseReport(file).catch(() => setError('Could not read that file.')); event.target.value = '' }}/></label>}
+          {!generated && scope === 'guest' && <label className="report-row report-row-file" data-empty={!template}><span className="report-row-label">Excel template</span><span className="report-row-value">{template?.name ?? 'Choose .xlsx'}</span><ChevronRight className="report-row-chevron" size={15} aria-hidden="true"/><input className="report-file-input" type="file" accept=".xlsx" aria-label="Weekly report template" disabled={busy || loading} onChange={event => { const file = event.target.files?.[0]; if (file) void choose(file); event.target.value = '' }}/></label>}
         </div>
-        {(reporting || (!generated && scope === 'guest')) && <>
-          <p className="report-section-label" id="report-file-label">File</p>
-          <div className="report-group" role="group" aria-labelledby="report-file-label">
-            {reporting && <label className="report-row report-row-file" data-empty={!reportFile}><span className="report-row-label">Weekly report</span><span className="report-row-value">{reportFile?.name ?? 'Choose .xlsx'}</span><ChevronRight className="report-row-chevron" size={15} aria-hidden="true"/><input className="report-file-input" type="file" accept=".xlsx" aria-label="Weekly report file" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void chooseReport(file).catch(() => setError('Could not read that file.')); event.target.value = '' }}/></label>}
-            {!generated && scope === 'guest' && <label className="report-row report-row-file" data-empty={!template}><span className="report-row-label">Excel template</span><span className="report-row-value">{template?.name ?? 'Choose .xlsx'}</span><ChevronRight className="report-row-chevron" size={15} aria-hidden="true"/><input className="report-file-input" type="file" accept=".xlsx" aria-label="Weekly report template" disabled={busy || loading} onChange={event => { const file = event.target.files?.[0]; if (file) void choose(file); event.target.value = '' }}/></label>}
-          </div>
-        </>}
         <div className="report-notes">
-          <p role="status">{confirmed} of {owners.length} handlers confirmed. {confirmed < owners.length ? 'The workbook will show the confirmation count.' : 'All handlers have confirmed this week.'} Unconfirmed draft edits are excluded.</p>
-          {template && <p>Saved template: {template.name}</p>}
-          <p>{reporting ? 'Only the percentage cells of the ID and MEP sheets change. Excel recalculates the report when you open it.' : generated ? (isAreaProject(activities) ? 'The report is built from the current area percentages.' : 'The report is built from the current room percentages.') : loading ? 'Loading report format…' : scope === 'guest' ? 'Choose your NBC BOQ workbook once for this demo device.' : 'The project baseline workbook format is ready to export.'}</p>
+          <p role="status">{loading ? 'Loading report format…' : `${confirmed} of ${owners.length} handlers confirmed${confirmed < owners.length ? ' · Drafts excluded' : ''}`}</p>
           {error && <p className="report-note-error" role="alert">{error}</p>}
         </div>
         <footer className="report-actions">
-          <button className="report-primary" type="submit" disabled={(!template && !generated) || (reporting && !reportFile) || busy || loading}><Download size={16} aria-hidden="true"/>{busy ? 'Preparing…' : 'Export XLSX'}</button>
           <Dialog.Close type="button" disabled={busy} className="report-cancel">Cancel</Dialog.Close>
+          <button className="report-primary" type="submit" disabled={(!template && !generated) || (reporting && !reportFile) || busy || loading}>{busy ? 'Preparing…' : 'Export XLSX'}</button>
         </footer>
       </form>
     </Dialog.Content>

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { useWorkspace } from '@/data'
 import { fixtureActivities } from '../test-fixture'
@@ -44,4 +44,19 @@ test('unavailable shared format blocks download and explains how to retry', asyn
   show()
   expect(await screen.findByRole('alert')).toHaveTextContent('Close and reopen')
   expect(screen.getByRole('button', { name: 'Export XLSX' })).toBeDisabled()
+})
+
+test('reportable sheet uses short week labels, compact copy and enables export once a report is chosen', async () => {
+  const activities = fixtureActivities().map((a, i) => ({ ...a, projectId: 'nbc-bp04', ...(i === 0 ? { room: 'Lobby', panel: 'ID' as const } : {}) }))
+  render(<ExportWorkbook projectId="nbc-bp04" activities={activities} submissions={[]} onClose={() => {}}/>)
+  expect(screen.getByRole('dialog', { name: 'Weekly client report' })).toBeVisible()
+  expect(screen.getByText('Updates percentages in your weekly report workbook.')).toBeVisible()
+  expect(screen.getByRole('combobox', { name: 'Reporting week' })).toHaveTextContent(/\d+ .* – \d+ .* · This week|\d+ – \d+ [A-Z][a-z]{2} · This week/)
+  expect(screen.getByRole('combobox', { name: 'Export format' })).toHaveTextContent('Update my weekly report')
+  expect(screen.getByRole('status')).toHaveTextContent('0 of 7 handlers confirmed · Drafts excluded')
+  const submit = screen.getByRole('button', { name: 'Export XLSX' })
+  expect(submit).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Weekly report file'), { target: { files: [new File(['xlsx'], 'BP04 Weekly.xlsx')] } })
+  await waitFor(() => expect(screen.getByText('BP04 Weekly.xlsx')).toBeVisible())
+  expect(submit).toBeEnabled()
 })
