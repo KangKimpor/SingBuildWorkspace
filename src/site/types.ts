@@ -1,0 +1,122 @@
+export type ManpowerType = 'SB Staff' | 'Direct' | 'MEP' | 'Sub-con'
+
+export const MANPOWER_TYPES: readonly ManpowerType[] = ['SB Staff', 'Direct', 'MEP', 'Sub-con']
+
+export interface SiteStageWeights {
+  design: number
+  construction: number
+  handover: number
+}
+
+export interface SiteInfo {
+  projectTitle: string
+  location: string
+  architect: string
+  contractor: string
+  scope: string
+  workAreas: string
+  commenceDate: string
+  completionDate: string
+  preparedBy: string
+  checkedBy: string
+  approvedBy: string
+  stageWeights: SiteStageWeights
+}
+
+export interface SiteActivity {
+  id: string
+  name: string
+  excelRow: number
+}
+
+export interface SiteSubgroup {
+  id: string
+  name: string
+  excelRow: number
+  activities: SiteActivity[]
+}
+
+export interface SiteCategory {
+  id: string
+  name: string
+  weight: number
+  excelRow: number
+  subgroups: SiteSubgroup[]
+  activities: SiteActivity[]
+}
+
+export interface SiteFloor {
+  id: string
+  sheetName: string
+  shortLabel: string
+  activityWeight: number
+  summaryRow: number
+  categories: SiteCategory[]
+}
+
+export interface SiteStructure {
+  floors: SiteFloor[]
+}
+
+export interface ManpowerRow {
+  id: string
+  trade: string
+  type: ManpowerType | string
+  days: [number, number, number, number, number, number, number]
+  remark: string
+  excelRow?: number
+}
+
+export interface SiteTracker {
+  projectId: string
+  info: SiteInfo
+  structure: SiteStructure
+  updatedAt: string
+  updatedBy: string | null
+}
+
+export interface SiteWeek {
+  projectId: string
+  weekStart: string
+  weekNo: number
+  reportNo: string
+  /** Sparse map of activityId -> progress in [0, 1]. Omitted keys correspond to blank cells in Excel. */
+  progress: Record<string, number>
+  manpower: ManpowerRow[]
+  keyWorks: string[]
+  nextWeekPlan: string[]
+  plannedPct: number | null
+  actualPct: number | null
+  designPct: number | null
+  handoverPct: number | null
+  updatedAt: string
+  updatedBy: string | null
+}
+
+export interface SiteWeekPatch {
+  weekNo?: number
+  reportNo?: string
+  progress?: Record<string, number>
+  /** Incremental map where `null` removes the key (blank cell in Excel). */
+  progressPatch?: Record<string, number | null>
+  manpower?: ManpowerRow[]
+  keyWorks?: string[]
+  nextWeekPlan?: string[]
+  plannedPct?: number | null
+  actualPct?: number | null
+  designPct?: number | null
+  handoverPct?: number | null
+}
+
+export interface SitePayload {
+  tracker: SiteTracker
+  weeks: SiteWeek[]
+  people: Record<string, string>
+  now: string
+}
+
+export type SiteSaveState =
+  | { kind: 'idle' }
+  | { kind: 'saving' }
+  | { kind: 'saved'; at: string }
+  | { kind: 'error'; message: string }

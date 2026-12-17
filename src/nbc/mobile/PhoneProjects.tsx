@@ -9,7 +9,7 @@ import { percent } from '../format'
 import { plannedProgress, projectPlan } from '../plan'
 import { openWeek, reportingDate } from '../submissions'
 import { deadlineNote, useNow } from '../update/deadline'
-import { hasProgress, projectHome } from '../companyProject'
+import { hasProgress, isSiteTracker, projectHome } from '../companyProject'
 import { materialPackage } from '@/mat/types'
 
 /** Project name before the client ("NBC BP02 – Pan Pacific Hotel" → "NBC BP02"). */
@@ -19,10 +19,11 @@ const bpNumber = (name: string) => Number(/BP\s*0*(\d+)/i.exec(name)?.[1] ?? Num
 
 function Card({ project, today, report }: { project: ProjectSummary; today: string; report: { text: string; tone?: string } }) {
   const progress = hasProgress(project)
+  const siteTracker = isSiteTracker(project)
   // Overall is the store's per-project roll-up (the sidebar's figure); the plan point is one interpolation.
-  const plan = useMemo(() => { const p = progress ? projectPlan(project.id) : null; return p ? plannedProgress(today, p.points) : null }, [project.id, today, progress])
+  const plan = useMemo(() => { const p = progress && !siteTracker ? projectPlan(project.id) : null; return p ? plannedProgress(today, p.points) : null }, [project.id, today, progress, siteTracker])
   const gap = plan === null ? null : project.progress - plan
-  const vs = gap === null ? { text: 'No plan' } : Math.abs(gap) < 5e-5 ? { text: 'On plan' }
+  const vs = gap === null ? { text: siteTracker ? 'Site tracker' : 'No plan' } : Math.abs(gap) < 5e-5 ? { text: 'On plan' }
     : { text: `${percent(Math.abs(gap))} ${gap < 0 ? 'behind' : 'ahead of'} plan`, tone: gap < -0.04 ? 'bad' : gap < -0.01 ? 'warn' : gap > 0 ? 'ok' : undefined }
   const sub = client(project.name) || (!progress ? project.description : '')
   if (!progress) {
@@ -40,7 +41,7 @@ function Card({ project, today, report }: { project: ProjectSummary; today: stri
       <span className="ph-card-name"><strong>{shortName(project.name)}</strong>{sub && <span>{sub}</span>}</span>
       <span className="ph-card-pct">{percent(project.progress)}</span>
       <span className="ph-bar" style={{ '--pct': `${Math.min(100, Math.max(0, project.progress * 100))}%` } as React.CSSProperties} aria-hidden="true"/>
-      <span className="ph-card-status"><span data-tone={vs.tone}>{vs.text}</span> · <span data-tone={report.tone}>{report.text}</span></span>
+      <span className="ph-card-status"><span data-tone={vs.tone}>{vs.text}</span>{siteTracker ? ' · Direct editing' : <> · <span data-tone={report.tone}>{report.text}</span></>}</span>
     </Link>
   </li>
 }

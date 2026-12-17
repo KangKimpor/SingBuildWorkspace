@@ -21,15 +21,17 @@ import { usePhone } from '@/shell/usePhone'
 import { materialPackage } from '@/mat/types'
 import type { Pkg } from '@/mat/types'
 import { MatLoading } from '@/mat/MatLoading'
-import { hasProgress } from './companyProject'
+import { hasProgress, isSiteTracker } from './companyProject'
 
 const EMPTY_ACTIVITIES: NbcActivity[] = [], EMPTY_SUBMISSIONS: NbcSubmission[] = [], EMPTY_SUMMARIES: NbcWeekSummary[] = []
 const views = [['overview', 'Overview'], ['activities', 'Project Progress'], ['update', 'Update Progress']] as const
+const siteTrackerViews = [['overview', 'Overview'], ['activities', 'Site Progress'], ['manpower', 'Manpower']] as const
 const ExportWorkbook = lazy(() => import('./export/ExportWorkbook'))
 const PhoneProject = lazy(() => import('./mobile/PhoneProject'))
 const PhoneProgress = lazy(() => import('./mobile/PhoneProgress'))
 const PhoneUpdate = lazy(() => import('./mobile/PhoneUpdate'))
 const MaterialTracker = lazy(() => import('@/mat/MaterialTracker'))
+const SiteTrackerProject = lazy(() => import('@/site/SiteTrackerProject'))
 
 type TabEntry = readonly [string, string]
 
@@ -283,20 +285,25 @@ export default function NbcProject({ project, view }: { project: ProjectSummary;
   if (aliases[view]) return <Navigate to={`/projects-progress/${project.id}/${aliases[view]}${location.search}`} replace/>
   if (!issuesEnabled && view === 'issues') return <Navigate to={`/projects-progress/${project.id}/activities${location.search}`} replace/>
   const pkg = materialPackage(project)
+  const siteTracker = isSiteTracker(project)
   const progress = hasProgress(project)
   const materialTab: readonly TabEntry[] = pkg ? [['materials', 'Material List']] : []
   // A project added in the app has no BOQ yet: only its Material List (D-141).
-  const tabs: readonly TabEntry[] = progress ? [...views, ...materialTab] : materialTab
+  const baseViews: readonly TabEntry[] = siteTracker ? siteTrackerViews : views
+  const tabs: readonly TabEntry[] = progress ? [...baseViews, ...materialTab] : materialTab
   const materials = view === 'materials' ? pkg : null
   if (!progress && !materials) {
     return pkg
       ? <Navigate to={`/projects-progress/${project.id}/materials${location.search}`} replace/>
       : <div className="workspace-surface project-page nbc-project"><ProjectHeading project={project} current={current} tabs={tabs} view={view} materials canExport={false}/><p className="quiet-empty">This project has no views yet.</p></div>
   }
-  if (!tabs.some(([key]) => key === view) && view !== 'issues') return <Navigate to={`/projects-progress/${project.id}/overview`} replace/>
+  if (!tabs.some(([key]) => key === view) && (siteTracker || view !== 'issues')) return <Navigate to={`/projects-progress/${project.id}/overview`} replace/>
 
   if (materials) {
     return <NbcMaterialsContent project={project} view={view} current={current} tabs={tabs} phone={phone} pkg={materials}/>
+  }
+  if (siteTracker) {
+    return <Suspense fallback={<p className="quiet-empty">Loading site progress tracker…</p>}><SiteTrackerProject project={project} view={view} tabs={tabs}/></Suspense>
   }
   return <NbcWorkspaceContent project={project} view={view} current={current} tabs={tabs} phone={phone}/>
 }

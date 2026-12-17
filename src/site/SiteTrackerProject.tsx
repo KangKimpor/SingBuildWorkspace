@@ -1,0 +1,229 @@
+import './site.css'
+import '@/nbc/overview/overview.css'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { FileDown, Plus } from '@/components/icons'
+import { GlassSelect } from '@/components/glass/GlassSelect'
+import type { ProjectSummary } from '@/data'
+import { projectTile, Tile } from '@/components/WorkspaceUI'
+import { addDays, openWeek, weekLabel } from '@/nbc/submissions'
+import { usePhone } from '@/shell/usePhone'
+import { useWorkspaceUI } from '@/shell/workspace'
+import { sortWeeks } from './calc'
+import { useSiteTracker } from './store'
+import { SiteOverview } from './SiteOverview'
+import { SiteProgress } from './SiteProgress'
+import { SiteManpower } from './SiteManpower'
+import { SiteExportDialog } from './SiteExportDialog'
+
+const PhoneProject = lazy(() => import('@/nbc/mobile/PhoneProject'))
+
+type TabEntry = readonly [string, string]
+
+export default function SiteTrackerProject({
+  project,
+  view,
+  tabs,
+}: {
+  project: ProjectSummary
+  view: string
+  tabs: readonly TabEntry[]
+}) {
+  const phone = usePhone()
+  const [params, setParams] = useSearchParams()
+  const [exportOpen, setExportOpen] = useState(false)
+  const [startingWeek, setStartingWeek] = useState(false)
+
+  const {
+    tracker,
+    weeks,
+    loading,
+    error,
+    saveState,
+    reload,
+    updateInfo,
+    saveWeek,
+    startWeek,
+  } = useSiteTracker(project.id)
+
+  const sortedWeeks = useMemo(() => sortWeeks(weeks), [weeks])
+  const latestWeek = sortedWeeks.at(-1)
+  const weekParam = params.get('week') ?? ''
+  const activeWeek = sortedWeeks.find((w) => w.weekStart === weekParam) ?? latestWeek
+
+  // Suggest opening the current calendar reporting week if it's newer than the latest recorded week,
+  // or otherwise the next Sunday after the latest recorded week.
+  const currentCalWeek = openWeek(new Date())
+  const nextWeekStart = latestWeek
+    ? (currentCalWeek > latestWeek.weekStart ? currentCalWeek : addDays(latestWeek.weekStart, 7))
+    : currentCalWeek
+  const nextWeekNo = (sortedWeeks.reduce((m, w) => Math.max(m, w.weekNo), 0) || 0) + 1
+
+  useEffect(() => {
+    if (saveState.kind === 'error') {
+      useWorkspaceUI.getState().notify(saveState.message)
+    }
+  }, [saveState])
+
+  function selectWeek(weekStart: string) {
+    const next = new URLSearchParams(params)
+    if (latestWeek && weekStart === latestWeek.weekStart) next.delete('week')
+    else next.set('week', weekStart)
+    setParams(next, { replace: true })
+  }
+
+  async function handleStartNextWeek() {
+    if (startingWeek) return
+    setStartingWeek(true)
+    try {
+      const created = await startWeek(nextWeekStart, true)
+      selectWeek(created.weekStart)
+      useWorkspaceUI.getState().notify(`Started ${created.reportNo} (${weekLabel(created.weekStart)})`)
+    } catch (err) {
+      useWorkspaceUI.getState().notify(err instanceof Error ? err.message : 'Could not start new week')
+    } finally {
+      setStartingWeek(false)
+    }
+  }
+
+  const weekControls = (
+    <div className="site-head-controls">
+      {saveState.kind !== 'idle' && (
+        <span className="site-save-badge" data-state={saveState.kind} role="status">
+          <span className="site-save-dot" aria-hidden="true" />
+          {saveState.kind === 'saving' ? 'Saving…' : saveState.kind === 'saved' ? 'Saved' : 'Save failed'}
+        </span>
+      )}
+      {sortedWeeks.length > 0 && activeWeek && (
+        <GlassSelect
+          aria-label="Select reporting week"
+          value={activeWeek.weekStart}
+          onChange={(e) => selectWeek(e.target.value)}
+        >
+          {[...sortedWeeks].reverse().map((w) => (
+            <option key={w.weekStart} value={w.weekStart}>
+              {w.reportNo} · {weekLabel(w.weekStart)}
+            </option>
+          ))}
+        </GlassSelect>
+      )}
+      {tracker && (
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={startingWeek}
+          onClick={() => void handleStartNextWeek()}
+          title={`Start WK-${String(nextWeekNo).padStart(2, '0')} (${weekLabel(nextWeekStart)}) carrying forward progress`}
+        >
+          <Plus size={14} aria-hidden="true" />
+          Start WK-{String(nextWeekNo).padStart(2, '0')}
+        </button>
+      )}
+      {!phone && (
+        <button
+          type="button"
+          className="btn-secondary nbc-page-action"
+          disabled={!tracker || !activeWeek}
+          onClick={() => setExportOpen(true)}
+        >
+          <FileDown size={14} aria-hidden="true" />
+          Export to workbook
+        </button>
+      )}
+    </div>
+  )
+
+  const body = loading && !tracker ? (
+    <p className="quiet-empty" role="status">Loading site progress tracker…</p>
+  ) : error && !tracker ? (
+    <section className="nbc-banner nbc-warning" role="alert">
+      <span>{error}</span>
+      <button type="button" className="text-link" onClick={() => void reload()}>Try again</button>
+    </section>
+  ) : !tracker || !activeWeek ? (
+    <p className="quiet-empty">Site progress tracker is not initialized yet.</p>
+  ) : (
+    <>
+      {phone && <div className="site-phone-weekbar">{weekControls}</div>}
+      {view === 'overview' && (
+        <SiteOverview
+          projectId={project.id}
+          tracker={tracker}
+          weeks={sortedWeeks}
+          week={activeWeek}
+          onSelectWeek={selectWeek}
+          onUpdateInfo={updateInfo}
+          onSaveWeek={saveWeek}
+        />
+      )}
+      {view === 'activities' && (
+        <SiteProgress
+          tracker={tracker}
+          weeks={sortedWeeks}
+          week={activeWeek}
+          onSaveWeek={saveWeek}
+        />
+      )}
+      {view === 'manpower' && (
+        <SiteManpower
+          weeks={sortedWeeks}
+          week={activeWeek}
+          onSaveWeek={saveWeek}
+        />
+      )}
+    </>
+  )
+
+  const subtitle = activeWeek
+    ? `${activeWeek.reportNo} · ${weekLabel(activeWeek.weekStart)} · Direct editing`
+    : project.description || 'Site progress tracker'
+
+  return (
+    <div className="workspace-surface project-page nbc-project" data-view={view}>
+      {phone ? (
+        <Suspense fallback={null}>
+          <PhoneProject
+            project={project}
+            weekText={subtitle}
+            onExport={tracker && activeWeek ? () => setExportOpen(true) : undefined}
+          >
+            {body}
+          </PhoneProject>
+        </Suspense>
+      ) : (
+        <>
+          <header className="nbc-project-header">
+            <Tile name={projectTile(project)} />
+            <div className="nbc-project-title">
+              <h1>{project.name}</h1>
+              <p className="small muted">{subtitle}</p>
+            </div>
+            <div className="nbc-project-actions">{weekControls}</div>
+          </header>
+          <nav className="view-tabs nbc-tabs" aria-label="Project views">
+            {tabs.map(([key, label]) => (
+              <Link
+                className="view-tab"
+                key={key}
+                aria-current={key === view ? 'page' : undefined}
+                to={`/projects-progress/${project.id}/${key}${weekParam ? `?week=${weekParam}` : ''}`}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          {body}
+        </>
+      )}
+
+      {exportOpen && tracker && activeWeek && (
+        <SiteExportDialog
+          tracker={tracker}
+          weeks={sortedWeeks}
+          initialWeekStart={activeWeek.weekStart}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
+    </div>
+  )
+}

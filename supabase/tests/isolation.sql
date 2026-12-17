@@ -62,6 +62,9 @@ do $$ declare nbc_id text := current_setting('rls.nbc_id'); begin
  if exists(select 1 from public.kw_nbc_activities) or exists(select 1 from public.kw_nbc_submissions) or exists(select 1 from public.kw_nbc_templates) then
    raise exception 'NBC data visible to a non-staff account';
  end if;
+ if to_regclass('public.kw_site_trackers') is not null and (exists(select 1 from public.kw_site_trackers) or exists(select 1 from public.kw_site_weeks)) then
+   raise exception 'Site tracker data visible to a non-staff account';
+ end if;
 end$$;
 select 'owner isolation, stale-write rejection, shared NBC read, cross-user write denial, legacy-table removal, non-staff NBC denial passed' as result;
 rollback;

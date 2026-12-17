@@ -2,6 +2,7 @@ import {
   BarChart3,
   Eye,
   FileText,
+  HardHat,
   PanelLeft,
   Settings,
   SquarePen,
@@ -10,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useProjects } from '@/data'
 import { materialPackage } from '@/mat/types'
-import { hasProgress } from '@/nbc/companyProject'
+import { hasProgress, isSiteTracker } from '@/nbc/companyProject'
 import { useShell } from './store'
 
 const ic = { size: 16, strokeWidth: 1.75 } as const
@@ -235,6 +236,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               const [name, subtitle] = project.name.split(' – ')
               const pct = Math.round(project.progress * 100)
               const progress = hasProgress(project)
+              const siteTracker = isSiteTracker(project)
               const pkg = materialPackage(project)
               // A project without Project Progress yet opens on its Material List and shows no percentage (D-141).
               const home = `/projects-progress/${project.id}/${progress ? 'overview' : 'materials'}`
@@ -274,20 +276,33 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                         </div>
                         {subtitle ? <div className="nav-rail-pop-sub">{subtitle}</div> : null}
                         <div className="nav-rail-pop-links">
-                          {progress ? <>
-                          <NavLink to={`/projects-progress/${project.id}/overview`} end className="nav-rail-pop-link">
-                            <Eye {...popIc} aria-hidden="true" />
-                            <span>Overview</span>
-                          </NavLink>
-                          <NavLink to={`/projects-progress/${project.id}/activities`} end className="nav-rail-pop-link">
-                            <BarChart3 {...popIc} aria-hidden="true" />
-                            <span>Project Progress</span>
-                          </NavLink>
-                          <NavLink to={`/projects-progress/${project.id}/update`} end className="nav-rail-pop-link">
-                            <SquarePen {...popIc} aria-hidden="true" />
-                            <span>Update Progress</span>
-                          </NavLink>
-                          </> : null}
+                          {progress ? (siteTracker ? <>
+                            <NavLink to={`/projects-progress/${project.id}/overview`} end className="nav-rail-pop-link">
+                              <Eye {...popIc} aria-hidden="true" />
+                              <span>Overview</span>
+                            </NavLink>
+                            <NavLink to={`/projects-progress/${project.id}/activities`} end className="nav-rail-pop-link">
+                              <BarChart3 {...popIc} aria-hidden="true" />
+                              <span>Site Progress</span>
+                            </NavLink>
+                            <NavLink to={`/projects-progress/${project.id}/manpower`} end className="nav-rail-pop-link">
+                              <HardHat {...popIc} aria-hidden="true" />
+                              <span>Manpower</span>
+                            </NavLink>
+                          </> : <>
+                            <NavLink to={`/projects-progress/${project.id}/overview`} end className="nav-rail-pop-link">
+                              <Eye {...popIc} aria-hidden="true" />
+                              <span>Overview</span>
+                            </NavLink>
+                            <NavLink to={`/projects-progress/${project.id}/activities`} end className="nav-rail-pop-link">
+                              <BarChart3 {...popIc} aria-hidden="true" />
+                              <span>Project Progress</span>
+                            </NavLink>
+                            <NavLink to={`/projects-progress/${project.id}/update`} end className="nav-rail-pop-link">
+                              <SquarePen {...popIc} aria-hidden="true" />
+                              <span>Update Progress</span>
+                            </NavLink>
+                          </>) : null}
                           {pkg && <NavLink to={`/projects-progress/${project.id}/materials`} end className="nav-rail-pop-link">
                             <FileText {...popIc} aria-hidden="true" />
                             <span>Material List</span>
@@ -298,11 +313,15 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                   ) : (
                     <div className="nav-project-views-wrap">
                       <ul className="nav-list nav-project-views" aria-label={`${project.name} views`}>
-                        {progress ? <>
+                        {progress ? (siteTracker ? <>
+                          <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />
+                          <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Site Progress" onNavigate={onNavigate} />
+                          <Item to={`/projects-progress/${project.id}/manpower`} icon={<HardHat {...ic} />} label="Manpower" onNavigate={onNavigate} />
+                        </> : <>
                           <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />
                           <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Project Progress" onNavigate={onNavigate} />
                           <Item to={`/projects-progress/${project.id}/update`} icon={<SquarePen {...ic} />} label="Update Progress" onNavigate={onNavigate} />
-                        </> : null}
+                        </>) : null}
                         {pkg && <Item to={`/projects-progress/${project.id}/materials`} icon={<FileText {...ic} />} label="Material List" onNavigate={onNavigate} />}
                       </ul>
                     </div>
