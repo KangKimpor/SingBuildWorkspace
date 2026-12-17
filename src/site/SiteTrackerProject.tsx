@@ -2,7 +2,7 @@ import './site.css'
 import '@/nbc/overview/overview.css'
 import '@/nbc/ui/ui.css'
 import '@/nbc/activities/activities.css'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FileDown, Plus } from '@/components/icons'
 import { GlassSelect } from '@/components/glass/GlassSelect'
@@ -16,8 +16,10 @@ import { useSiteTracker } from './store'
 import { SiteOverview } from './SiteOverview'
 import { SiteProgress } from './SiteProgress'
 import { SiteManpower } from './SiteManpower'
-import { SiteExportDialog } from './SiteExportDialog'
 
+const SiteExportDialog = lazy(() =>
+  import('./SiteExportDialog').then((m) => ({ default: m.SiteExportDialog })),
+)
 const PhoneProject = lazy(() => import('@/nbc/mobile/PhoneProject'))
 
 type TabEntry = readonly [string, string]
@@ -35,6 +37,7 @@ export default function SiteTrackerProject({
   const [params, setParams] = useSearchParams()
   const [exportOpen, setExportOpen] = useState(false)
   const [startingWeek, setStartingWeek] = useState(false)
+  const deferredView = useDeferredValue(view)
 
   const {
     tracker,
@@ -147,7 +150,7 @@ export default function SiteTrackerProject({
   ) : (
     <>
       {phone && <div className="site-phone-weekbar">{weekControls}</div>}
-      {view === 'overview' && (
+      {deferredView === 'overview' && (
         <SiteOverview
           projectId={project.id}
           tracker={tracker}
@@ -158,7 +161,7 @@ export default function SiteTrackerProject({
           onSaveWeek={saveWeek}
         />
       )}
-      {view === 'activities' && (
+      {deferredView === 'activities' && (
         <SiteProgress
           tracker={tracker}
           weeks={sortedWeeks}
@@ -166,7 +169,7 @@ export default function SiteTrackerProject({
           onSaveWeek={saveWeek}
         />
       )}
-      {view === 'manpower' && (
+      {deferredView === 'manpower' && (
         <SiteManpower
           weeks={sortedWeeks}
           week={activeWeek}
@@ -219,12 +222,14 @@ export default function SiteTrackerProject({
       )}
 
       {exportOpen && tracker && activeWeek && (
-        <SiteExportDialog
-          tracker={tracker}
-          weeks={sortedWeeks}
-          initialWeekStart={activeWeek.weekStart}
-          onClose={() => setExportOpen(false)}
-        />
+        <Suspense fallback={<span className="sr-only" role="status">Opening export…</span>}>
+          <SiteExportDialog
+            tracker={tracker}
+            weeks={sortedWeeks}
+            initialWeekStart={activeWeek.weekStart}
+            onClose={() => setExportOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   )

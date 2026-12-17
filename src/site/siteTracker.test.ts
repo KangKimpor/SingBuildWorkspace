@@ -1,4 +1,4 @@
-import { unzipSync, strFromU8 } from 'fflate'
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { describe, expect, test } from 'vitest'
 import { CHAMKARMON_SEED_TRACKER, CHAMKARMON_SEED_WEEKS } from './chamkarmonSeed'
 import {
@@ -159,5 +159,72 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
     const outFiles = unzipSync(patched.bytes)
     expect(strFromU8(outFiles['xl/worksheets/sheet1.xml']!)).toContain('WK-02-REV')
     expect(strFromU8(outFiles['xl/workbook.xml']!)).toContain('fullCalcOnLoad="1"')
+  })
+
+  test('patchSiteWorkbook dynamically shrinks, expands, and re-patches MANPOWER rows, totals, KPIs, merges, and validations', () => {
+    // Build a minimal template workbook whose MANPOWER sheet mirrors the real Excel workbook (B..L, rows 7..17, TOTAL row 18, KPI rows 20..21)
+    const fresh = generateSiteWorkbook(CHAMKARMON_SEED_TRACKER, CHAMKARMON_SEED_WEEKS, wk2.weekStart)
+    const files = unzipSync(fresh)
+    const wbXml = strFromU8(files['xl/workbook.xml']!)
+    const mpSheetMatch = /name="MANPOWER"[^>]*r:id="rId(\d+)"/.exec(wbXml)
+    expect(mpSheetMatch).toBeTruthy()
+    const mpPath = `xl/worksheets/sheet${mpSheetMatch![1]}.xml`
+
+    const templateRows = Array.from({ length: 11 }, (_, i) => {
+      const r = 7 + i
+      return `<row r="${r}" spans="2:12" ht="21" customHeight="1"><c r="B${r}" s="33" t="inlineStr"><is><t>Trade ${i + 1}</t></is></c><c r="C${r}" s="39" t="inlineStr"><is><t>Direct</t></is></c><c r="D${r}" s="40"><v>1</v></c><c r="E${r}" s="40"><v>1</v></c><c r="F${r}" s="40"><v>1</v></c><c r="G${r}" s="40"><v>1</v></c><c r="H${r}" s="40"><v>1</v></c><c r="I${r}" s="40"><v>1</v></c><c r="J${r}" s="40"><v>1</v></c><c r="K${r}" s="39"><f t="shared" ref="K7:K17" si="0">SUM(D7:J7)</f><v>7</v></c><c r="L${r}" s="33"/></row>`
+    }).join('')
+
+    files[mpPath] = strToU8(
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="B1:M21"/><sheetData>` +
+        `<row r="5" spans="2:12" ht="30" customHeight="1"><c r="B5" s="216" t="inlineStr"><is><t>Manpower</t></is></c></row>` +
+        `<row r="6" spans="2:12" ht="30" customHeight="1"><c r="B6" s="37" t="inlineStr"><is><t>Trade</t></is></c></row>` +
+        templateRows +
+        `<row r="18" spans="2:12" ht="30" customHeight="1"><c r="B18" s="219" t="inlineStr"><is><t>TOTAL</t></is></c><c r="C18" s="220"/><c r="D18" s="41"><f t="shared" ref="D18:K18" si="1">SUM(D7:D17)</f><v>11</v></c><c r="E18" s="41"><f t="shared" si="1"/></c><c r="F18" s="41"><f t="shared" si="1"/></c><c r="G18" s="41"><f t="shared" si="1"/></c><c r="H18" s="41"><f t="shared" si="1"/></c><c r="I18" s="41"><f t="shared" si="1"/></c><c r="J18" s="41"><f t="shared" si="1"/></c><c r="K18" s="41"><f t="shared" si="1"/></c><c r="L18" s="41"/></row>` +
+        `<row r="19" spans="2:12" ht="14.1" customHeight="1"/>` +
+        `<row r="20" spans="2:12" ht="26.1" customHeight="1"><c r="B20" s="98" t="inlineStr"><is><t>Total man-days</t></is></c><c r="F20" s="212" t="str"><f>"Peak ("&amp;TEXT(INDEX(D6:J6,MATCH(MAX(D18:J18),D18:J18,0)),"ddd")&amp;")"</f><v>Peak</v></c></row>` +
+        `<row r="21" spans="2:12" ht="45.95" customHeight="1"><c r="B21" s="99"><f>K18</f><v>77</v></c><c r="D21" s="222"><f>AVERAGE(D18:J18)</f><v>11</v></c><c r="F21" s="224"><f>MAX(D18:J18)</f><v>11</v></c><c r="H21" s="224"><f>MIN(D18:J18)</f><v>11</v></c><c r="J21" s="214" t="str"><f>INDEX(B7:B17,MATCH(MAX(K7:K17),K7:K17,0))&amp;" ("&amp;MAX(K7:K17)&amp;")"</f><v>Trade 1 (7)</v></c></row>` +
+        `</sheetData><mergeCells count="10"><mergeCell ref="B5:K5"/><mergeCell ref="B18:C18"/><mergeCell ref="D20:E20"/><mergeCell ref="D21:E21"/><mergeCell ref="F20:G20"/><mergeCell ref="F21:G21"/><mergeCell ref="H20:I20"/><mergeCell ref="H21:I21"/><mergeCell ref="J20:K20"/><mergeCell ref="J21:K21"/></mergeCells><dataValidations count="1"><dataValidation type="list" sqref="C7:C17"><formula1>"SB Staff,Direct,MEP,Sub-con,Other"</formula1></dataValidation></dataValidations></worksheet>`,
+    )
+    const templateBytes = zipSync(files)
+
+    // 1) Remove 3 trades (11 -> 8 rows: rows 7..14, TOTAL row 15, KPI rows 17..18)
+    const shrunkWk = { ...wk2, manpower: wk2.manpower.filter((r) => !['Painter', 'Plumber', 'HVAC technician'].includes(r.trade)) }
+    expect(shrunkWk.manpower).toHaveLength(8)
+    const shrunkRes = patchSiteWorkbook(templateBytes, CHAMKARMON_SEED_TRACKER, [wk1, shrunkWk], wk2.weekStart)
+    const shrunkXml = strFromU8(unzipSync(shrunkRes.bytes)[mpPath]!)
+    expect(shrunkXml).not.toContain('Painter')
+    expect(shrunkXml).toContain('<c r="K14" s="39"><f>SUM(D14:J14)</f></c>')
+    expect(shrunkXml).toContain('<c r="D15" s="41"><f>SUM(D7:D14)</f></c>')
+    expect(shrunkXml).toContain('<c r="K15" s="41"><f>SUM(K7:K14)</f></c>')
+    expect(shrunkXml).toContain('<c r="B18" s="99"><f>K15</f></c>')
+    expect(shrunkXml).toContain('<c r="D18" s="222"><f>AVERAGE(D15:J15)</f></c>')
+    expect(shrunkXml).toContain('INDEX(B7:B14,MATCH(MAX(K7:K14),K7:K14,0))')
+    expect(shrunkXml).toContain('ref="B15:C15"')
+    expect(shrunkXml).toContain('ref="J18:K18"')
+    expect(shrunkXml).toContain('sqref="C7:C14"')
+    expect(shrunkXml).toContain('ref="B1:M18"')
+
+    // 2) Re-patch the already-shrunk workbook with 13 trades (8 -> 13 rows: rows 7..19, TOTAL row 20, KPI rows 22..23)
+    const expandedWk = {
+      ...wk2,
+      manpower: [
+        ...wk2.manpower,
+        { id: 'mp-12', trade: 'Glass Installer', type: 'Sub-con', days: [2, 2, 2, 2, 2, 2, 2] as [number, number, number, number, number, number, number], remark: 'Facade' },
+        { id: 'mp-13', trade: 'Tiler', type: 'Direct', days: [3, 3, 3, 3, 3, 3, 3] as [number, number, number, number, number, number, number], remark: '' },
+      ],
+    }
+    const expandedRes = patchSiteWorkbook(shrunkRes.bytes, CHAMKARMON_SEED_TRACKER, [wk1, expandedWk], wk2.weekStart)
+    const expandedXml = strFromU8(unzipSync(expandedRes.bytes)[mpPath]!)
+    expect(expandedXml).toContain('Glass Installer')
+    expect(expandedXml).toContain('Tiler')
+    expect(expandedXml).toContain('<c r="K19" s="39"><f>SUM(D19:J19)</f></c>')
+    expect(expandedXml).toContain('<c r="D20" s="41"><f>SUM(D7:D19)</f></c>')
+    expect(expandedXml).toContain('<c r="B23" s="99"><f>K20</f></c>')
+    expect(expandedXml).toContain('INDEX(B7:B19,MATCH(MAX(K7:K19),K7:K19,0))')
+    expect(expandedXml).toContain('ref="B20:C20"')
+    expect(expandedXml).toContain('ref="J23:K23"')
+    expect(expandedXml).toContain('sqref="C7:C19"')
+    expect(expandedXml).toContain('ref="B1:M23"')
   })
 })

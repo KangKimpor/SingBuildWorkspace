@@ -10,7 +10,7 @@ import {
   previousWeekOf,
   sortWeeks,
 } from './calc'
-import type { SiteTracker, SiteWeek } from './types'
+import type { ManpowerRow, SiteTracker, SiteWeek } from './types'
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
@@ -116,6 +116,215 @@ function patchSheetXml(xml: string, patches: Map<string, CellPatch>): { xml: str
       }
     }
   }
+
+  return { xml: out, written }
+}
+
+const MP_FIRST_TRADE_ROW = 7
+const MP_DAY_COLS = ['D', 'E', 'F', 'G', 'H', 'I', 'J'] as const
+
+function extractColStyles(rowXml: string): Map<string, string> {
+  const styles = new Map<string, string>()
+  for (const m of rowXml.matchAll(/<c\b([^>]*?)(?:\/>|>[\s\S]*?<\/c>)/g)) {
+    const ref = attr(m[1]!, 'r')
+    const s = attr(m[1]!, 's')
+    const col = ref ? /^([A-Z]+)/.exec(ref)?.[1] : undefined
+    if (col && s !== undefined) styles.set(col, ` s="${s}"`)
+  }
+  return styles
+}
+
+function rowOpenAttrs(rowXml: string, newRowNum: number): string {
+  const openTag = /^<row\b([^>]*?)(?:\/>|>)/.exec(rowXml)?.[1] ?? ''
+  const withoutR = openTag.replace(/\sr="[^"]*"/g, '')
+  return `<row r="${newRowNum}"${withoutR}>`
+}
+
+function clearCachedFormulaValues(xml: string): string {
+  return xml.replace(/<c\b([^>]*?)>([\s\S]*?)<\/c>/g, (whole, attrs: string, inner: string) => {
+    if (!/<f\b/.test(inner)) return whole
+    const cleanedInner = inner.replace(/<v>[\s\S]*?<\/v>/g, '')
+    const cleanedAttrs = attrs.replace(/\st="[^"]*"/g, '')
+    return `<c${cleanedAttrs}>${cleanedInner}</c>`
+  })
+}
+
+function shiftFormulaRowRefs(
+  formula: string,
+  oldTotalRow: number,
+  newTotalRow: number,
+  oldLastTradeRow: number,
+  newLastTradeRow: number,
+): string {
+  // Rewrite trade-range references (e.g. B7:B17, K7:K17) first, then TOTAL-row refs (e.g. D18:J18, K18).
+  const tradeRangeRe = new RegExp(`(\\$?[A-Z]+\\$?${MP_FIRST_TRADE_ROW}:\\$?[A-Z]+\\$?)${oldLastTradeRow}\\b`, 'g')
+  let next = formula.replace(tradeRangeRe, `$1${newLastTradeRow}`)
+  const totalRefRe = new RegExp(`(\\$?[A-Z]+\\$?)${oldTotalRow}\\b`, 'g')
+  next = next.replace(totalRefRe, `$1${newTotalRow}`)
+  // Guard Largest trade formula when all counts are 0 so Excel shows "—" instead of a 0-count trade
+  if (/INDEX\(B7:B\d+,MATCH\(MAX\(K7:K\d+\),K7:K\d+,0\)\)/.test(next) && !/^IF\(MAX\(K7:K\d+\)=0/.test(next)) {
+    next = `IF(MAX(K7:K${newLastTradeRow})=0,"—",${next})`
+  }
+  return next
+}
+
+function shiftTailRowXml(
+  rowXml: string,
+  oldRowNum: number,
+  delta: number,
+  oldTotalRow: number,
+  newTotalRow: number,
+  oldLastTradeRow: number,
+  newLastTradeRow: number,
+): string {
+  const newRowNum = oldRowNum + delta
+  const isSelfClosing = /^<row\b[^>]*\/>$/.test(rowXml.trim())
+  if (isSelfClosing) {
+    return rowXml.replace(/\br="\d+"/, `r="${newRowNum}"`)
+  }
+  const shiftedRow = rowXml.replace(/^(<row\b[^>]*?)\br="\d+"/, `$1r="${newRowNum}"`)
+  return shiftedRow.replace(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, (_whole, attrs: string, inner: string | undefined) => {
+    const ref = attr(attrs, 'r')
+    const col = ref ? /^([A-Z]+)/.exec(ref)?.[1] : undefined
+    const nextAttrs = col ? attrs.replace(/\br="[A-Z]+\d+"/, `r="${col}${newRowNum}"`) : attrs
+    if (inner === undefined) return `<c${nextAttrs}/>`
+    if (/<f\b/.test(inner)) {
+      const cleanedAttrs = nextAttrs.replace(/\st="[^"]*"/g, '')
+      const updatedInner = inner
+        .replace(/<v>[\s\S]*?<\/v>/g, '')
+        .replace(/(<f\b[^>]*>)([\s\S]*?)(<\/f>)/, (_fm, fOpen: string, fBody: string, fClose: string) =>
+          `${fOpen}${shiftFormulaRowRefs(fBody, oldTotalRow, newTotalRow, oldLastTradeRow, newLastTradeRow)}${fClose}`,
+        )
+      return `<c${cleanedAttrs}>${updatedInner}</c>`
+    }
+    return `<c${nextAttrs}>${inner}</c>`
+  })
+}
+
+/**
+ * Dynamically adapts the MANPOWER worksheet XML to any number of trades (fewer or more than the template's 11 rows).
+ * Rebuilds trade rows starting at row 7 with the template's exact cell styles, moves the TOTAL row and KPI summary
+ * rows up or down, and rewrites all SUM / KPI formulas, mergeCells, dataValidations, and sheet dimension refs.
+ */
+function patchManpowerSheetXml(xml: string, manpower: readonly ManpowerRow[]): { xml: string; written: number } {
+  const sdMatch = /<sheetData>([\s\S]*?)<\/sheetData>/.exec(xml)
+  if (!sdMatch) return { xml, written: 0 }
+
+  const rowEntries: { r: number; xml: string }[] = []
+  for (const m of sdMatch[1]!.matchAll(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g)) {
+    const rStr = attr(m[0], 'r')
+    if (rStr) rowEntries.push({ r: Number(rStr), xml: m[0] })
+  }
+
+  // Locate the existing TOTAL row in the B..L template layout (dynamically so re-patching an adapted workbook works)
+  const totalEntry = rowEntries.find((e) => e.r >= MP_FIRST_TRADE_ROW && /SUM\(D7:D\d+\)/.test(e.xml))
+
+  if (!totalEntry) {
+    // Fallback to cell-level patching if this sheet has an unexpected custom layout
+    const fallback = new Map<string, CellPatch>()
+    manpower.forEach((row, idx) => {
+      const r = MP_FIRST_TRADE_ROW + idx
+      fallback.set(`B${r}`, { kind: 'text', value: row.trade })
+      fallback.set(`C${r}`, { kind: 'text', value: row.type })
+      for (let d = 0; d < 7; d++) {
+        fallback.set(`${colLetter(4 + d)}${r}`, { kind: 'number', value: row.days[d] ?? 0 })
+      }
+      fallback.set(`L${r}`, row.remark ? { kind: 'text', value: row.remark } : { kind: 'empty' })
+    })
+    return patchSheetXml(xml, fallback)
+  }
+
+  const oldTotalRow = totalEntry.r
+  const oldLastTradeRow = Math.max(MP_FIRST_TRADE_ROW, oldTotalRow - 1)
+  const templateTradeRow =
+    rowEntries.find((e) => e.r === MP_FIRST_TRADE_ROW)?.xml ??
+    `<row r="${MP_FIRST_TRADE_ROW}" spans="2:12" ht="21" customHeight="1"></row>`
+
+  const tradeStyles = extractColStyles(templateTradeRow)
+  const totalStyles = extractColStyles(totalEntry.xml)
+  const sOf = (map: Map<string, string>, col: string) => map.get(col) ?? ''
+
+  const effectiveRows: readonly ManpowerRow[] =
+    manpower.length > 0
+      ? manpower
+      : [{ id: 'empty', trade: '', type: '', days: [0, 0, 0, 0, 0, 0, 0], remark: '' }]
+
+  const newLastTradeRow = MP_FIRST_TRADE_ROW + effectiveRows.length - 1
+  const newTotalRow = newLastTradeRow + 1
+  const delta = newTotalRow - oldTotalRow
+
+  const headerRows = rowEntries
+    .filter((e) => e.r < MP_FIRST_TRADE_ROW)
+    .map((e) => clearCachedFormulaValues(e.xml))
+
+  let written = 0
+  const builtTradeRows = effectiveRows.map((row, idx) => {
+    const r = MP_FIRST_TRADE_ROW + idx
+    const cells: string[] = []
+    cells.push(
+      row.trade
+        ? `<c r="B${r}"${sOf(tradeStyles, 'B')} t="inlineStr"><is><t xml:space="preserve">${escapeXml(row.trade)}</t></is></c>`
+        : `<c r="B${r}"${sOf(tradeStyles, 'B')}/>`,
+    )
+    cells.push(
+      row.type
+        ? `<c r="C${r}"${sOf(tradeStyles, 'C')} t="inlineStr"><is><t xml:space="preserve">${escapeXml(row.type)}</t></is></c>`
+        : `<c r="C${r}"${sOf(tradeStyles, 'C')}/>`,
+    )
+    MP_DAY_COLS.forEach((col, d) => {
+      cells.push(`<c r="${col}${r}"${sOf(tradeStyles, col)}><v>${row.days[d] ?? 0}</v></c>`)
+    })
+    cells.push(`<c r="K${r}"${sOf(tradeStyles, 'K')}><f>SUM(D${r}:J${r})</f></c>`)
+    cells.push(
+      row.remark
+        ? `<c r="L${r}"${sOf(tradeStyles, 'L')} t="inlineStr"><is><t xml:space="preserve">${escapeXml(row.remark)}</t></is></c>`
+        : `<c r="L${r}"${sOf(tradeStyles, 'L')}/>`,
+    )
+    written += 10
+    return `${rowOpenAttrs(templateTradeRow, r)}${cells.join('')}</row>`
+  })
+
+  // Rebuild TOTAL row with explicit SUM formulas across D..K
+  const totalCells: string[] = [
+    `<c r="B${newTotalRow}"${sOf(totalStyles, 'B')} t="inlineStr"><is><t xml:space="preserve">TOTAL</t></is></c>`,
+    `<c r="C${newTotalRow}"${sOf(totalStyles, 'C')}/>`,
+    ...(['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'] as const).map(
+      (col) => `<c r="${col}${newTotalRow}"${sOf(totalStyles, col)}><f>SUM(${col}${MP_FIRST_TRADE_ROW}:${col}${newLastTradeRow})</f></c>`,
+    ),
+    `<c r="L${newTotalRow}"${sOf(totalStyles, 'L')}/>`,
+  ]
+  const builtTotalRow = `${rowOpenAttrs(totalEntry.xml, newTotalRow)}${totalCells.join('')}</row>`
+
+  const tailRows = rowEntries
+    .filter((e) => e.r > oldTotalRow)
+    .map((e) => shiftTailRowXml(e.xml, e.r, delta, oldTotalRow, newTotalRow, oldLastTradeRow, newLastTradeRow))
+
+  const newSheetData = `<sheetData>${[...headerRows, ...builtTradeRows, builtTotalRow, ...tailRows].join('')}</sheetData>`
+  let out = xml.replace(/<sheetData>[\s\S]*?<\/sheetData>/, newSheetData)
+
+  // Shift any merged cell ranges at or below the TOTAL row
+  if (delta !== 0) {
+    out = out.replace(/<mergeCell\b([^>]*?)ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"([^>]*?)\/>/g, (whole, pre: string, c1: string, r1Str: string, c2: string, r2Str: string, post: string) => {
+      const r1 = Number(r1Str)
+      const r2 = Number(r2Str)
+      if (r1 >= oldTotalRow) {
+        return `<mergeCell${pre}ref="${c1}${r1 + delta}:${c2}${r2 + delta}"${post}/>`
+      }
+      return whole
+    })
+
+    // Shift worksheet dimension end row
+    out = out.replace(/<dimension\b([^>]*?)ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"([^>]*?)\/>/, (_m, pre: string, c1: string, r1Str: string, c2: string, r2Str: string, post: string) => {
+      const nextEnd = Math.max(newTotalRow, Number(r2Str) + delta)
+      return `<dimension${pre}ref="${c1}${r1Str}:${c2}${nextEnd}"${post}/>`
+    })
+  }
+
+  // Update Type dropdown data validation range (C7:C{lastTradeRow})
+  out = out.replace(
+    new RegExp(`(sqref="[^"]*\\bC${MP_FIRST_TRADE_ROW}:C)${oldLastTradeRow}(\\b[^"]*")`, 'g'),
+    `$1${newLastTradeRow}$2`,
+  )
 
   return { xml: out, written }
 }
@@ -246,18 +455,14 @@ export function patchSiteWorkbook(
     applySheet(floor.sheetName, flPatches, true)
   }
 
-  // 3. MANPOWER
-  const mpPatches = new Map<string, CellPatch>()
-  week.manpower.slice(0, 11).forEach((row, idx) => {
-    const r = row.excelRow ?? 7 + idx
-    mpPatches.set(`B${r}`, { kind: 'text', value: row.trade })
-    mpPatches.set(`C${r}`, { kind: 'text', value: row.type })
-    for (let d = 0; d < 7; d++) {
-      mpPatches.set(`${colLetter(4 + d)}${r}`, { kind: 'number', value: row.days[d] ?? 0 })
-    }
-    mpPatches.set(`L${r}`, row.remark ? { kind: 'text', value: row.remark } : { kind: 'empty' })
-  })
-  applySheet('MANPOWER', mpPatches)
+  // 3. MANPOWER — adapts rows, TOTAL formulas, KPI formulas, merges & data validations to current trades
+  const mpPath = paths.get('MANPOWER')
+  if (mpPath && files[mpPath]) {
+    const mpRes = patchManpowerSheetXml(strFromU8(files[mpPath]!), week.manpower)
+    files[mpPath] = strToU8(mpRes.xml)
+    sheetsUpdated++
+    cellsWritten += mpRes.written
+  }
 
   // 4. S-CURVE
   const scPatches = new Map<string, CellPatch>()
@@ -543,7 +748,6 @@ export function generateSiteWorkbook(
     [{ t: 's', v: 'Manpower On Site (Headcount Per Day)', s: S_BOLD }],
     [
       { t: 's', v: 'Trade / Company', s: S_HEAD },
-      { t: 's', v: 'Type', s: S_HEAD },
       ...mp.dates.map((d) => ({ t: 'n' as const, v: excelSerial(d), s: S_DATE })),
       { t: 's', v: 'Total', s: S_HEAD },
       { t: 's', v: 'Remark', s: S_HEAD },
@@ -554,25 +758,30 @@ export function generateSiteWorkbook(
     const r = mpRows.length + 1
     mpRows.push([
       { t: 's', v: row.trade },
-      { t: 's', v: row.type },
       ...row.days.map((d) => ({ t: 'n' as const, v: d })),
-      { t: 'f', f: `SUM(C${r}:I${r})`, s: S_BOLD },
+      { t: 'f', f: `SUM(B${r}:H${r})`, s: S_BOLD },
       row.remark ? { t: 's', v: row.remark } : null,
     ])
   }
   const lastMpRow = mpRows.length
+  const hasMpRows = lastMpRow >= firstMpRow
   mpRows.push([
     { t: 's', v: 'TOTAL', s: S_BOLD },
-    null,
-    ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({
-      t: 'f' as const,
-      f: `SUM(${colLetter(3 + i)}${firstMpRow}:${colLetter(3 + i)}${lastMpRow})`,
-      s: S_BOLD,
-    })),
-    { t: 'f', f: `SUM(J${firstMpRow}:J${lastMpRow})`, s: S_BOLD },
+    ...[0, 1, 2, 3, 4, 5, 6].map((i) =>
+      hasMpRows
+        ? {
+            t: 'f' as const,
+            f: `SUM(${colLetter(2 + i)}${firstMpRow}:${colLetter(2 + i)}${lastMpRow})`,
+            s: S_BOLD,
+          }
+        : { t: 'n' as const, v: 0, s: S_BOLD },
+    ),
+    hasMpRows
+      ? { t: 'f', f: `SUM(I${firstMpRow}:I${lastMpRow})`, s: S_BOLD }
+      : { t: 'n', v: 0, s: S_BOLD },
     null,
   ])
-  sheets.push({ name: 'MANPOWER', yellow: true, cols: [22, 12, 11, 11, 11, 11, 11, 11, 11, 10, 22], rows: mpRows })
+  sheets.push({ name: 'MANPOWER', yellow: true, cols: [24, 11, 11, 11, 11, 11, 11, 11, 10, 24], rows: mpRows })
 
   // 4. S-CURVE
   const scRows: (FreshCell | null)[][] = [

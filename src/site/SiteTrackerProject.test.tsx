@@ -126,4 +126,28 @@ describe('SiteTrackerProject UI', () => {
     await waitFor(() => expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2))
     expect((screen.getByLabelText('Remark for Painter') as HTMLInputElement).value).toBe('Double shift')
   })
+
+  test('allows removing any existing manpower trade with Undo restore', async () => {
+    render(
+      <MemoryRouter initialEntries={['/projects-progress/chamkarmon/manpower']}>
+        <SiteTrackerProject project={PROJECT} view="manpower" tabs={TABS} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2))
+    expect(screen.getByDisplayValue('Electrician')).toBeInTheDocument()
+
+    // Remove an existing seeded trade (Electrician: 34 man-days -> total drops 162 -> 128)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Electrician' }))
+    await waitFor(() => expect(screen.queryByDisplayValue('Electrician')).not.toBeInTheDocument())
+    expect(screen.getAllByText('128').length).toBeGreaterThanOrEqual(2)
+
+    // Undo toast restores Electrician and 162 man-days
+    const toast = useWorkspaceUI.getState().toast
+    expect(toast?.message).toMatch(/Removed "Electrician"/i)
+    toast?.undo?.()
+
+    await waitFor(() => expect(screen.getByDisplayValue('Electrician')).toBeInTheDocument())
+    expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2)
+  })
 })

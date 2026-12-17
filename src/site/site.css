@@ -208,6 +208,7 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.025), 0 8px 24px rgb(0 0 0 / 0.025);
   overflow: hidden;
   min-width: 0;
+  contain: layout style;
 }
 .site-card-head {
   display: flex;
@@ -1123,6 +1124,9 @@
 .site-progress-table thead th[data-num] {
   text-align: right;
 }
+.site-progress-table tbody tr {
+  contain: layout style;
+}
 .site-progress-table tbody td {
   position: relative;
   padding: 5px 12px;
@@ -1322,8 +1326,8 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
   align-items: end;
-  padding: 12px 22px 14px;
-  height: 140px;
+  padding: 12px 22px 20px;
+  height: 146px;
 }
 .site-mp-bar-col {
   display: flex;
@@ -1345,7 +1349,7 @@
 }
 .site-mp-bar-track {
   width: 100%;
-  flex: 1 1 auto;
+  height: 76px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1354,10 +1358,11 @@
 }
 .site-mp-bar-fill {
   width: min(38px, 68%);
-  min-height: 4px;
+  height: 100%;
   border-radius: 7px 7px 3px 3px;
   background: color-mix(in srgb, var(--site-blue) 42%, transparent);
-  transition: height 220ms var(--ease-out), background-color 150ms ease;
+  transform-origin: bottom;
+  transition: transform 200ms var(--ease-out), background-color 150ms ease;
 }
 .site-mp-bar-fill[data-zero='true'] {
   background: var(--ap-fill);
@@ -1376,42 +1381,6 @@
   color: var(--site-blue-text);
   font-weight: 600;
 }
-
-/* Type summary pills under chart */
-.site-mp-type-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 2px 22px 20px;
-}
-.site-mp-type-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  background: var(--site-group);
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--site-muted);
-  font-variant-numeric: tabular-nums;
-}
-.site-mp-type-chip strong {
-  color: var(--site-ink);
-  font-weight: 700;
-}
-.site-mp-type-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-  background: #8e8e93;
-}
-.site-mp-type-dot[data-type='SB Staff'] { background: #5856d6; }
-.site-mp-type-dot[data-type='Direct'] { background: #0071e3; }
-.site-mp-type-dot[data-type='MEP'] { background: #ff9500; }
-.site-mp-type-dot[data-type='Sub-con'] { background: #34c759; }
 
 /* Manpower table (matches WbsTable hairline chrome) */
 .site-mp-table {
@@ -1444,6 +1413,9 @@
 }
 .site-mp-table thead th[data-peak='true'] {
   color: var(--site-blue-text);
+}
+.site-mp-table tbody tr {
+  contain: layout style;
 }
 .site-mp-table tbody td {
   padding: 5px 8px;
@@ -1551,40 +1523,6 @@
   box-shadow: var(--ap-ring);
 }
 
-/* Compact Apple GlassSelect pill inside Manpower Type column */
-.site-mp-table .glass-select.site-mp-type-select {
-  position: relative;
-  height: 28px;
-  min-height: 28px;
-  width: 100%;
-  min-width: 108px;
-  padding: 0 24px 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--ap-fill-2);
-  color: var(--site-ink);
-  font-size: 12px;
-  font-weight: 600;
-  justify-content: flex-start;
-  transition: background-color 140ms ease, box-shadow 140ms ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  .site-mp-table .glass-select.site-mp-type-select:hover,
-  .site-mp-table .glass-select.site-mp-type-select[aria-expanded='true'] {
-    background: var(--ap-fill);
-  }
-}
-.site-mp-table .glass-select.site-mp-type-select:focus-visible {
-  outline: 0;
-  box-shadow: var(--ap-ring);
-}
-.site-mp-table .glass-select.site-mp-type-select > svg {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--ap-label-3);
-}
 .site-mp-total-cell {
   text-align: center;
   font-weight: 700;
@@ -1641,15 +1579,12 @@
     padding: 0 16px 16px;
   }
   .site-mp-bars {
-    padding: 10px 10px 12px;
+    padding: 10px 10px 16px;
     gap: 6px;
-    height: 126px;
+    height: 132px;
   }
   .site-mp-bar-day {
     font-size: 10px;
-  }
-  .site-mp-type-chips {
-    padding: 0 16px 16px;
   }
 }
 

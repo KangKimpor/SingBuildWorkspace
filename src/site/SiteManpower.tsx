@@ -1,15 +1,122 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Plus, RotateCcw, Trash2, X } from '@/components/icons'
-import { GlassSelect } from '@/components/glass/GlassSelect'
 import { weekLabel } from '@/nbc/submissions'
 import { useWorkspaceUI } from '@/shell/workspace'
 import { calcManpower, previousWeekOf } from './calc'
-import { MANPOWER_TYPES } from './types'
 import type { ManpowerRow, SiteWeek, SiteWeekPatch } from './types'
 import '@/nbc/export/export.css'
 
-const typeDot = (val: string) => <span className="site-mp-type-dot" data-type={val} aria-hidden="true" />
+function manpowerRowsEqual(a: readonly ManpowerRow[], b: readonly ManpowerRow[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!
+    const y = b[i]!
+    if (x === y) continue
+    if (x.id !== y.id || x.trade !== y.trade || x.type !== y.type || x.remark !== y.remark) return false
+    for (let d = 0; d < 7; d++) {
+      if (x.days[d] !== y.days[d]) return false
+    }
+  }
+  return true
+}
+
+type RowHandlers = {
+  updateField: (rowIdx: number, key: 'trade' | 'remark', value: string) => void
+  updateDay: (rowIdx: number, dayIdx: number, raw: string) => void
+  commitRows: () => void
+  focusDay: (rowIdx: number, dayIdx: number) => void
+  removeTradeRow: (rowIdx: number) => void
+}
+
+const ManpowerTableRow = memo(function ManpowerTableRow({
+  row,
+  rowIdx,
+  rowTotal,
+  dayLabels,
+  handlersRef,
+}: {
+  row: ManpowerRow
+  rowIdx: number
+  rowTotal: number
+  dayLabels: readonly string[]
+  handlersRef: React.RefObject<RowHandlers>
+}) {
+  return (
+    <tr>
+      <td>
+        <input
+          className="site-mp-trade-input"
+          data-mp-trade={rowIdx}
+          aria-label={`Trade name row ${rowIdx + 1}`}
+          value={row.trade}
+          onChange={(e) => handlersRef.current.updateField(rowIdx, 'trade', e.target.value)}
+          onBlur={() => handlersRef.current.commitRows()}
+        />
+      </td>
+      {row.days.map((count, dayIdx) => (
+        <td key={dayIdx} style={{ textAlign: 'center' }}>
+          <input
+            className="site-mp-day-input"
+            data-mp-cell={`${rowIdx}:${dayIdx}`}
+            data-zero={count === 0 ? 'true' : undefined}
+            type="text"
+            inputMode="numeric"
+            aria-label={`${row.trade} headcount ${dayLabels[dayIdx]}`}
+            value={String(count)}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => handlersRef.current.updateDay(rowIdx, dayIdx, e.target.value)}
+            onBlur={() => handlersRef.current.commitRows()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                e.preventDefault()
+                handlersRef.current.commitRows()
+                handlersRef.current.focusDay(rowIdx + 1, dayIdx)
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                handlersRef.current.commitRows()
+                handlersRef.current.focusDay(rowIdx - 1, dayIdx)
+              } else if (e.key === 'ArrowRight' && e.currentTarget.selectionStart === e.currentTarget.value.length) {
+                e.preventDefault()
+                handlersRef.current.commitRows()
+                handlersRef.current.focusDay(rowIdx, dayIdx + 1)
+              } else if (e.key === 'ArrowLeft' && e.currentTarget.selectionStart === 0) {
+                e.preventDefault()
+                handlersRef.current.commitRows()
+                handlersRef.current.focusDay(rowIdx, dayIdx - 1)
+              }
+            }}
+          />
+        </td>
+      ))}
+      <td className="site-mp-total-cell" data-zero={rowTotal === 0 ? 'true' : undefined}>
+        {rowTotal}
+      </td>
+      <td>
+        <input
+          className="site-mp-remark-input"
+          aria-label={`Remark for ${row.trade}`}
+          placeholder="—"
+          value={row.remark}
+          onChange={(e) => handlersRef.current.updateField(rowIdx, 'remark', e.target.value)}
+          onBlur={() => handlersRef.current.commitRows()}
+        />
+      </td>
+      <td>
+        <button
+          type="button"
+          className="site-bullet-remove"
+          aria-label={`Remove ${row.trade || `trade row ${rowIdx + 1}`}`}
+          title={`Remove ${row.trade || 'trade'}`}
+          onClick={() => handlersRef.current.removeTradeRow(rowIdx)}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+        </button>
+      </td>
+    </tr>
+  )
+})
 
 export function SiteManpower({
   weeks,
@@ -45,40 +152,55 @@ export function SiteManpower({
   function updateDay(rowIdx: number, dayIdx: number, raw: string) {
     const clean = raw.replace(/[^\d]/g, '')
     const val = clean === '' ? 0 : Math.min(999, Number(clean))
-    const nextRows = rows.map((r, i) => {
-      if (i !== rowIdx) return r
-      const days = [...r.days] as ManpowerRow['days']
-      days[dayIdx] = val
-      return { ...r, days }
-    })
-    setRows(nextRows)
+    setRows((prev) =>
+      prev.map((r, i) => {
+        if (i !== rowIdx || r.days[dayIdx] === val) return r
+        const days = [...r.days] as ManpowerRow['days']
+        days[dayIdx] = val
+        return { ...r, days }
+      }),
+    )
   }
 
   function commitRows() {
-    if (JSON.stringify(rows) === JSON.stringify(week.manpower)) return
+    if (manpowerRowsEqual(rows, week.manpower)) return
     void onSaveWeek(week.weekStart, { manpower: rows })
   }
 
-  function updateField<K extends 'trade' | 'type' | 'remark'>(rowIdx: number, key: K, value: string, immediate = false) {
-    const nextRows = rows.map((r, i) => (i === rowIdx ? { ...r, [key]: value } : r))
-    setRows(nextRows)
-    if (immediate) void onSaveWeek(week.weekStart, { manpower: nextRows })
+  function updateField(rowIdx: number, key: 'trade' | 'remark', value: string) {
+    setRows((prev) => prev.map((r, i) => (i === rowIdx ? { ...r, [key]: value } : r)))
   }
 
   function addTradeRow() {
+    const id = `mp-${Date.now().toString(36)}`
     const next: ManpowerRow = {
-      id: `mp-${Date.now().toString(36)}`,
+      id,
       trade: 'New trade',
       type: 'Direct',
       days: [0, 0, 0, 0, 0, 0, 0],
       remark: '',
     }
+    const nextIdx = rows.length
     persist([...rows, next])
+    requestAnimationFrame(() => {
+      const el = tableRef.current?.querySelector<HTMLInputElement>(`input[data-mp-trade="${nextIdx}"]`)
+      if (el) {
+        el.focus()
+        el.select()
+      }
+    })
   }
 
   function removeTradeRow(rowIdx: number) {
+    const removed = rows[rowIdx]
+    if (!removed) return
+    const previousSnapshot = rows.map((r) => ({ ...r, days: [...r.days] as ManpowerRow['days'] }))
     const next = rows.filter((_, i) => i !== rowIdx)
     persist(next)
+    useWorkspaceUI.getState().notify(
+      `Removed "${removed.trade || 'trade'}" from ${reportLabel}`,
+      () => persist(previousSnapshot),
+    )
   }
 
   function copyPreviousWeek() {
@@ -118,6 +240,17 @@ export function SiteManpower({
     }
   }
 
+  const handlersRef = useRef<RowHandlers>({
+    updateField,
+    updateDay,
+    commitRows,
+    focusDay,
+    removeTradeRow,
+  })
+  useLayoutEffect(() => {
+    handlersRef.current = { updateField, updateDay, commitRows, focusDay, removeTradeRow }
+  })
+
   return (
     <div className="nbc-overview site-view">
       {/* 4-tile Manpower KPI strip */}
@@ -151,12 +284,12 @@ export function SiteManpower({
         </div>
       </section>
 
-      {/* Daily headcount bar chart + breakdown by Type */}
+      {/* Daily headcount bar chart */}
       <section className="site-card" aria-label="Daily headcount overview">
         <div className="site-card-head">
           <div>
             <h2>Daily headcount — {weekLabel(week.weekStart)}</h2>
-            <p>Total workers on site per day across SB Staff, Direct, MEP, and Sub-con.</p>
+            <p>Total workers on site per day across all trades.</p>
           </div>
           <div className="site-card-actions">
             {prevWeek && prevWeek.manpower.some((r) => r.days.some((d) => d > 0)) && (
@@ -187,6 +320,7 @@ export function SiteManpower({
           {stats.dailyTotals.map((total, idx) => {
             const isPeak = total > 0 && total === stats.peak.count
             const isZero = total === 0
+            const ratio = isZero ? 0.055 : Math.max(0.11, total / maxDay)
             return (
               <div className="site-mp-bar-col" key={idx}>
                 <span className="site-mp-bar-count" data-zero={isZero || undefined}>{total}</span>
@@ -195,7 +329,7 @@ export function SiteManpower({
                     className="site-mp-bar-fill"
                     data-peak={isPeak || undefined}
                     data-zero={isZero || undefined}
-                    style={{ height: `${isZero ? 4 : Math.max(8, Math.round((total / maxDay) * 76))}px` }}
+                    style={{ transform: `scaleY(${ratio.toFixed(4)})` }}
                   />
                 </div>
                 <span className="site-mp-bar-day" data-peak={isPeak || undefined}>{stats.dayLabels[idx]}</span>
@@ -203,25 +337,14 @@ export function SiteManpower({
             )
           })}
         </div>
-
-        <div className="site-mp-type-chips">
-          {stats.byType.map((t) => (
-            <span className="site-mp-type-chip" key={t.type}>
-              {typeDot(t.type)}
-              <span>{t.type}</span>
-              <strong>{t.total}</strong>
-            </span>
-          ))}
-        </div>
       </section>
 
-      {/* Editable Sun–Sat Manpower Table (matches WbsTable .nbc-wbs-scroll chrome) */}
+      {/* Editable Sun–Sat Manpower Table */}
       <section className="nbc-wbs-scroll" aria-label="Manpower headcount table">
         <table ref={tableRef} className="site-mp-table">
           <thead>
             <tr>
               <th scope="col">Trade / Company</th>
-              <th scope="col" style={{ width: 124 }}>Type</th>
               {stats.dayLabels.map((lbl, idx) => {
                 const isPeak = stats.dailyTotals[idx]! > 0 && stats.dailyTotals[idx] === stats.peak.count
                 return (
@@ -231,101 +354,31 @@ export function SiteManpower({
                 )
               })}
               <th scope="col" data-num style={{ width: 70 }}>Total</th>
-              <th scope="col" style={{ minWidth: 140 }}>Remark</th>
+              <th scope="col" style={{ minWidth: 160 }}>Remark</th>
               <th scope="col" style={{ width: 38 }}><span className="sr-only">Remove</span></th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, rowIdx) => (
-              <tr key={row.id}>
-                <td>
-                  <input
-                    className="site-mp-trade-input"
-                    aria-label={`Trade name row ${rowIdx + 1}`}
-                    value={row.trade}
-                    onChange={(e) => updateField(rowIdx, 'trade', e.target.value)}
-                    onBlur={commitRows}
-                  />
-                </td>
-                <td>
-                  <GlassSelect
-                    className="site-mp-type-select"
-                    aria-label={`Trade type for ${row.trade}`}
-                    value={row.type}
-                    adornment={typeDot}
-                    onChange={(e) => updateField(rowIdx, 'type', e.target.value, true)}
-                  >
-                    {MANPOWER_TYPES.map((t) => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </GlassSelect>
-                </td>
-                {row.days.map((count, dayIdx) => (
-                  <td key={dayIdx} style={{ textAlign: 'center' }}>
-                    <input
-                      className="site-mp-day-input"
-                      data-mp-cell={`${rowIdx}:${dayIdx}`}
-                      data-zero={count === 0 ? 'true' : undefined}
-                      type="text"
-                      inputMode="numeric"
-                      aria-label={`${row.trade} headcount ${stats.dayLabels[dayIdx]}`}
-                      value={String(count)}
-                      onFocus={(e) => e.currentTarget.select()}
-                      onChange={(e) => updateDay(rowIdx, dayIdx, e.target.value)}
-                      onBlur={commitRows}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === 'ArrowDown') {
-                          e.preventDefault()
-                          commitRows()
-                          focusDay(rowIdx + 1, dayIdx)
-                        } else if (e.key === 'ArrowUp') {
-                          e.preventDefault()
-                          commitRows()
-                          focusDay(rowIdx - 1, dayIdx)
-                        } else if (e.key === 'ArrowRight' && e.currentTarget.selectionStart === e.currentTarget.value.length) {
-                          e.preventDefault()
-                          commitRows()
-                          focusDay(rowIdx, dayIdx + 1)
-                        } else if (e.key === 'ArrowLeft' && e.currentTarget.selectionStart === 0) {
-                          e.preventDefault()
-                          commitRows()
-                          focusDay(rowIdx, dayIdx - 1)
-                        }
-                      }}
-                    />
-                  </td>
-                ))}
-                <td className="site-mp-total-cell" data-zero={stats.rowTotals[rowIdx] === 0 ? 'true' : undefined}>
-                  {stats.rowTotals[rowIdx]}
-                </td>
-                <td>
-                  <input
-                    className="site-mp-remark-input"
-                    aria-label={`Remark for ${row.trade}`}
-                    placeholder="—"
-                    value={row.remark}
-                    onChange={(e) => updateField(rowIdx, 'remark', e.target.value)}
-                    onBlur={commitRows}
-                  />
-                </td>
-                <td>
-                  {!row.excelRow && (
-                    <button
-                      type="button"
-                      className="site-bullet-remove"
-                      aria-label={`Remove ${row.trade}`}
-                      onClick={() => removeTradeRow(rowIdx)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </button>
-                  )}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={11} style={{ textAlign: 'center', padding: 28 }} className="muted">
+                  No trades in {reportLabel}. Click &ldquo;Add trade&rdquo; to add one.
                 </td>
               </tr>
+            ) : rows.map((row, rowIdx) => (
+              <ManpowerTableRow
+                key={row.id}
+                row={row}
+                rowIdx={rowIdx}
+                rowTotal={stats.rowTotals[rowIdx] ?? 0}
+                dayLabels={stats.dayLabels}
+                handlersRef={handlersRef}
+              />
             ))}
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2}>Total</td>
+              <td>Total</td>
               {stats.dailyTotals.map((t, i) => (
                 <td key={i}>{t}</td>
               ))}
@@ -345,7 +398,7 @@ export function SiteManpower({
               <div className="report-sheet-heading">
                 <Dialog.Title className="report-sheet-title">Reset manpower for {reportLabel}?</Dialog.Title>
                 <Dialog.Description className="report-sheet-lede">
-                  Sets all daily headcounts to 0 and clears remarks for {weekLabel(week.weekStart)}. Your trade rows and types will be kept.
+                  Sets all daily headcounts to 0 and clears remarks for {weekLabel(week.weekStart)}. Your trade rows will be kept.
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>

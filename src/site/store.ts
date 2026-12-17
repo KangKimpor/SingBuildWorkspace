@@ -7,13 +7,16 @@ import { calcOverall, createNextWeekDraft, previousWeekOf, sortWeeks } from './c
 import type { SiteInfo, SitePayload, SiteSaveState, SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
 const CACHE_PREFIX = 'kw-site-tracker:v1:'
+const FRESH_SWITCH_MS = 60_000
 const memoryCache = new Map<string, SitePayload>()
+const lastFetchedAt = new Map<string, number>()
 
 useAccount.subscribe((account) => {
   const uid = account.session?.user?.id ?? null
   for (const key of memoryCache.keys()) {
     if (uid && !key.startsWith(`${uid}:`) && !key.startsWith('guest:')) {
       memoryCache.delete(key)
+      lastFetchedAt.delete(key)
     }
   }
 })
@@ -50,6 +53,23 @@ function writeLocalCache(scope: string, projectId: string, payload: SitePayload)
 
 export function resetSiteCacheForTests() {
   memoryCache.clear()
+  lastFetchedAt.clear()
+}
+
+function payloadUnchanged(
+  curTracker: SiteTracker | null,
+  curWeeks: readonly SiteWeek[],
+  nextTracker: SiteTracker,
+  nextWeeks: readonly SiteWeek[],
+): boolean {
+  if (!curTracker || curTracker.updatedAt !== nextTracker.updatedAt) return false
+  if (curWeeks.length !== nextWeeks.length) return false
+  for (let i = 0; i < curWeeks.length; i++) {
+    const a = curWeeks[i]!
+    const b = nextWeeks[i]!
+    if (a.weekStart !== b.weekStart || a.updatedAt !== b.updatedAt) return false
+  }
+  return true
 }
 
 function syncProjectProgressToWorkspace(projectId: string, weeks: readonly SiteWeek[]) {
@@ -118,8 +138,11 @@ export function useSiteTracker(projectId: string): SiteTrackerState {
     try {
       const loaded = await fetchSiteTracker(projectId, scope)
       if (stateRef.current.projectId !== projectId || stateRef.current.scope !== scope) return
+      lastFetchedAt.set(cacheKey(scope, projectId), Date.now())
       const sorted = sortWeeks(loaded.weeks)
-      commitLocal(loaded.tracker, sorted, loaded.people ?? {})
+      if (!payloadUnchanged(stateRef.current.tracker, stateRef.current.weeks, loaded.tracker, sorted)) {
+        commitLocal(loaded.tracker, sorted, loaded.people ?? {})
+      }
     } catch (err) {
       if (stateRef.current.projectId !== projectId || stateRef.current.scope !== scope) return
       setError(err instanceof Error ? err.message : 'Could not load site progress tracker.')
@@ -131,11 +154,18 @@ export function useSiteTracker(projectId: string): SiteTrackerState {
   }, [projectId, scope, commitLocal])
 
   useEffect(() => {
+    const key = cacheKey(scope, projectId)
     const cached = readLocalCache(scope, projectId)
     if (cached) {
-      setData({ tracker: cached.tracker, weeks: sortWeeks(cached.weeks), people: cached.people ?? {} })
+      setData((prev) =>
+        payloadUnchanged(prev.tracker, prev.weeks, cached.tracker, cached.weeks)
+          ? prev
+          : { tracker: cached.tracker, weeks: sortWeeks(cached.weeks), people: cached.people ?? {} },
+      )
       setLoading(false)
     }
+    const fetchedAt = lastFetchedAt.get(key) ?? 0
+    if (cached && Date.now() - fetchedAt < FRESH_SWITCH_MS) return
     void reload()
   }, [projectId, scope, reload])
 

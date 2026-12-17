@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Search, X } from '@/components/icons'
 import { ChangedChip } from '@/components/ChangedChip'
@@ -8,7 +8,7 @@ import { calcOverall, formatPctInput, parseSitePercent, previousWeekOf } from '.
 import type { ActivityCalc } from './calc'
 import type { SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
-function PercentInput({
+const PercentInput = memo(function PercentInput({
   activity,
   allowBlank = false,
   rowIndex,
@@ -75,7 +75,7 @@ function PercentInput({
       <span className="site-pct-suffix" aria-hidden="true">%</span>
     </span>
   )
-}
+})
 
 function DeltaPill({ value }: { value: number }) {
   const sign = value > 1e-6 ? 'up' : value < -1e-6 ? 'down' : 'flat'
@@ -110,7 +110,9 @@ export function SiteProgress({
   const calc = useMemo(() => calcOverall(tracker.structure, tracker.info, week, prevWeek), [tracker, week, prevWeek])
 
   const floorParam = params.get('floor') ?? ''
-  const selectedFloor = calc.floors.find((f) => f.id === floorParam) ?? calc.floors[0]
+  const deferredFloorParam = useDeferredValue(floorParam)
+  const pressedFloor = calc.floors.find((f) => f.id === floorParam) ?? calc.floors[0]
+  const selectedFloor = calc.floors.find((f) => f.id === deferredFloorParam) ?? calc.floors[0]
 
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -145,7 +147,8 @@ export function SiteProgress({
     })
   }
 
-  const q = query.trim().toLowerCase()
+  const deferredQuery = useDeferredValue(query)
+  const q = deferredQuery.trim().toLowerCase()
 
   const filteredCategories = useMemo(() => {
     if (!selectedFloor) return []
@@ -195,17 +198,20 @@ export function SiteProgress({
     return ids
   }, [selectedFloor])
 
-  function handleCommit(activityId: string, value: number | null) {
-    void onSaveWeek(week.weekStart, { progressPatch: { [activityId]: value } })
-  }
+  const handleCommit = useCallback(
+    (activityId: string, value: number | null) => {
+      void onSaveWeek(week.weekStart, { progressPatch: { [activityId]: value } })
+    },
+    [onSaveWeek, week.weekStart],
+  )
 
-  function focusIndex(nextIndex: number) {
+  const focusIndex = useCallback((nextIndex: number) => {
     const el = tableRef.current?.querySelector<HTMLInputElement>(`input[data-site-pct-idx="${nextIndex}"]`)
     if (el) {
       el.focus()
       el.select()
     }
-  }
+  }, [])
 
   let runningLeafIdx = 0
 
@@ -222,7 +228,7 @@ export function SiteProgress({
         <div className="nbc-floor-row">
           <div className="nbc-seg" role="group" aria-label="Floor sheets">
             {calc.floors.map((fl) => {
-              const active = fl.id === selectedFloor.id
+              const active = fl.id === pressedFloor?.id
               return (
                 <button
                   key={fl.id}
