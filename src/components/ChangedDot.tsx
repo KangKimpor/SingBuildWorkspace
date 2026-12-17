@@ -4,10 +4,12 @@ let tipEl: HTMLSpanElement | null = null
 let tipValEl: HTMLSpanElement | null = null
 let activeDot: HTMLElement | null = null
 let listenersInstalled = false
+const TIP_ID = 'changed-dot-tip'
 
 function hideTip() {
   if (tipEl?.parentNode) tipEl.parentNode.removeChild(tipEl)
   if (activeDot) {
+    activeDot.removeAttribute('aria-describedby')
     activeDot = null
     window.removeEventListener('scroll', hideTip, { capture: true })
   }
@@ -16,6 +18,7 @@ function hideTip() {
 function showTip(dot: HTMLElement) {
   const previous = dot.dataset.prev
   if (!previous) return
+  if (activeDot && activeDot !== dot) activeDot.removeAttribute('aria-describedby')
   const rect = dot.getBoundingClientRect()
   const place = rect.top < 44 ? 'below' : 'above'
   const nearRight = window.innerWidth - rect.right < 96
@@ -24,6 +27,7 @@ function showTip(dot: HTMLElement) {
 
   if (!tipEl) {
     tipEl = document.createElement('span')
+    tipEl.id = TIP_ID
     tipEl.className = 'changed-tip'
     tipEl.setAttribute('role', 'tooltip')
     const label = document.createElement('span')
@@ -45,6 +49,7 @@ function showTip(dot: HTMLElement) {
     window.addEventListener('scroll', hideTip, { capture: true, passive: true })
   }
   activeDot = dot
+  dot.setAttribute('aria-describedby', TIP_ID)
 }
 
 function onEnter(event: Event) {
@@ -65,6 +70,10 @@ function onLeave(event: Event) {
   }
 }
 
+function onKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && activeDot) hideTip()
+}
+
 function ensureDelegatedListeners() {
   if (listenersInstalled || typeof document === 'undefined') return
   listenersInstalled = true
@@ -74,9 +83,10 @@ function ensureDelegatedListeners() {
   document.addEventListener('mouseout', onLeave)
   document.addEventListener('mouseleave', onLeave, true)
   document.addEventListener('focusout', onLeave)
+  document.addEventListener('keydown', onKeyDown)
 }
 
-const detachOnUnmount = (el: HTMLSpanElement | null) => {
+const detachOnUnmount = (el: HTMLElement | null) => {
   if (!el && activeDot && !activeDot.isConnected) hideTip()
 }
 
@@ -85,14 +95,22 @@ const detachOnUnmount = (el: HTMLSpanElement | null) => {
  * Uses one module-level delegated tooltip host instead of per-dot hooks/listeners so 2,000-cell matrices stay fast.
  */
 export function ChangedDot({ previous }: { previous?: string }) {
-  if (previous) ensureDelegatedListeners()
+  if (!previous) {
+    return <span className="changed-dot" role="img" aria-label="Changed this week" />
+  }
+  ensureDelegatedListeners()
   return (
-    <span
-      ref={previous ? detachOnUnmount : undefined}
+    <button
+      type="button"
+      ref={detachOnUnmount}
       className="changed-dot"
-      role="img"
       data-prev={previous}
-      aria-label={previous ? `Changed this week, previous: ${previous}` : 'Changed this week'}
+      aria-label={`Previous value: ${previous}, changed this week`}
+      onClick={(event) => {
+        event.stopPropagation()
+        if (activeDot === event.currentTarget) hideTip()
+        else showTip(event.currentTarget)
+      }}
     />
   )
 }

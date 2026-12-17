@@ -99,8 +99,8 @@
 .mi-caret { margin-inline-start: -2px; opacity: 0; transition: opacity 120ms; }
 .mi-cell:hover .mi-caret, .mi-cell[aria-expanded='true'] .mi-caret { opacity: 0.6; }
 
-/* Overview: four attention counts that filter, and the pipeline across all seven stages. */
-.mi-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 4px 0 8px; }
+/* Overview: three attention counts that filter, and the pipeline across all seven stages. */
+.mi-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 8px; }
 /* Overview cards, the pipeline and the list share the Project Progress panel outline, so both pages read as one design. */
 .mi-card { display: flex; flex-direction: column; gap: 2px; padding: 16px 18px; text-align: start; border: 1px solid var(--border-subtle); border-radius: 20px; background: var(--bg-raised, #fff); box-shadow: 0 2px 6px rgb(0 0 0 / 0.02), 0 12px 32px rgb(0 0 0 / 0.02); }
 .mi-card:hover { border-color: var(--border-strong, rgb(0 0 0 / 0.14)); }
@@ -108,7 +108,6 @@
 .mi-card-k { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--mi-ink-2); }
 .mi-card[data-attn='late'] .mi-dot { background: var(--mi-red); }
 .mi-card[data-attn='soon'] .mi-dot { background: #ff9500; }
-.mi-card[data-attn='consultant'] .mi-dot { background: #d9a300; }
 .mi-card[data-attn='quiet'] .mi-dot { background: #8e8e93; }
 .mi-card-v { font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -0.025em; }
 .mi-pipe { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px; min-width: 0; border: 1px solid var(--border-subtle); border-radius: 20px; background: var(--bg-raised, #fff); box-shadow: 0 2px 6px rgb(0 0 0 / 0.02), 0 12px 32px rgb(0 0 0 / 0.02); }
@@ -1834,7 +1833,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
   .mi .mi-stepd .mi-dp .mi-dp-face { border-color: rgb(60 60 67 / 0.6); box-shadow: none; }
 }
 
-/* Unified overview bar: four equal compact attention filters + Pipeline taking the remaining width. */
+/* Unified overview bar: three equal compact attention filters + Pipeline taking the remaining width. */
 .mi .mi-overview {
   display: block;
   margin: 0 0 8px;
@@ -1846,7 +1845,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 }
 .mi-ov-bar {
   display: grid;
-  grid-template-columns: repeat(4, minmax(140px, 160px)) minmax(280px, 1fr);
+  grid-template-columns: repeat(3, minmax(150px, 190px)) minmax(280px, 1fr);
   align-items: stretch;
 }
 /* Named siblings, never `* + *`: a universal sibling rule makes every row the virtualized List mounts restyle the whole page (D-123). */
@@ -1872,11 +1871,10 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
   background: rgb(0 113 227 / 0.075);
   box-shadow: inset 0 -2px 0 var(--mi-accent);
 }
-/* The overview speaks in the status capsules' colours (D-118): Late is Revise red, Due soon the amber of Waiting, Under
-   Review its own orange, Quiet the grey of Not submitted. One hue per filter drives its dot and its chosen fill. */
+/* The overview speaks in the status capsules' colours (D-118): Late is Revise red, Due soon the amber of Waiting, and
+   No changes the grey of Not submitted. One hue per filter drives its dot and its chosen fill. */
 .mi .mi-ov-bar .mi-card[data-attn='late'] { --sel: #d63339; }
 .mi .mi-ov-bar .mi-card[data-attn='soon'] { --sel: #9e6a00; }
-.mi .mi-ov-bar .mi-card[data-attn='consultant'] { --sel: #c0560a; }
 .mi .mi-ov-bar .mi-card[data-attn='quiet'] { --sel: #6e6e73; }
 .mi .mi-ov-bar .mi-card .mi-dot { background: var(--sel); }
 .mi .mi-pipe-bar i[data-stage], .mi .mi-pipe-stages button[data-stage] .mi-dot { background: var(--st-fill); }
@@ -1999,7 +1997,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 }
 
 @container mi (max-width: 960px) {
-  .mi-ov-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mi-ov-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mi .mi-ov-bar .mi-pipe {
     grid-column: 1 / -1;
     border-left: 0;
@@ -2008,8 +2006,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 }
 @container mi (max-width: 640px) {
   .mi-ov-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mi-ov-bar > .mi-card:nth-child(3) { border-left: 0; }
-  .mi-ov-bar > .mi-card:nth-child(n + 3) { border-top: 1px solid rgb(60 60 67 / 0.09); }
+  .mi-ov-bar > .mi-card:nth-child(3) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid rgb(60 60 67 / 0.09); }
 }
 @media (prefers-reduced-motion: reduce) {
   .mi .mi-stepd .mi-dp .mi-dp-face, .mi .mi-pipe-toggle { transition: none; }
@@ -2020,7 +2017,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi .mi-gh .mi-grp-btn .mi-chev, .mi .mi-sticky-ctx :is(.mi-sticky-sep, .mi-sticky-fold) { color: #000; }
 
 /* The chosen filter is filled in its own hue and inset from the edges, with white lettering: no underline, wash or halo.
-   The four attention filters draw that fill on a layer behind their text, so the bar's grid never moves. */
+   The attention filters draw that fill on a layer behind their text, so the bar's grid never moves. */
 .mi .mi-ov-bar .mi-card { position: relative; isolation: isolate; }
 .mi .mi-ov-bar .mi-card::before { content: ''; position: absolute; inset: 5px; z-index: -1; border-radius: 11px; transition: background-color 180ms ease-out, box-shadow 180ms ease-out, scale 120ms ease-out; }
 .mi .mi-ov-bar .mi-card:is(:hover, :active) { background: transparent; }

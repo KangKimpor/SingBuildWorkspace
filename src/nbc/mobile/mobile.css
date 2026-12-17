@@ -328,36 +328,45 @@
   }
   .shell .ph-collapsible-body .nbc-handler-footer {
     margin: 0;
-    padding: var(--space-16);
+    padding: 12px var(--space-16);
   }
   .shell .ph-collapsible-body :is(.nbc-handler-footer p, .nbc-progress-legend) {
-    font-size: 13px;
-    line-height: 18px;
+    font-size: 11.5px;
+    line-height: 1.4;
   }
   .shell .ph-collapsible-body .nbc-execution > .nbc-seg {
-    display: flex;
-    width: 100%;
+    display: inline-flex;
+    width: auto;
+    padding: 2px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--ap-fill, var(--status-neutral-bg));
   }
   .shell .ph-collapsible-body .nbc-execution > .nbc-seg button {
-    flex: 1;
-    min-height: 44px;
-    padding-inline: var(--space-4);
-    font-size: 13px;
+    flex: 0 0 auto;
+    height: 28px;
+    min-height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
   }
   .shell .ph-collapsible-body .nbc-breakdowns {
-    margin-top: var(--space-12);
+    margin-top: var(--space-8);
   }
   .shell .ph-collapsible-body .nbc-breakdown a {
-    gap: var(--space-8);
-    padding: var(--space-12) 0;
-    font-size: 15px;
+    gap: 2px;
+    padding: 6px 0;
+    font-size: 13.5px;
   }
   .shell .ph-collapsible-body .nbc-breakdown .nbc-progress-value {
-    font-size: 15px;
+    font-size: 13.5px;
   }
   .shell .ph-collapsible-body .nbc-progress-note {
-    font-size: 13px;
-    line-height: 18px;
+    font-size: 11px;
+    line-height: 14px;
+    letter-spacing: -0.01em;
   }
   .shell .nbc-show-all {
     width: 100%;
@@ -665,6 +674,7 @@
   }
   .shell .ph-update-gate .nbc-gate {
     margin: 0;
+    width: 100%;
     max-width: none;
     text-align: start;
   }
@@ -685,29 +695,42 @@
   .shell .ph-update-gate .nbc-gate-list {
     margin: var(--space-16) 0;
   }
-  .shell .ph-update-gate .nbc-gate-list button {
-    min-height: 56px;
-    padding: var(--space-8) var(--space-16);
+  .shell .ph-update-gate .nbc-gate-list > button {
+    min-height: 64px;
+    padding: 10px 14px;
+    gap: 12px;
     text-align: start;
   }
   .shell .ph-update-gate .nbc-gate-list > button:not(:first-child)::before {
-    left: 72px;
+    left: 104px;
+  }
+  .shell .ph-update-gate .nbc-gate-list > button[aria-pressed='true'] {
+    background: var(--ap-blue-fill);
+  }
+  .shell .ph-update-gate .nbc-gate-av .nbc-av[data-size='lg'] {
+    width: 44px;
+    height: 44px;
+    font-size: 18px;
+    line-height: 1;
   }
   .shell .ph-update-gate .nbc-gate-list strong {
-    font-size: 15px;
-    line-height: 22px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
   }
   .shell .ph-update-gate .nbc-gate-list small {
     font-size: 13px;
     line-height: 18px;
   }
-  .shell .ph-update-gate .nbc-gate-go {
+  html .shell .ph-update-gate .nbc-gate-go {
     width: 100%;
+    height: 48px;
     min-height: 48px;
     margin-top: var(--space-8);
     padding: 0 var(--space-16);
-    border-radius: 12px;
+    border-radius: 14px;
     font-size: 16px;
+    font-weight: 600;
   }
 
   .ph-update {

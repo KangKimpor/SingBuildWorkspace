@@ -268,6 +268,10 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
   content: ''; position: absolute; top: 6px; left: 6px; width: 5px; height: 5px; border-radius: 50%;
   border: 1.5px solid var(--pp-accent); background: #ffffff; box-sizing: border-box;
 }
+/* Cells edited this week carry the interactive top-right ChangedDot, matching the other tabs; suppress the static override ring and leave room for the dot. */
+.mat-table td[data-changed='true'] .mat-cell-num[data-source='override']::before { content: none; }
+.mat-table td[data-changed='true'] .mat-cell-btn { padding-inline-end: 16px; }
+.mat-table td[data-changed='true']:not(.mat-edit) { padding-inline-end: 16px; }
 .mat-cell-status { justify-content: space-between; font-size: 12.5px; }
 .mat-cell-status::after {
   content: ''; flex: none; width: 0; height: 0;
@@ -314,11 +318,11 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
    the approved sample. */
 .mat-source-panel {
   position: fixed; top: calc(12px + var(--safe-top)); right: 12px; bottom: 12px; z-index: 50;
-  display: flex; flex-direction: column; width: min(500px, calc(100vw - 24px)); overflow: hidden;
+  display: flex; flex-direction: column; width: min(500px, calc(100vw - 24px));
   border-radius: 18px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), -12px 0 40px rgb(0 0 0 / 0.12);
   color: #1d1d1f; font-size: 14px; line-height: 1.4;
 }
-.mat-source-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; box-shadow: inset 0 -0.5px 0 rgb(60 60 67 / 0.12); }
+.mat-source-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; border-radius: 18px 18px 0 0; box-shadow: inset 0 -0.5px 0 rgb(60 60 67 / 0.12); }
 .mat-source-head > div { display: flex; flex-direction: column-reverse; gap: 4px; min-width: 0; }
 .mat-source-title { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; }
 .mat-source-sub { margin: 0; font-size: 12px; font-weight: 600; color: rgb(60 60 67 / 0.72); }
@@ -330,24 +334,49 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-source-body { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 20px; scrollbar-width: thin; }
 .mat-source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .mat-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.005em; color: rgb(60 60 67 / 0.78); }
-/* D-144: inputs, text areas, dates and dropdowns share one size, fill, weight and focus ring, so no control reads heavier than another. */
-.mat-field :is(input, textarea, select) {
-  box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: 8px 11px;
-  border: 0; border-radius: 10px; background: rgb(118 118 128 / 0.1); color: #1d1d1f;
+/* D-144: inputs, text areas, dates, dropdowns and custom pickers share one size, border, fill and focus ring (specificity > index.css input:focus). */
+.mat-source-panel .mat-field :is(input:not([type='checkbox']):not([type='radio']), textarea, select, .glass-select) {
+  box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: 7px 11px;
+  border: 1px solid rgb(60 60 67 / 0.16); border-radius: 10px; background-color: #ffffff; color: #1d1d1f;
   font: inherit; font-size: 13.5px; line-height: 20px; font-weight: 400; letter-spacing: -0.005em;
-  transition: background-color 120ms ease, box-shadow 120ms ease;
+  box-shadow: none;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
-.mat-field :is(input, textarea)::placeholder { color: rgb(60 60 67 / 0.5); }
-.mat-field textarea { resize: vertical; }
-.mat-field select {
+.mat-source-panel .mat-field :is(input, textarea)::placeholder { color: rgb(60 60 67 / 0.48); opacity: 1; }
+.mat-source-panel .mat-field textarea {
+  resize: none; field-sizing: content; min-height: 58px; max-height: 180px; overflow-y: auto;
+}
+.mat-source-panel .mat-field select {
   height: 36px; padding: 0 32px 0 11px; appearance: none; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%233c3c43' stroke-opacity='.7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 11px center;
 }
-.mat-field input[type='date'] { padding-block: 0; height: 36px; }
-.mat-field :is(input, textarea, select):hover:not(:focus) { background-color: rgb(118 118 128 / 0.14); }
-.mat-field :is(input, textarea, select):focus { background-color: #fff; outline: 0; box-shadow: 0 0 0 1px #0071e3, 0 0 0 4px rgb(0 113 227 / 0.16); }
-@media (prefers-reduced-motion: reduce) { .mat-field :is(input, textarea, select) { transition: none; } }
+.mat-source-panel .mat-field .glass-select {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 10px 0 11px; text-align: left; cursor: pointer;
+}
+.mat-source-panel .mat-field .glass-select > span { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; overflow: hidden; }
+.mat-source-panel .mat-field .glass-select .glass-select-value { min-width: 0; max-width: 100%; }
+.mat-source-panel .mat-field .glass-select .glass-select-value > span:not(.nbc-pick):not(.nbc-handler-chg) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mat-source-panel .mat-field input[type='date'] { padding-block: 0; height: 36px; }
+.mat-source-panel .mat-field :is(input:not([type='checkbox']):not([type='radio']), textarea, select, .glass-select):hover:not(:focus):not(:disabled):not([readonly]):not([aria-expanded='true']) {
+  border-color: rgb(60 60 67 / 0.32); background-color: #ffffff;
+}
+.mat-source-panel .mat-field :is(input:not([type='checkbox']):not([type='radio']), textarea, select, .glass-select):is(:focus, :focus-visible, [aria-expanded='true']):not(:disabled) {
+  background-color: #ffffff; border-color: #0071e3; outline: 0; box-shadow: 0 0 0 3.5px rgb(0 113 227 / 0.18);
+}
+.mat-source-panel .mat-field :is(input:not([type='checkbox']):not([type='radio']), textarea, select, .glass-select):is(:disabled, [aria-disabled='true']) {
+  background-color: rgb(118 118 128 / 0.08); border-color: rgb(60 60 67 / 0.1); color: rgb(60 60 67 / 0.56); box-shadow: none; cursor: not-allowed; opacity: 1;
+}
+.mat-source-panel .mat-field :is(input:not([type='checkbox']):not([type='radio']), textarea)[readonly] {
+  background-color: rgb(118 118 128 / 0.06); border-color: rgb(60 60 67 / 0.12); color: rgb(60 60 67 / 0.72); box-shadow: none; cursor: default;
+}
+@media (pointer: coarse) {
+  .mat-source-panel .mat-field :is(input:not([type='checkbox']):not([type='radio']), select, .glass-select) { min-height: 44px; height: auto; }
+}
+@media (forced-colors: active) {
+  .mat-source-panel .mat-field :is(input, textarea, select, .glass-select):focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+}
+@media (prefers-reduced-motion: reduce) { .mat-source-panel .mat-field :is(input, textarea, select, .glass-select) { transition: none; } }
 .mat-source-toggle {
   display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-radius: 12px;
   background: rgb(255 184 0 / 0.11); cursor: pointer;
@@ -366,8 +395,6 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
   display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 14px;
   background: #f5f5f7; box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.08);
 }
-.mi-add-place .mat-field :is(input, select) { background-color: #fff; box-shadow: inset 0 0 0 0.5px rgb(60 60 67 / 0.14); }
-.mi-add-place .mat-field :is(input, select):hover:not(:focus) { background-color: #fff; box-shadow: inset 0 0 0 1px rgb(60 60 67 / 0.24); }
 .mi-add-place-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
 .mi-add-place-h > span { flex: none; font-size: 12.5px; font-weight: 650; color: #1d1d1f; }
 .mi-add-place-h > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 500; color: rgb(60 60 67 / 0.72); }
@@ -420,7 +447,7 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-source-photos .mat-upload-btn:hover { border-color: #0066cc; background: rgb(0 113 227 / 0.04); }
 .mat-upload-btn[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 .mat-source-error { margin: 0; font-size: 12.5px; color: #d70015; }
-.mat-source-foot { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px; box-shadow: inset 0 0.5px 0 rgb(60 60 67 / 0.12); background: #fff; }
+.mat-source-foot { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px; border-radius: 0 0 18px 18px; box-shadow: inset 0 0.5px 0 rgb(60 60 67 / 0.12); background: #fff; }
 .mat-source-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .mat-source-actions :is(.btn-accent, .btn-secondary) { height: 34px; padding: 0 18px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; box-shadow: none; }
 .mat-source-actions .btn-secondary { background: rgb(118 118 128 / 0.12); color: #1d1d1f; }
@@ -477,6 +504,47 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-pic-other { display: flex; flex-direction: column; gap: 4px; }
 .mat-pic-back { align-self: flex-start; padding: 0; border: 0; background: none; color: #0066cc; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .mat-pic-back:hover { text-decoration: underline; text-underline-offset: 2px; }
+.nbc-pick .nbc-av[data-other] { background: rgb(120 120 128 / 0.2); color: #1d1d1f; }
+.nbc-pick .nbc-av[data-other]::before { content: none; }
+
+/* No. combobox and duplicate hint inside Add material dialog. */
+.mat-combobox { position: relative; }
+.mat-combobox-field { position: relative; display: flex; align-items: center; }
+.mat-source-panel .mat-field .mat-combobox-field input { padding-right: 32px; }
+.mat-combobox-toggle {
+  position: absolute; top: 1px; right: 1px; bottom: 1px; display: grid; place-items: center; width: 30px; padding: 0;
+  border: 0; border-radius: 0 9px 9px 0; background: transparent; color: rgb(60 60 67 / 0.72); cursor: pointer;
+}
+.mat-combobox-toggle:hover:not(:disabled) { color: #1d1d1f; background: rgb(118 118 128 / 0.08); }
+.mat-combobox-toggle:disabled { opacity: 0.45; cursor: not-allowed; }
+.mat-combobox-menu { min-width: max(240px, var(--radix-popover-trigger-width)); max-width: min(360px, calc(100vw - 32px)); max-height: min(260px, var(--radix-popover-content-available-height)); }
+.mat-combobox-opt { gap: 10px; }
+.mat-combobox-opt[data-active='true'] { background: var(--bg-hover); }
+.mat-combobox-opt-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.mat-no-new-tag { flex: none; padding: 1px 6px; border-radius: 999px; background: rgb(0 113 227 / 0.12); color: #0062c4; font-size: 11px; font-weight: 650; line-height: 16px; }
+.mat-no-code { flex: none; font-weight: 600; color: #1d1d1f; }
+.mat-no-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(60 60 67 / 0.78); font-size: 12.5px; }
+.mi-add-no-hint { margin: 2px 0 0; font-size: 11.5px; line-height: 1.35; font-weight: 450; color: #9a4a00; }
+.mi-add-no-hint b { font-weight: 650; font-family: var(--font-mono); }
+
+/* Stage capsules inside the Add material dialog and its portaled Submission status menu (matches mat-items.css). */
+:is(.mat-source-panel, .glass-select-menu) [data-stage] { --st: #8e8e93; --st-fill: #6e6e73; }
+:is(.mat-source-panel, .glass-select-menu) [data-stage='review'] { --st: #f27a0c; --st-fill: #c0560a; }
+:is(.mat-source-panel, .glass-select-menu) [data-stage='revise'] { --st: #e5484d; --st-fill: #d63339; }
+:is(.mat-source-panel, .glass-select-menu) [data-stage='approved'] { --st: #8b5cf6; --st-fill: #7c4ddb; }
+:is(.mat-source-panel, .glass-select-menu) [data-stage='notreq'] { --st: #64748b; --st-fill: #5b6678; }
+:is(.mat-source-panel, .glass-select-menu) .mi-stage {
+  --r: 7px;
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 24px; box-sizing: border-box; padding: 0 9px 0 5px;
+  border: 0; border-radius: var(--r); background: var(--st-fill); color: #fff;
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.22), 0 1px 2px color-mix(in srgb, var(--st-fill) 28%, transparent);
+  font-size: 12px; font-weight: 600; letter-spacing: -0.01em; line-height: 1; white-space: nowrap;
+}
+:is(.mat-source-panel, .glass-select-menu) .mi-stage > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+:is(.mat-source-panel, .glass-select-menu) .mi-sicon { flex: none; width: 15px; height: 15px; color: #fff; overflow: visible; }
+:is(.mat-source-panel, .glass-select-menu) .mi-stage .mi-sicon .b { fill: #fff; }
+:is(.mat-source-panel, .glass-select-menu) .mi-stage .mi-sicon .g { stroke: var(--st-fill); }
+:is(.mat-source-panel, .glass-select-menu) .mi-stage .mi-sicon .d { fill: #fff; stroke: var(--st-fill); stroke-width: 1.4; }
 
 /* D-117: one-tap values under a field in the MEP add form; the chosen one fills, like the overview filters. */
 .mi-add-picks { display: flex; flex-wrap: wrap; gap: 6px; }

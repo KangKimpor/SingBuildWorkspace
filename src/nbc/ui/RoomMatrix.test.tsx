@@ -42,7 +42,7 @@ test('hovering a changed-cell indicator shows the previous value tooltip', () =>
   render(<RoomMatrix floor={floor} caption="Floor 9" collapsed={new Set()} onToggle={() => {}} progress={progress} previous={progress} show={() => true}
     cell={(leaf) => <span>{leaf.room}</span>}
     cellAttrs={(leaf) => leaf.room === 'R2' ? { 'data-changed': 'true', 'data-prev': '10%' } : {}}/>)
-  const dot = screen.getByRole('img', { name: 'Changed this week, previous: 10%' })
+  const dot = screen.getByRole('button', { name: 'Previous value: 10%, changed this week' })
   fireEvent.mouseEnter(dot)
   expect(screen.getByRole('tooltip').textContent).toBe('Previous10%')
   fireEvent.mouseLeave(dot)

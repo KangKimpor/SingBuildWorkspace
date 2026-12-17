@@ -497,9 +497,10 @@ test('Board shows all 11 stages and changes stay connected across List, Board an
   fireEvent.click(screen.getByRole('button', { name: 'Board' }))
   expect(await screen.findByRole('region', { name: 'Shipping, 1' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
-  // D-98: on the way, production is finished (100%) and nothing has arrived yet (0%).
+  // D-98: on the way, production is finished (100%) and shipping stays 0% until arrived.
   expect(await screen.findByLabelText('XX-01 Production In Progress (follows the Procurement status)')).toHaveTextContent('100%')
   expect(screen.getByLabelText('XX-01 Shipping On The Way (follows the Procurement status)')).toHaveTextContent('0%')
+  expect(screen.getByLabelText('XX-01 Arrived WH & Site (follows the Procurement status)')).toHaveTextContent('0%')
   expect(screen.queryByRole('button', { name: /Production In Progress/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Shipping On The Way/ })).toBeNull()
   // Edit status in Sheet to Not Required and verify List reflects it.
@@ -1226,7 +1227,7 @@ test('overview header bar shows renamed filters, collapsed stages toggle, and + 
   open()
   const x1 = await row('XX-01')
   const overview = screen.getByRole('region', { name: 'Overview' })
-  for (const label of ['Late', 'Due in 14 days', 'Under Review', 'Quiet for 2+ wks']) {
+  for (const label of ['Late', 'Due in 14 days', 'No changes for 2+ wks']) {
     expect(within(overview).getByRole('button', { name: new RegExp(`^${label.replace('+', '\\+')}`) })).toBeInTheDocument()
   }
   expect(within(overview).getByText('0 of 2 on site · 0% delivered')).toBeInTheDocument()

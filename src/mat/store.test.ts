@@ -562,3 +562,19 @@ test('a transient fetch network error queues the edit instead of rolling back, a
   expect(result.current.queueError).toBeNull()
   expect(edits(result.current.state, 'a')).toEqual({})
 })
+
+test('reloading recovers manual vs system edit origins from the activity log', async () => {
+  const { isManualEdit } = await import('./stage')
+  vi.mocked(fetchPackage).mockResolvedValue(response({
+    items: [item('a', 1, { po: 6, onsite: 10, arrActual: '2026-11-12', production: 1, shipping: 1 })],
+    log: [
+      { id: 1, itemId: 'a', at: '2026-11-15T01:00:00Z', by: 'u1', kind: 'fields', detail: { onsite: 10, arrActual: '2026-11-12', production: 1, shipping: 1 }, before: { onsite: null, arrActual: null } },
+      { id: 2, itemId: 'a', at: '2026-11-15T02:00:00Z', by: 'u1', kind: 'fields', detail: { po: 6 }, before: { po: 4 } },
+    ],
+  }))
+  const { result } = await mount()
+  const loadedItem = result.current.state!.items.find((i) => i.id === 'a')!
+  expect(isManualEdit(loadedItem, 'po')).toBe(true)
+  expect(isManualEdit(loadedItem, 'onsite')).toBe(false)
+  expect(isManualEdit(loadedItem, 'arrActual')).toBe(false)
+})

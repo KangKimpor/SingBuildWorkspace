@@ -13,12 +13,13 @@
 .glass-select:hover, .glass-select[aria-expanded='true'] { background: color-mix(in srgb, var(--text-primary) 6%, var(--bg-raised)); }
 .glass-select:disabled { opacity: .5; cursor: not-allowed; }
 .glass-select-menu {
-  --glass-radius: var(--radius-popover); z-index: 80; padding: var(--space-4); min-width: max(180px, var(--radix-popover-trigger-width));
+  --glass-radius: var(--radius-popover); z-index: 80; pointer-events: auto; padding: var(--space-4); min-width: max(180px, var(--radix-popover-trigger-width));
   max-width: min(360px, calc(100vw - var(--space-24))); max-height: min(360px, var(--radix-popover-content-available-height));
   overflow: auto; transform-origin: var(--radix-popover-content-transform-origin);
   animation: pop-in var(--duration-fast) var(--ease-enter);
 }
 .glass-select-option { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-16); min-height: var(--h-sidebar-item); padding: var(--space-4) var(--space-8); border: 0; border-radius: var(--radius-chip); background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fs-label); line-height: var(--lh-label); text-align: left; cursor: pointer; }
+.glass-select-option > span { min-width: 0; display: inline-flex; align-items: center; }
 .glass-select-option:hover, .glass-select-option:focus-visible { background: var(--bg-hover); outline: none; }
 .glass-select-option[aria-selected='true'] { background: var(--bg-selected); color: var(--text-primary); font-weight: 500; }
 .glass-select-option:disabled { opacity: .45; cursor: not-allowed; }

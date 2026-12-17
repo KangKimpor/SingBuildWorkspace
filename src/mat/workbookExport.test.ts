@@ -145,15 +145,15 @@ test('derived percentages are written into the workbook so it matches the Sheet'
   }
   const res = exportToWorkbook(pctWorkbook(), 'bp04', [partial], {}, '2026-11-22', '2026-11-15')
   const xml = sheetOf(res.bytes)
-  // Partly on site: 276 of 357 on site, everything ordered finished production.
+  // Partly on site: Not Yet PO and Shipping On The Way are 1, production is 1, arrived is 276/357, and the rest waits.
+  expect(xml).toContain('<c r="AF9"><v>1</v></c>')
   expect(xml).toContain('<c r="AH9"><v>1</v></c>')
   expect(xml).toContain(`<c r="AI9"><v>${1 - 276 / 357}</v></c>`)
-  expect(xml).toContain(`<c r="AJ9"><v>${276 / 357}</v></c>`)
+  expect(xml).toContain('<c r="AJ9"><v>1</v></c>')
   expect(xml).toContain(`<c r="AK9"><v>${276 / 357}</v></c>`)
-  // Not Yet PO and Placed Order already read the derived values and are left alone.
-  expect(xml).toContain('<c r="AF9"><v>0</v></c>')
+  // Placed Order already reads 1 and is left alone.
   expect(xml).toContain('<c r="AG9"><v>1</v></c>')
-  expect(res.cells).toBe(4)
+  expect(res.cells).toBe(5)
 
   // An omitted material keeps the workbook's own percentages: nothing to write.
   const omitted = { ...partial, edits: { mark: 'omit' as const } }

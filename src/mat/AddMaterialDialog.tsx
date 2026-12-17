@@ -1,9 +1,14 @@
 import { useId, useMemo, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
+import { GlassSelect } from '@/components/glass/GlassSelect'
 import { ArrowLeft, X } from '@/components/icons'
 import type { NewMatItemInput, NewMatSectionInput } from './api'
+import { AutoGrowTextarea } from './AutoGrowTextarea'
+import { NoCombobox, suggestNextItemNo } from './NoCombobox'
+import type { NoOptionItem } from './NoCombobox'
 import { PicField } from './PicField'
+import { StagePill, msStatusStage } from './StagePill'
 import { MAX_LONG_TEXT, MAX_SHORT_TEXT, effectiveCol, formatCol, parseInput, parseTextInput } from './formulas'
 import { nextSectionNo } from './stage'
 import type { SectionInfo, SectionTree } from './stage'
@@ -53,18 +58,20 @@ function Picks({ label, options, value, onPick }: { label: string; options: stri
 }
 
 export function AddMaterialDialog({ open, sheet, sections, items, pathOf, picOptions, onClose, onAdd, onAddSection }: AddMaterialDialogProps) {
+  const [popContainer, setPopContainer] = useState<HTMLDivElement | null>(null)
   return <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose() }}>
     <Dialog.Portal>
       <Dialog.Overlay className="mat-scrim"/>
       <Dialog.Content className="mat-source-panel mi-add-dialog" aria-describedby={undefined}>
         {open && <AddMaterialForm sheet={sheet} sections={sections} items={items} pathOf={pathOf} picOptions={picOptions}
-          onClose={onClose} onAdd={onAdd} onAddSection={onAddSection}/>}
+          portalContainer={popContainer} onClose={onClose} onAdd={onAdd} onAddSection={onAddSection}/>}
+        <div ref={setPopContainer} className="mat-dialog-popovers"/>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>
 }
 
-function AddMaterialForm({ sheet, sections, items, pathOf, picOptions, onClose, onAdd, onAddSection }: Omit<AddMaterialDialogProps, 'open'>) {
+function AddMaterialForm({ sheet, sections, items, pathOf, picOptions, portalContainer, onClose, onAdd, onAddSection }: Omit<AddMaterialDialogProps, 'open'> & { portalContainer: HTMLDivElement | null }) {
   // MEP is flat: materials sit straight under a system, with a supplier and no owner (D-117).
   const mep = sheet === 'mep'
   const group = mep ? 'system' : 'section', Group = mep ? 'System' : 'Section'
@@ -201,13 +208,25 @@ function AddMaterialForm({ sheet, sections, items, pathOf, picOptions, onClose, 
   }
 
   const targetSectionId = subCategoryId || categoryId || locationId || rootId || null
-  const nextItemNo = useMemo(() => {
+  const sectionItems = useMemo(() => items.filter((i) => i.kind === 'item' && (
+    targetSectionId
+      ? pathOf.get(i.id)?.at(-1)?.id === targetSectionId
+      : !pathOf.get(i.id)?.length
+  )), [items, pathOf, targetSectionId])
+  const existingNoItems = useMemo<NoOptionItem[]>(() => sectionItems
+    .map((i) => ({ no: valueOf(i, 'no'), description: valueOf(i, 'description') }))
+    .filter((i) => i.no), [sectionItems])
+  const suggestedNextNo = useMemo(() => {
     const parent = targetSectionId ? byId.get(targetSectionId) : undefined
-    if (!mep || !parent?.no) return ''
-    const inside = items.filter((i) => pathOf.get(i.id)?.at(-1)?.id === parent.id).map((i) => ({ no: valueOf(i, 'no') }))
-    return nextSectionNo(parent, [...(childrenByParent.get(parent.id) ?? []), ...inside])
-  }, [mep, targetSectionId, byId, childrenByParent, items, pathOf])
-  const itemNo = mep && !noEdited ? nextItemNo : no
+    const childNos = parent ? (childrenByParent.get(parent.id) ?? []).map((s) => s.no) : []
+    return suggestNextItemNo(parent?.no ?? '', [...childNos, ...existingNoItems.map((i) => i.no)])
+  }, [targetSectionId, byId, childrenByParent, existingNoItems])
+  const itemNo = mep && !noEdited ? suggestedNextNo : no
+  const duplicateItem = useMemo(() => {
+    const clean = itemNo.trim().toLowerCase()
+    if (!clean) return null
+    return existingNoItems.find((i) => i.no.toLowerCase() === clean) ?? null
+  }, [itemNo, existingNoItems])
   // What the sheet already uses, offered as suggestions on both sheets so the two forms behave the same (D-144).
   const used = useMemo(() => {
     const units = usedValues(items, 'unit').filter((u) => u !== '%')
@@ -412,22 +431,39 @@ function AddMaterialForm({ sheet, sections, items, pathOf, picOptions, onClose, 
 
         <section className="mi-add-sec" aria-labelledby={`${formId}-h-mat`}>
           <h3 id={`${formId}-h-mat`}>Material</h3>
-          <label className="mat-field">
-            <span>Description <em className="mi-add-req">Required</em></span>
+          <div className="mat-field">
+            <label htmlFor={`${formId}-desc`}>Description <em className="mi-add-req">Required</em></label>
             {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- The form opens to add a material: its description is the first thing to type. */}
-            <textarea rows={2} required autoFocus placeholder={mep ? 'e.g. Fan Coil Unit (FCU)' : 'e.g. Porcelain floor tile 600×600'} value={description} maxLength={MAX_LONG_TEXT}
+            <AutoGrowTextarea id={`${formId}-desc`} rows={2} required autoFocus placeholder={mep ? 'e.g. Fan Coil Unit (FCU)' : 'e.g. Porcelain floor tile 600×600'} value={description} maxLength={MAX_LONG_TEXT}
               onChange={(e) => { setDescription(e.target.value); setError(null) }}/>
-          </label>
+          </div>
           <div className="mat-source-grid">
             <label className="mat-field">
               <span>Code</span>
               <input className="mat-source-mono" placeholder={mep ? 'e.g. FCU' : 'e.g. ID-FL-12'} value={code} maxLength={MAX_SHORT_TEXT} onChange={(e) => setCode(e.target.value)}/>
             </label>
-            <label className="mat-field">
-              <span>No.</span>
-              <input className="mat-source-mono" placeholder={mep ? 'Numbered for you' : 'e.g. 1.1'} value={itemNo} maxLength={MAX_SHORT_TEXT}
-                onChange={(e) => { setNo(e.target.value); setNoEdited(true) }}/>
-            </label>
+            <div className="mat-field">
+              <label htmlFor={`${formId}-no`}>No.</label>
+              <NoCombobox
+                id={`${formId}-no`}
+                value={itemNo}
+                placeholder={mep ? 'Numbered for you' : 'e.g. 1.1'}
+                suggestedNext={suggestedNextNo}
+                existingItems={existingNoItems}
+                maxLength={MAX_SHORT_TEXT}
+                portalContainer={portalContainer}
+                onChange={(next) => { setNo(next); setNoEdited(true) }}
+                onPickSuggested={(next) => {
+                  if (mep) { setNo(''); setNoEdited(false) }
+                  else { setNo(next); setNoEdited(true) }
+                }}
+              />
+              {duplicateItem && (
+                <p className="mi-add-no-hint" role="status">
+                  Matches existing row <b>{duplicateItem.no}</b>{duplicateItem.description ? ` (${duplicateItem.description})` : ''} — adding will duplicate this No.
+                </p>
+              )}
+            </div>
           </div>
         </section>
 
@@ -444,13 +480,20 @@ function AddMaterialForm({ sheet, sections, items, pathOf, picOptions, onClose, 
                   <datalist id={`${formId}-sources`}>{used.sources.map((v) => <option key={v} value={v}>{v}</option>)}</datalist>
                   <Picks label="Common sources" options={used.sources.slice(0, 3)} value={source} onPick={setSource}/>
                 </div>
-              : <PicField label="Owner (PIC)" value={pic} options={picOptions} onChange={setPic}/>}
-            <label className="mat-field">
-              <span>Submission status</span>
-              <select value={msStatus} onChange={(e) => setMsStatus(e.target.value)}>
+              : <PicField label="Owner (PIC)" value={pic} options={picOptions} portalContainer={portalContainer} onChange={setPic}/>}
+            <div className="mat-field">
+              <label htmlFor={`${formId}-ms-status`}>Submission status</label>
+              <GlassSelect
+                id={`${formId}-ms-status`}
+                aria-label="Submission status"
+                value={msStatus}
+                portalContainer={portalContainer}
+                renderOption={(val) => <StagePill stage={msStatusStage(val)} label={val}/>}
+                onChange={(e) => setMsStatus(e.target.value)}
+              >
                 {MS_STATUS_OPTIONS.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-              </select>
-            </label>
+              </GlassSelect>
+            </div>
           </div>
           <div className="mi-add-dates">
             <label className="mat-field">
@@ -499,10 +542,10 @@ function AddMaterialForm({ sheet, sections, items, pathOf, picOptions, onClose, 
               <input placeholder="e.g. Lift lobby, exterior wall" value={location} maxLength={MAX_SHORT_TEXT} onChange={(e) => setLocation(e.target.value)}/>
             </label>
           </div>
-          <label className="mat-field">
-            <span>Specification</span>
-            <textarea rows={2} placeholder="Size, finish, model or standard" value={spec} maxLength={MAX_LONG_TEXT} onChange={(e) => setSpec(e.target.value)}/>
-          </label>
+          <div className="mat-field">
+            <label htmlFor={`${formId}-spec`}>Specification</label>
+            <AutoGrowTextarea id={`${formId}-spec`} rows={2} placeholder="Size, finish, model or standard" value={spec} maxLength={MAX_LONG_TEXT} onChange={(e) => setSpec(e.target.value)}/>
+          </div>
         </section>
       </>}
 

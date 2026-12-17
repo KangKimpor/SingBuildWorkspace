@@ -91,6 +91,10 @@ export interface MatItem {
   weekEdits?: MatEdits | null
   /** Who made the last edit (auth user id); null for rows only the workbook import has touched. */
   updatedBy?: string | null
+  /** Client-side record of `edits` values written by automated status changes (never sent to Postgres). */
+  systemEdits?: Partial<Record<FieldKey, FieldValue>>
+  /** Client-side record of fields explicitly entered by hand (used for read-only derived fields if ever edited manually). */
+  manualEdits?: Partial<Record<FieldKey, true>>
 }
 
 /** One change in the activity log (D-58): what a setter wrote, by whom and when. */

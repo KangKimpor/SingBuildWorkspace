@@ -33,10 +33,12 @@ function renderChoiceContent(
   label: ReactNode,
   adornment?: (value: string) => ReactNode,
   suffix?: (value: string) => ReactNode,
+  renderOption?: (value: string, label: ReactNode) => ReactNode,
 ) {
+  const body = renderOption ? renderOption(value, label) : renderPill(value, label)
   return adornment || suffix
-    ? <span className="glass-select-value">{adornment?.(value)}{renderPill(value, label)}{suffix?.(value)}</span>
-    : renderPill(value, label)
+    ? <span className="glass-select-value">{adornment?.(value)}{body}{suffix?.(value)}</span>
+    : body
 }
 
 function GlassSelectMenu({
@@ -47,6 +49,7 @@ function GlassSelectMenu({
   current,
   adornment,
   suffix,
+  renderOption,
   onChoose,
 }: {
   id: string
@@ -56,8 +59,10 @@ function GlassSelectMenu({
   current: string
   adornment?: (value: string) => ReactNode
   suffix?: (value: string) => ReactNode
+  renderOption?: (value: string, label: ReactNode) => ReactNode
   onChoose: (value: string) => void
 }) {
+  const searchRef = useRef({ query: '', at: 0 })
   return (
     <div
       ref={listRef}
@@ -67,10 +72,23 @@ function GlassSelectMenu({
       aria-label={label}
       onKeyDown={(e) => {
         const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)')]
+        if (items.length === 0) return
         const index = items.indexOf(document.activeElement as HTMLButtonElement)
         const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (index + 1) % items.length : e.key === 'ArrowUp' ? (index - 1 + items.length) % items.length : -1
         if (next >= 0) { e.preventDefault(); items[next]?.focus() }
-        else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && e.key !== ' ') items.find((item) => item.textContent?.trim().toLowerCase().startsWith(e.key.toLowerCase()))?.focus()
+        else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+          const now = Date.now()
+          const prev = searchRef.current
+          const ch = e.key.toLowerCase()
+          const sameChar = now - prev.at < 500 && prev.query.length === 1 && prev.query === ch
+          const query = sameChar ? ch : (now - prev.at < 500 ? prev.query + ch : ch)
+          searchRef.current = { query, at: now }
+          const start = sameChar && index >= 0 ? index + 1 : 0
+          const ordered = [...items.slice(start), ...items.slice(0, start)]
+          const match = ordered.find((item) => item.textContent?.trim().toLowerCase().startsWith(query))
+            ?? (query.length > 1 ? items.find((item) => item.textContent?.trim().toLowerCase().startsWith(ch)) : undefined)
+          if (match) { e.preventDefault(); match.focus() }
+        }
       }}
     >
       {options.map((option, index) => (
@@ -85,7 +103,7 @@ function GlassSelectMenu({
             tabIndex={-1}
             onClick={() => onChoose(option.value)}
           >
-            <span>{renderChoiceContent(option.value, option.label, adornment, suffix)}</span>
+            <span>{renderChoiceContent(option.value, option.label, adornment, suffix, renderOption)}</span>
             {current === option.value && <Check size={14} aria-hidden="true" />}
           </button>
         </div>
@@ -99,10 +117,14 @@ type Props = SelectHTMLAttributes<HTMLSelectElement> & {
   adornment?: (value: string) => ReactNode
   /** A mark drawn after a choice's text, in the same two places. */
   suffix?: (value: string) => ReactNode
+  /** Custom visual renderer for a choice inside both the closed control and the popup options. */
+  renderOption?: (value: string, label: ReactNode) => ReactNode
+  /** Optional portal target (e.g. a container inside a modal Dialog so focus and scroll stay inside the dialog). */
+  portalContainer?: HTMLElement | null
 }
 
 /** Native select remains the form value; the floating menu provides the visual control. */
-export function GlassSelect({ children, value, defaultValue, onChange, className = '', adornment, suffix, ...props }: Props) {
+export function GlassSelect({ children, value, defaultValue, onChange, className = '', adornment, suffix, renderOption, portalContainer, ...props }: Props) {
   const [open, setOpen] = useState(false)
   const [everOpened, setEverOpened] = useState(false)
   const [uncontrolled, setUncontrolled] = useState(defaultValue)
@@ -110,12 +132,15 @@ export function GlassSelect({ children, value, defaultValue, onChange, className
   const control = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const id = useId()
-  const ariaLabel = props['aria-label']
+  const { 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy, ...selectProps } = props
   const [label, setLabel] = useState(ariaLabel)
   useLayoutEffect(() => {
     if (ariaLabel) return
     const parent = select.current?.closest('label') ?? control.current?.labels?.[0]
-    if (parent) setLabel([...parent.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(' ').trim())
+    if (parent) {
+      const text = [...parent.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join(' ').trim()
+      if (text) setLabel(text)
+    }
   }, [ariaLabel])
   const options = useMemo(() => choices(children), [children])
   const current = String(value ?? uncontrolled ?? options[0]?.value ?? '')
@@ -126,22 +151,24 @@ export function GlassSelect({ children, value, defaultValue, onChange, className
   }
   const choose = (next: string) => {
     if (!select.current) return
+    const wasInMenu = list.current?.contains(document.activeElement)
     select.current.value = next
     select.current.dispatchEvent(new Event('change', { bubbles: true }))
     setUncontrolled(next)
     setOpen(false)
+    if (wasInMenu && control.current?.isConnected) control.current.focus()
   }
   const accessibleLabel = ariaLabel ?? label
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
-      <select {...props} id={undefined} ref={select} hidden aria-hidden="true" tabIndex={-1} value={value} defaultValue={defaultValue} onChange={onChange}>{children}</select>
+      <select {...selectProps} id={undefined} ref={select} hidden aria-hidden="true" tabIndex={-1} value={value} defaultValue={defaultValue} onChange={onChange}>{children}</select>
       <Popover.Trigger asChild>
-        <button type="button" ref={control} id={props.id} className={`glass-select ${className}`} role="combobox" aria-label={accessibleLabel} aria-labelledby={props['aria-labelledby']} aria-expanded={open} aria-controls={id} aria-haspopup="listbox" disabled={props.disabled} onKeyDown={(e) => {
+        <button type="button" ref={control} id={props.id} className={`glass-select ${className}`} role="combobox" aria-label={accessibleLabel} aria-labelledby={ariaLabelledBy} aria-expanded={open} aria-controls={id} aria-haspopup="listbox" disabled={props.disabled} onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); handleOpenChange(true) }
-        }}><span>{renderChoiceContent(current, selected?.label, adornment, suffix)}</span><ChevronDown size={13} aria-hidden="true" /></button>
+        }}><span>{renderChoiceContent(current, selected?.label, adornment, suffix, renderOption)}</span><ChevronDown size={13} aria-hidden="true" /></button>
       </Popover.Trigger>
       {everOpened && (
-        <Popover.Portal>
+        <Popover.Portal container={portalContainer ?? undefined}>
           <Popover.Content className="glass glass-select-menu" data-material="thick" align="start" sideOffset={8} collisionPadding={12} onOpenAutoFocus={(e) => {
             e.preventDefault()
             list.current?.querySelector<HTMLElement>('[aria-selected="true"]:not(:disabled),[role="option"]:not(:disabled)')?.focus()
@@ -154,6 +181,7 @@ export function GlassSelect({ children, value, defaultValue, onChange, className
               current={current}
               adornment={adornment}
               suffix={suffix}
+              renderOption={renderOption}
               onChoose={choose}
             />
           </Popover.Content>

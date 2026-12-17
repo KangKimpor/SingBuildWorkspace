@@ -32,7 +32,7 @@ export function HandlerGate({ projectId, week, activities, submissions, onChoose
     <h2>Who is updating?</h2>
     <div className="nbc-gate-list" role="group" aria-label="Handler">
       {items.map(({ handler: h, complete, count, moved, status }) => (
-        <button key={h} aria-pressed={picked === h} disabled={complete} onClick={() => setPicked(h)}>
+        <button key={h} type="button" aria-pressed={picked === h} disabled={complete} onClick={() => setPicked(h)}>
           <span className="nbc-radio" aria-hidden="true"/>
           {/* Name first in the DOM so it leads the button's screen-reader name; flex order puts the avatar before it. */}
           <span className="nbc-gate-name"><strong>{h}</strong><small>{count} activities</small></span>
@@ -44,6 +44,6 @@ export function HandlerGate({ projectId, week, activities, submissions, onChoose
         </button>
       ))}
     </div>
-    <button className="btn-accent nbc-gate-go" disabled={!picked} onClick={() => picked && onChoose(picked)}>{picked ? `Continue as ${picked}` : 'Choose a handler'}</button>
+    <button type="button" className="btn-accent nbc-gate-go" disabled={!picked} onClick={() => picked && onChoose(picked)}>{picked ? `Continue as ${picked}` : 'Choose a handler'}</button>
   </div>
 }

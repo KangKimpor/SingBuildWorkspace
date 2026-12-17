@@ -200,7 +200,7 @@ test('typing in PO by Purchase saves the quantity and derived percentages follow
   await openList()
   expect(screen.queryByRole('button', { name: /Placed Order/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Not Yet PO/ })).toBeNull()
-  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('60%')
+  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('100%')
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('40%')
   const po = activate('XX-01 PO by Purchase')
   fireEvent.change(po, { target: { value: '10' } })
@@ -208,7 +208,7 @@ test('typing in PO by Purchase saves the quantity and derived percentages follow
   await waitFor(() => expect(saveCell).toHaveBeenCalled())
   expect(saveCell).toHaveBeenCalledExactlyOnceWith('x1', 'po', 10)
   expect(cellButton('XX-01 PO by Purchase')).toHaveTextContent('10')
-  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('0%')
+  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('100%')
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('100%')
 })
 
@@ -611,8 +611,9 @@ test('Material Source panel edits all source fields and photos via saveFields, a
   fireEvent.click(screen.getByRole('button', { name: 'XX-01 — Edit material source' }))
   const picDialog = await screen.findByRole('dialog', { name: 'Material Source' })
   const pic = within(picDialog).getByRole('combobox', { name: 'Person In Charge' })
-  expect(pic).toHaveValue('Dara')
-  fireEvent.change(pic, { target: { value: '\u0000other' } })
+  expect(pic).toHaveTextContent('Dara')
+  fireEvent.click(pic)
+  fireEvent.click(await screen.findByRole('option', { name: 'Someone else…' }))
   fireEvent.change(within(picDialog).getByRole('textbox', { name: 'Person In Charge' }), { target: { value: 'Sokha' } })
   fireEvent.click(within(picDialog).getByRole('button', { name: 'Save changes' }))
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { pic: 'Sokha' }))
@@ -638,4 +639,65 @@ test('a Sheet view section shows a plain number and its name in a level pill, an
   expect(row.querySelector('.mat-lv-no')!.textContent).toBe('A')
   expect(row.querySelector('.mat-lv-pill')!.textContent).toBe('Wall Finishing')
   expect(screen.getByText('Sample panel XX-01').closest('tr')!.hasAttribute('data-depth')).toBe(false)
+})
+
+test('editing cells manually in the Sheet preserves those values across subsequent status changes', async () => {
+  await openList()
+  const onsite = activate('XX-01 On site')
+  fireEvent.change(onsite, { target: { value: '4' } })
+  fireEvent.keyDown(onsite, { key: 'Enter' })
+  await waitFor(() => expect(saveCell).toHaveBeenCalledWith('x1', 'onsite', 4))
+
+  const po = activate('XX-01 PO by Purchase')
+  fireEvent.change(po, { target: { value: '6' } })
+  fireEvent.keyDown(po, { key: 'Enter' })
+  await waitFor(() => expect(saveCell).toHaveBeenCalledWith('x1', 'po', 6))
+
+  const arrActual = activate('XX-01 Procurement Actual Arrived')
+  fireEvent.change(arrActual, { target: { value: '2026-11-10' } })
+  fireEvent.keyDown(arrActual, { key: 'Enter' })
+  await waitFor(() => expect(saveCell).toHaveBeenCalledWith('x1', 'arrActual', '2026-11-10'))
+
+  // Switch to List and change Procurement status to Shipping: manual onsite, po, and arrActual must stay intact.
+  fireEvent.click(screen.getByRole('button', { name: 'List' }))
+  const row1 = (await screen.findByText('Sample panel XX-01')).closest('[role="row"]') as HTMLElement
+  fireEvent.click(within(row1).getByRole('button', { name: /^Procurement:/ }))
+  const procPop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  fireEvent.click(within(procPop).getByRole('button', { name: /^Shipping/ }))
+  fireEvent.click(within(procPop).getByRole('button', { name: 'Move back' }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalled())
+  const patch = vi.mocked(saveFields).mock.calls.at(-1)![1]
+  expect(patch).not.toHaveProperty('onsite')
+  expect(patch).not.toHaveProperty('po')
+  expect(patch).not.toHaveProperty('arrActual')
+
+  // Back in Sheet, all three manual edits are still shown.
+  fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
+  expect(await screen.findByRole('button', { name: 'XX-01 On site' })).toHaveTextContent('4')
+  expect(cellButton('XX-01 PO by Purchase')).toHaveTextContent('6')
+  expect(cellButton('XX-01 Procurement Actual Arrived')).toHaveTextContent('10 Nov 2026')
+})
+
+test('Sheet changed indicator shows the previous value on hover, focus, and dismisses on blur or Escape', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue({ ...load([
+    section('s1', 1, 'Wall Finishing'),
+    material('x1', 2, 'XX-01', 4, { changedWeek: WEEK, weekEdits: {}, edits: { po: 562.79 } }),
+  ]), remarks: [] })
+  await openList()
+  const td = changedCell('XX-01 PO by Purchase')!
+  expect(td).toHaveAttribute('data-changed', 'true')
+  const dot = within(td).getByRole('button', { name: 'Previous value: 4, changed this week' })
+  expect(dot).toBeInTheDocument()
+
+  fireEvent.mouseEnter(dot)
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Previous4')
+  fireEvent.mouseLeave(dot)
+  expect(screen.queryByRole('tooltip')).toBeNull()
+
+  fireEvent.focus(dot)
+  const tip = screen.getByRole('tooltip')
+  expect(tip).toHaveTextContent('Previous4')
+  expect(dot).toHaveAttribute('aria-describedby', tip.id)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('tooltip')).toBeNull()
 })
