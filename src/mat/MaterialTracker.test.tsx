@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { changedCells } from './changes'
+import type { OnCell } from './MatCells'
+import { MatTable } from './MatTable'
 import { PHONE_QUERY } from '@/shell/usePhone'
 import { fetchAccess, fetchPackage, saveCell, saveFields, saveRemark } from './api'
 import type { MatPackage } from './api'
@@ -199,8 +202,8 @@ const pctCell = (name: string) => screen.getByLabelText(`${name} (follows the Pr
 test('typing in PO by Purchase saves the quantity and derived percentages follow', async () => {
   await openList()
   expect(screen.queryByRole('button', { name: /Placed Order/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: /Not Yet PO/ })).toBeNull()
-  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('60%')
+  expect(screen.queryByRole('columnheader', { name: 'Not Yet PO' })).toBeNull()
+  expect(screen.queryByLabelText(/Not Yet PO/)).toBeNull()
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('40%')
   const po = activate('XX-01 PO by Purchase')
   fireEvent.change(po, { target: { value: '10' } })
@@ -208,7 +211,7 @@ test('typing in PO by Purchase saves the quantity and derived percentages follow
   await waitFor(() => expect(saveCell).toHaveBeenCalled())
   expect(saveCell).toHaveBeenCalledExactlyOnceWith('x1', 'po', 10)
   expect(cellButton('XX-01 PO by Purchase')).toHaveTextContent('10')
-  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('0%')
+  expect(screen.queryByLabelText(/Not Yet PO/)).toBeNull()
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('100%')
 })
 
@@ -223,15 +226,47 @@ test('Escape puts back the stored value without saving', async () => {
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('40%')
 })
 
-test('Use formula clears the override', async () => {
+test('Undo change clears the override and Redo change restores it through saveCell, until another edit is made', async () => {
   vi.mocked(fetchPackage).mockResolvedValue(load([material('x1', 1, 'XX-01', 4, { edits: { remaining: 3 } })]))
   await openList()
   expect(cellButton('XX-01 Remaining')).toHaveTextContent('3')
-  fireEvent.click(cellButton('XX-01 Remaining'))
-  fireEvent.click(screen.getByRole('button', { name: 'Use formula for XX-01 Remaining' }))
-  await waitFor(() => expect(cellButton('XX-01 Remaining')).toHaveTextContent('10'))
-  expect(saveCell).toHaveBeenCalledExactlyOnceWith('x1', 'remaining', null)
-  expect(screen.queryByRole('button', { name: 'Use formula for XX-01 Remaining' })).toBeNull()
+  const input = activate('XX-01 Remaining')
+  expect(input).toHaveValue('3')
+
+  // Undo clears the override and offers Redo in the same spot.
+  fireEvent.click(screen.getByRole('button', { name: 'Undo change' }))
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'remaining', null))
+  expect(input).toHaveValue('10')
+  expect(screen.queryByRole('button', { name: 'Undo change' })).toBeNull()
+  const redoBtn = screen.getByRole('button', { name: 'Redo change' })
+
+  // Redo restores the undone override through the normal save path.
+  fireEvent.click(redoBtn)
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'remaining', 3))
+  expect(input).toHaveValue('3')
+  expect(screen.getByRole('button', { name: 'Undo change' })).toBeInTheDocument()
+
+  // Keyboard shortcuts Ctrl+Z and Ctrl+Shift+Z undo and redo while the editor is focused.
+  fireEvent.keyDown(input, { key: 'z', ctrlKey: true })
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'remaining', null))
+  expect(input).toHaveValue('10')
+  fireEvent.keyDown(input, { key: 'z', ctrlKey: true, shiftKey: true })
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'remaining', 3))
+  expect(input).toHaveValue('3')
+
+  // Closing and reopening after Undo still offers Redo, until another edit is committed.
+  fireEvent.click(screen.getByRole('button', { name: 'Undo change' }))
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'remaining', null))
+  fireEvent.keyDown(input, { key: 'Escape' })
+  expect(cellButton('XX-01 Remaining')).toHaveTextContent('10')
+
+  const reopened = activate('XX-01 Remaining')
+  expect(screen.getByRole('button', { name: 'Redo change' })).toBeInTheDocument()
+  fireEvent.change(reopened, { target: { value: '7' } })
+  fireEvent.keyDown(reopened, { key: 'Enter' })
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'remaining', 7))
+  activate('XX-01 Remaining')
+  expect(screen.queryByRole('button', { name: 'Redo change' })).toBeNull()
 })
 
 test('a failed save keeps the typed text, marks the cell invalid and offers Retry', async () => {
@@ -249,7 +284,7 @@ test('a failed save keeps the typed text, marks the cell invalid and offers Retr
   expect(saveCell).toHaveBeenLastCalledWith('x1', 'po', 10)
   expect(cellButton('XX-01 PO by Purchase')).not.toHaveAttribute('data-invalid')
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('100%')
-  expect(pctCell('XX-01 Not Yet PO')).toHaveTextContent('0%')
+  expect(screen.queryByLabelText(/Not Yet PO/)).toBeNull()
   // Only a failed save is shown; it clears once the retry saves, and "Saved" is never shown (D-71).
   await waitFor(() => expect(screen.queryByText('Could not save')).toBeNull())
   expect(screen.queryByText('Saved')).toBeNull()
@@ -261,8 +296,8 @@ test('a section row shows the average Placed Order of its items, and there is no
     section('s2', 4, 'Floor Finishing'), material('x3', 5, 'XX-03', 10),
   ]))
   await openList()
-  // Placed Order is the second percentage column; Not Yet PO the first.
-  const placedOf = (name: RegExp) => within(screen.getByRole('row', { name })).getAllByText(/%$/)[1]
+  // Placed Order is the first percentage column (Not Yet PO is not shown).
+  const placedOf = (name: RegExp) => within(screen.getByRole('row', { name })).getAllByText(/%$/)[0]
   expect(placedOf(/Wall Finishing/)).toHaveTextContent('60%')
   expect(placedOf(/Floor Finishing/)).toHaveTextContent('100%')
   expect(screen.queryByRole('row', { name: /Sheet average/ })).toBeNull()
@@ -275,7 +310,7 @@ test('a parent section averages the items of its nested sections, and collapsing
     section('n', 6, 'Doors', { end: 7, level: 0 }), material('x4', 7, 'XX-04', 2),
   ]))
   await openList()
-  const placedOf = (name: RegExp) => within(screen.getByRole('row', { name })).getAllByText(/%$/)[1]
+  const placedOf = (name: RegExp) => within(screen.getByRole('row', { name })).getAllByText(/%$/)[0]
   expect(placedOf(/Finishes/)).toHaveTextContent('73.3%')
   expect(placedOf(/Wall Finishing/)).toHaveTextContent('90%')
   fireEvent.click(screen.getByRole('button', { name: 'Collapse Finishes' }))
@@ -641,7 +676,7 @@ test('a Sheet view section shows a plain number and its name in a level pill, an
   expect(screen.getByText('Sample panel XX-01').closest('tr')!.hasAttribute('data-depth')).toBe(false)
 })
 
-test('editing cells manually in the Sheet preserves those values across subsequent status changes', async () => {
+test('status changes reach their target stage while preserving non-deciding Sheet edits', async () => {
   await openList()
   const onsite = activate('XX-01 On site')
   fireEvent.change(onsite, { target: { value: '4' } })
@@ -658,7 +693,7 @@ test('editing cells manually in the Sheet preserves those values across subseque
   fireEvent.keyDown(arrActual, { key: 'Enter' })
   await waitFor(() => expect(saveCell).toHaveBeenCalledWith('x1', 'arrActual', '2026-11-10'))
 
-  // Switch to List and change Procurement status to Shipping: manual onsite, po, and arrActual must stay intact.
+  // Switch to List and change Procurement status to Shipping: onsite clears to 0 so Shipping holds, while po and arrActual stay intact.
   fireEvent.click(screen.getByRole('button', { name: 'List' }))
   const row1 = (await screen.findByText('Sample panel XX-01')).closest('[role="row"]') as HTMLElement
   fireEvent.click(within(row1).getByRole('button', { name: /^Procurement:/ }))
@@ -667,30 +702,40 @@ test('editing cells manually in the Sheet preserves those values across subseque
   fireEvent.click(within(procPop).getByRole('button', { name: 'Move back' }))
   await waitFor(() => expect(saveFields).toHaveBeenCalled())
   const patch = vi.mocked(saveFields).mock.calls.at(-1)![1]
-  expect(patch).not.toHaveProperty('onsite')
+  expect(patch.onsite).toBeNull()
   expect(patch).not.toHaveProperty('po')
   expect(patch).not.toHaveProperty('arrActual')
+  expect(within(row1).getByRole('button', { name: /^Procurement: Shipping/ })).toBeInTheDocument()
 
-  // Back in Sheet, all three manual edits are still shown.
+  // Back in Sheet, po and arrActual are still shown while On site was cleared for Shipping.
   fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
-  expect(await screen.findByRole('button', { name: 'XX-01 On site' })).toHaveTextContent('4')
+  expect(await screen.findByRole('button', { name: 'XX-01 On site' })).toHaveTextContent('0')
   expect(cellButton('XX-01 PO by Purchase')).toHaveTextContent('6')
   expect(cellButton('XX-01 Procurement Actual Arrived')).toHaveTextContent('10 Nov 2026')
 })
 
-test('Sheet changed indicator shows the previous value on hover, focus, and dismisses on blur or Escape', async () => {
-  vi.mocked(fetchPackage).mockResolvedValue({ ...load([
-    section('s1', 1, 'Wall Finishing'),
-    material('x1', 2, 'XX-01', 4, { changedWeek: WEEK, weekEdits: {}, edits: { po: 562.79 } }),
-  ]), remarks: [] })
+test('Sheet changed indicator shows the previous value and who/when on hover, focus, and dismisses on blur or Escape', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue({
+    ...load([
+      section('s1', 1, 'Wall Finishing'),
+      material('x1', 2, 'XX-01', 4, { changedWeek: WEEK, weekEdits: {}, edits: { po: 562.79 }, updatedBy: 'u1', updatedAt: NOW }),
+    ]),
+    remarks: [],
+    people: { u1: 'Dara' },
+    log: [{ id: 1, itemId: 'x1', at: NOW, by: 'u1', kind: 'fields', detail: { po: 562.79 }, before: { po: null } }],
+  })
   await openList()
   const td = changedCell('XX-01 PO by Purchase')!
   expect(td).toHaveAttribute('data-changed', 'true')
+  const dots = within(td).getAllByRole('button', { name: /changed this week/ })
+  expect(dots).toHaveLength(1)
   const dot = within(td).getByRole('button', { name: 'Previous value: 4, changed this week' })
   expect(dot).toBeInTheDocument()
 
   fireEvent.mouseEnter(dot)
-  expect(screen.getByRole('tooltip')).toHaveTextContent('Previous4')
+  const hoverTip = screen.getByRole('tooltip')
+  expect(hoverTip).toHaveTextContent('Previous4')
+  expect(hoverTip).toHaveTextContent('Dara')
   fireEvent.mouseLeave(dot)
   expect(screen.queryByRole('tooltip')).toBeNull()
 
@@ -700,4 +745,96 @@ test('Sheet changed indicator shows the previous value on hover, focus, and dism
   expect(dot).toHaveAttribute('aria-describedby', tip.id)
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('tooltip')).toBeNull()
+})
+
+test('Sheet changed indicator ignores log entries from prior weeks and falls back to item updatedBy/updatedAt', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue({
+    ...load([
+      section('s1', 1, 'Wall Finishing'),
+      material('x1', 2, 'XX-01', 4, { changedWeek: WEEK, weekEdits: {}, edits: { po: 562.79 }, updatedBy: 'u1', updatedAt: NOW }),
+    ]),
+    remarks: [],
+    people: { u1: 'Dara', u2: 'Sitha' },
+    log: [
+      { id: 1, itemId: 'x1', at: '2026-11-10T03:00:00.000Z', by: 'u2', kind: 'fields', detail: { po: 4 }, before: { po: 2 } },
+    ],
+  })
+  await openList()
+  const td = changedCell('XX-01 PO by Purchase')!
+  const dot = within(td).getByRole('button', { name: 'Previous value: 4, changed this week' })
+  fireEvent.mouseEnter(dot)
+  const tip = screen.getByRole('tooltip')
+  expect(tip).toHaveTextContent('Dara')
+  expect(tip).not.toHaveTextContent('Sitha')
+  expect(tip).toHaveTextContent('15 Nov')
+  expect(tip).not.toHaveTextContent('10 Nov')
+})
+
+test('MatTable drops stale Redo when external changes alter the cell, reset the item, or change the reporting week', async () => {
+  const rowsBase = [section('s1', 1, 'Wall Finishing'), material('x1', 2, 'XX-01', 4, { edits: { remaining: 3 }, changedWeek: WEEK, weekEdits: {} })]
+  let currentItems = rowsBase
+  const onCell = vi.fn<OnCell>(async (id, cellKey, value) => {
+    currentItems = currentItems.map((item) => {
+      if (item.id !== id) return item
+      const nextEdits = { ...item.edits }
+      if (value === null) delete nextEdits[cellKey as keyof typeof nextEdits]
+      else (nextEdits as Record<string, unknown>)[cellKey] = value
+      return { ...item, edits: nextEdits }
+    })
+  })
+  const renderTable = (items: MatItem[], week = WEEK) => (
+    <MatTable
+      items={items}
+      week={week}
+      remarks={{}}
+      changed={changedCells(items, {}, week)}
+      onCell={onCell}
+      onRemark={vi.fn()}
+      caption="Materials"
+    />
+  )
+
+  const { rerender } = render(renderTable(currentItems))
+  fireEvent.click(cellButton('XX-01 Remaining'))
+  fireEvent.click(screen.getByRole('button', { name: 'Undo change' }))
+  await waitFor(() => expect(onCell).toHaveBeenCalledWith('x1', 'remaining', null))
+  rerender(renderTable(currentItems))
+  expect(screen.getByRole('button', { name: 'Redo change' })).toBeInTheDocument()
+  fireEvent.keyDown(screen.getByLabelText('XX-01 Remaining'), { key: 'Escape' })
+
+  // External change (e.g. remote sync sets onsite = 2, changing remaining from 10 to 8) drops Redo.
+  const syncedItems = currentItems.map((item) => (item.id === 'x1' ? { ...item, edits: { ...item.edits, onsite: 2 } } : item))
+  rerender(renderTable(syncedItems))
+  fireEvent.click(cellButton('XX-01 Remaining'))
+  expect(screen.queryByRole('button', { name: 'Redo change' })).toBeNull()
+  fireEvent.keyDown(screen.getByLabelText('XX-01 Remaining'), { key: 'Escape' })
+
+  // Undo again, then Reset week (changedWeek cleared to null) drops Redo even if the formula value is unchanged.
+  const withOverride = rowsBase
+  currentItems = withOverride
+  rerender(renderTable(withOverride))
+  fireEvent.click(cellButton('XX-01 Remaining'))
+  fireEvent.click(screen.getByRole('button', { name: 'Undo change' }))
+  await waitFor(() => expect(onCell).toHaveBeenLastCalledWith('x1', 'remaining', null))
+  rerender(renderTable(currentItems))
+  fireEvent.keyDown(screen.getByLabelText('XX-01 Remaining'), { key: 'Escape' })
+
+  const resetItems = currentItems.map((item) => (item.id === 'x1' ? { ...item, changedWeek: null, weekEdits: null } : item))
+  rerender(renderTable(resetItems))
+  fireEvent.click(cellButton('XX-01 Remaining'))
+  expect(screen.queryByRole('button', { name: 'Redo change' })).toBeNull()
+  fireEvent.keyDown(screen.getByLabelText('XX-01 Remaining'), { key: 'Escape' })
+
+  // Undo again, then reporting week change drops Redo.
+  currentItems = withOverride
+  rerender(renderTable(withOverride))
+  fireEvent.click(cellButton('XX-01 Remaining'))
+  fireEvent.click(screen.getByRole('button', { name: 'Undo change' }))
+  await waitFor(() => expect(onCell).toHaveBeenLastCalledWith('x1', 'remaining', null))
+  rerender(renderTable(currentItems))
+  fireEvent.keyDown(screen.getByLabelText('XX-01 Remaining'), { key: 'Escape' })
+
+  rerender(renderTable(currentItems, '2026-11-22'))
+  fireEvent.click(cellButton('XX-01 Remaining'))
+  expect(screen.queryByRole('button', { name: 'Redo change' })).toBeNull()
 })

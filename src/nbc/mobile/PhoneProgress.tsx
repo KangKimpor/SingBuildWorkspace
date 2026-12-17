@@ -24,6 +24,7 @@ export default function PhoneProgress({ projectId, activities, rollups }: { proj
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
+  const [filterPopContainer, setFilterPopContainer] = useState<HTMLDivElement | null>(null)
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [dismissedWbs, setDismissedWbs] = useState('')
   const trailRef = useRef<HTMLElement>(null)
@@ -282,6 +283,7 @@ export default function PhoneProgress({ projectId, activities, rollups }: { proj
               id="ph-handler-filter"
               aria-label="Assigned handler"
               adornment={(name) => <HandlerMark name={name}/>}
+              portalContainer={filterPopContainer}
               value={handler}
               onChange={(e) => setFilter('handler', e.target.value)}
             >
@@ -308,6 +310,7 @@ export default function PhoneProgress({ projectId, activities, rollups }: { proj
             </button>
           )}
         </div>
+        <div ref={setFilterPopContainer} className="mat-dialog-popovers"/>
       </BottomSheet>
 
       <ActivitySheet

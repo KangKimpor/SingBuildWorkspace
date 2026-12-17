@@ -25,7 +25,7 @@ import { remarkKey } from './store'
 import type { MatState } from './store'
 import {
   ATTENTION, BATCH_STEPS, DONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchProcStage, batchQty, batchStage,
-  batchStagePatch, batchesOf, batchesPatch, cellPatch, cleanBatch, currentStone, days, effectivePatch, isManualEdit, markSystemKeys, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
+  batchStagePatch, batchesOf, batchesPatch, cellPatch, cleanBatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
   qtyOf, sampleSkipPatch, sectionTree, setBatchStep, snapshot, stagePatch, stageRecordedDate, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
 } from './stage'
 import type { AttentionId, BatchProcStage, DateTarget, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, Stone, SubStage } from './stage'
@@ -446,13 +446,11 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   const setOnsite = useCallback((item: MatItem, value: number, message: string) => void apply([{ item, patch: onsitePatch(item, value, today) }], message), [apply, today])
   const setDate = useCallback((item: MatItem, key: EditableColKey, value: string) => {
     const patch: Patch = { [key]: colPatchValue(item, key, value) }
-    if (key === 'msApproved' && value && !/^approved/i.test(text(item, 'msStatus')) && !isManualEdit(item, 'msStatus')) {
+    if (key === 'msApproved' && value && !/^approved/i.test(text(item, 'msStatus'))) {
       patch.msStatus = colPatchValue(item, 'msStatus', 'Approved')
-      markSystemKeys(patch, ['msStatus'])
     }
-    if (key === 'msActual' && value && /not yet|not required/i.test(text(item, 'msStatus') || 'not yet') && !isManualEdit(item, 'msStatus')) {
+    if (key === 'msActual' && value && /not yet|not required/i.test(text(item, 'msStatus') || 'not yet')) {
       patch.msStatus = colPatchValue(item, 'msStatus', 'Under Review')
-      markSystemKeys(patch, ['msStatus'])
     }
     void apply([{ item, patch }], `${key.endsWith('Plan') ? 'Plan date' : 'Date'} ${value ? 'saved' : 'cleared'}`)
   }, [apply])
@@ -865,8 +863,10 @@ const Overview = memo(function Overview({ scope, derived, attn, stage, onAttn, o
 interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones: Stone[]; current: Stone | null; next: NextStep; qty: Qty; name: string; owner: string; sub: string; search: string; photos: number; photo: string | null; late: boolean; omitted: boolean; mark: MatItem['data']['mark']
   /** The List's photo column shows the approved sample (D-103): its first photo and how many there are. */
   code: string; location: string; sample: string | null; samples: number
-  /** The List row's faint third line: brand, specification and quantities ("Qty 357 pcs · 276 on site"), empty parts omitted. */
+  /** The List row's faint third line: brand and location, falling back to specification and quantities when both are empty. */
   meta: string
+  /** Tooltip for the third line with brand, location, specification and quantities. */
+  metaTitle: string
   /** True when the material needs no sample, so a missing sample photo is not flagged. */
   sampleSkipped: boolean
   /** Precomputed timeline groups, labels, and tooltips so virtualized row mounts allocate no dates or strings (D-94). */
@@ -955,12 +955,13 @@ function derivedOf(i: MatItem, today: string): Derived {
   const images = effectiveImages(i, 'image')
   const samples = effectiveImages(i, 'sample')
   const sampleStones = stones.filter((s) => s.group === 'sample')
-  const code = codeOf(i), location = text(i, 'location'), qty = qtyOf(i)
-  const meta = [text(i, 'brand'), text(i, 'spec'), qtyMeta(qty)].filter(Boolean).join(' · ')
+  const code = codeOf(i), brand = text(i, 'brand'), location = text(i, 'location'), spec = text(i, 'spec'), qty = qtyOf(i)
+  const meta = [brand, location].filter(Boolean).join(' · ') || [spec, qtyMeta(qty)].filter(Boolean).join(' · ')
+  const metaTitle = [brand, location, spec, qtyMeta(qty)].filter(Boolean).join(' · ')
   const d: Derived = {
     stage, subStage: sub, proc, stones, current, next, qty, name, owner: text(i, 'pic'),
-    sub: [code, location].filter(Boolean).join(' · '),
-    code, location, meta, sample: samples[0] ?? null, samples: samples.length,
+    sub: code,
+    code, location, meta, metaTitle, sample: samples[0] ?? null, samples: samples.length,
     sampleSkipped: sampleStones.length > 0 && sampleStones.every((s) => s.skipped),
     search: `${codeOf(i)} ${name} ${text(i, 'brand')} ${text(i, 'location')} ${text(i, 'spec')} ${text(i, 'procRemarks')}`.toLowerCase(),
     photos: images.length + samples.length,
@@ -1383,8 +1384,8 @@ const Row = memo(function Row({ item, d, notes, week, lastWeek, changed, sel, fl
           title="Reset this week's changes for this material" onClick={(e) => { e.stopPropagation(); actions.askResetItem!(item.id) }}>
           <RotateCcw size={10} aria-hidden="true"/>Reset
         </button>}
-        <span className="mi-sub" title={d.sub || undefined}>{d.code && <b>{d.code}</b>}{d.code && d.location && <span aria-hidden="true"> · </span>}{d.location}</span>
-        {d.meta && <span className="mi-meta" title={d.meta}>{d.meta}</span>}
+        {d.code && <span className="mi-sub" title={d.code}>{<b>{d.code}</b>}</span>}
+        {d.meta && <span className="mi-meta" title={d.metaTitle || d.meta}>{d.meta}</span>}
       </span>
     </span>
     <span role="cell" className="mi-c-sub"><button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'sub'} aria-label={`Submission: ${stageLabel(sub)}. Change`} onClick={cell('sub')}><StagePill stage={sub}/></button></span>

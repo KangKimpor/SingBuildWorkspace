@@ -315,7 +315,7 @@
     padding: 0 0 var(--space-4);
   }
   .shell .ph-collapsible-body .nbc-handler-panel > .nbc-section-heading {
-    padding: 0 var(--space-16) var(--space-4);
+    padding: 0 var(--space-16) var(--space-12);
   }
   .shell .ph-collapsible-body .nbc-handler-panel > :is(.table-scroll, .form-error) {
     padding-inline: var(--space-16);
@@ -327,12 +327,12 @@
     padding-inline: var(--space-12);
   }
   .shell .ph-collapsible-body .nbc-handler-footer {
-    margin: 0;
-    padding: 12px var(--space-16);
+    margin-top: 4px;
+    padding: 16px var(--space-16) 14px;
   }
   .shell .ph-collapsible-body :is(.nbc-handler-footer p, .nbc-progress-legend) {
-    font-size: 11.5px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 16px;
   }
   .shell .ph-collapsible-body .nbc-execution > .nbc-seg {
     display: inline-flex;
@@ -344,8 +344,8 @@
   }
   .shell .ph-collapsible-body .nbc-execution > .nbc-seg button {
     flex: 0 0 auto;
-    height: 28px;
-    min-height: 28px;
+    height: auto;
+    min-height: 36px;
     padding: 0 12px;
     border: 0;
     border-radius: 7px;
@@ -353,20 +353,20 @@
     font-weight: 600;
   }
   .shell .ph-collapsible-body .nbc-breakdowns {
-    margin-top: var(--space-8);
+    margin-top: var(--space-16);
   }
   .shell .ph-collapsible-body .nbc-breakdown a {
-    gap: 2px;
-    padding: 6px 0;
+    gap: 0;
+    padding: 7px 0;
     font-size: 13.5px;
   }
   .shell .ph-collapsible-body .nbc-breakdown .nbc-progress-value {
     font-size: 13.5px;
   }
   .shell .ph-collapsible-body .nbc-progress-note {
-    font-size: 11px;
-    line-height: 14px;
-    letter-spacing: -0.01em;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0;
   }
   .shell .nbc-show-all {
     width: 100%;
@@ -1095,6 +1095,12 @@
   .shell .nbc-sheet-actions button {
     min-height: 44px;
     font-size: 15px;
+  }
+}
+
+@media (max-width: 767px) and (pointer: coarse) {
+  .shell .ph-collapsible-body .nbc-execution > .nbc-seg button {
+    min-height: 44px;
   }
 }
 

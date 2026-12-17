@@ -3,7 +3,7 @@ import type { UIEvent } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ChevronDown, ChevronRight, ImageOff, Pencil, X } from '@/components/icons'
-import { ChangedDot } from '@/components/ChangedDot'
+import { ChangedDot, formatChangedWhen } from '@/components/ChangedDot'
 import { addDays } from '@/nbc/submissions'
 import { previousCellValue } from './changes'
 import {
@@ -24,7 +24,7 @@ import type { MatPicture } from './MatSourcePanel'
 import { stagePercentages } from './stage'
 import { remarkKey } from './store'
 import { MARK_LABELS, PCT_CELLS } from './types'
-import type { CellKey, ColKey, EditableColKey, MatItem, Scalar, Team } from './types'
+import type { CellKey, ColKey, EditableColKey, MatItem, MatLog, Scalar, Team } from './types'
 
 
 
@@ -100,7 +100,6 @@ const COLUMNS: Column[] = [
   cell('onsite', 'On site', QTY, 'procurement'),
   cell('remaining', 'Remaining', QTY, 'procurement'),
   remark('pm', 'last', PM), remark('pm', 'now', PM),
-  cell('notYetPo', 'Not Yet PO', PCT, 'remarks'),
   cell('placed', 'Placed Order', PCT, 'remarks'),
   cell('production', 'Production In Progress', PCT, 'remarks'),
   cell('waiting', 'Waiting For Shipment', PCT, 'remarks'),
@@ -118,7 +117,7 @@ const sheetValues = (item: MatItem): Record<CellKey, Scalar> => ({ ...effective(
 const pctTone = (key: CellKey, val: number | string | null | undefined) => {
   if (!PCT_SET.has(key) || typeof val !== 'number') return {}
   return {
-    'data-done': key !== 'notYetPo' && val >= 0.99995 ? 'true' : undefined,
+    'data-done': val >= 0.99995 ? 'true' : undefined,
   }
 }
 
@@ -260,16 +259,73 @@ function PictureDialogBody({
   </Dialog.Root>
 }
 
+function cellChangeMeta(
+  item: MatItem,
+  colKey: string,
+  week: string,
+  itemLog?: readonly MatLog[],
+  people?: Record<string, string>,
+): { who?: string; when?: string } {
+  if (itemLog) {
+    const weekStartMs = Date.parse(`${week}T00:00:00+07:00`)
+    for (const entry of itemLog) {
+      if (Number.isFinite(weekStartMs) && !(Date.parse(entry.at) >= weekStartMs)) continue
+      const hit = entry.kind === 'remark'
+        ? `${String(entry.detail.team ?? '')}-now` === colKey
+        : colKey in entry.detail
+      if (hit) {
+        return {
+          who: entry.by && people?.[entry.by] ? people[entry.by] : undefined,
+          when: formatChangedWhen(entry.at),
+        }
+      }
+    }
+  }
+  if (item.changedWeek === week) {
+    return {
+      who: item.updatedBy && people?.[item.updatedBy] ? people[item.updatedBy] : undefined,
+      when: formatChangedWhen(item.updatedAt),
+    }
+  }
+  return {}
+}
+
+interface RedoEntry {
+  value: Scalar
+  afterUndo: Scalar
+  settled: boolean
+  wasChangedWeek: boolean
+}
+
+const EMPTY_ITEM_REDO = new Map<string, Map<string, Scalar>>()
+
+function groupByItemCell<T>(flat: ReadonlyMap<string, T>): Map<string, Map<string, T>> {
+  const byItem = new Map<string, Map<string, T>>()
+  for (const [k, val] of flat) {
+    const sep = k.indexOf('\0')
+    const itemId = k.slice(0, sep)
+    const colKey = k.slice(sep + 1)
+    let map = byItem.get(itemId)
+    if (!map) { map = new Map(); byItem.set(itemId, map) }
+    map.set(colKey, val)
+  }
+  return byItem
+}
+
 interface ItemRowProps {
   item: MatItem
+  week: string
   columns: readonly Column[]
   remarks: Record<string, string>
-  /** Column keys of this item changed this week: those cells get the accent outline. */
+  /** Column keys of this item changed this week: those cells get the top-left ring. */
   changedCols?: ReadonlySet<string>
+  itemLog?: readonly MatLog[]
+  people?: Record<string, string>
   activeCol: string | null
   /** A key typed on the idle cell that opened the active editor. */
   activeSeed?: string
   rowFailures?: ReadonlyMap<string, CellFailure>
+  rowRedo?: ReadonlyMap<string, Scalar>
   dataIndex?: number
   measureRef?: (el: HTMLTableRowElement | null) => void
   onCell: OnCell
@@ -280,17 +336,23 @@ interface ItemRowProps {
   onCloseCell: (itemId: string, colKey: string, move?: CellMove) => void
   onFailCell: (itemId: string, colKey: string, failure: CellFailure) => void
   onClearFailCell: (itemId: string, colKey: string) => void
+  onRecordRedo: (itemId: string, colKey: string, value: Scalar) => void
+  onClearRedo: (itemId: string, colKey: string) => void
   onTabCell: (itemId: string, colKey: string, shift: boolean) => void
 }
 
 const ItemRow = memo(function ItemRow({
   item,
+  week,
   columns,
   remarks,
   changedCols,
+  itemLog,
+  people,
   activeCol,
   activeSeed,
   rowFailures,
+  rowRedo,
   dataIndex,
   measureRef,
   onCell,
@@ -301,6 +363,8 @@ const ItemRow = memo(function ItemRow({
   onCloseCell,
   onFailCell,
   onClearFailCell,
+  onRecordRedo,
+  onClearRedo,
   onTabCell,
 }: ItemRowProps) {
   const values = sheetValues(item)
@@ -312,7 +376,8 @@ const ItemRow = memo(function ItemRow({
       const failure = rowFailures?.get(c.key)
       const isActive = activeCol === c.key
       const changed = changedCols?.has(c.key) ? 'true' : undefined
-      const changedDot = changed ? <ChangedDot previous={previousCellValue(item, c.key)}/> : null
+      const changeMeta = changed ? cellChangeMeta(item, c.key, week, itemLog, people) : undefined
+      const changedDot = changed ? <ChangedDot previous={previousCellValue(item, c.key)} who={changeMeta?.who} when={changeMeta?.when}/> : null
       const seed = isActive ? activeSeed : undefined
 
       if (c.type === 'col') {
@@ -431,6 +496,9 @@ const ItemRow = memo(function ItemRow({
           return <td key={c.key} className="mat-edit" data-active="true">
             <NumberCell id={item.id} cell={c.cell} label={label} value={values[c.cell]} override={override}
               calculated={calculated} note={notes?.[c.cell]} onCell={onCell}
+              redoValue={rowRedo?.get(c.key)}
+              onRecordRedo={(v) => onRecordRedo(item.id, c.key, v)}
+              onClearRedo={() => onClearRedo(item.id, c.key)}
               initialDraft={failure?.draft} seed={seed}
               onClose={(move) => onCloseCell(item.id, c.key, move)}
               onFail={(f) => onFailCell(item.id, c.key, f)}
@@ -480,12 +548,13 @@ const ItemRow = memo(function ItemRow({
       </td>
     })}
   </tr>
-}, (a, b) => a.item === b.item && a.columns === b.columns && a.changedCols === b.changedCols
+}, (a, b) => a.item === b.item && a.week === b.week && a.columns === b.columns && a.changedCols === b.changedCols
+  && a.itemLog === b.itemLog && a.people === b.people
   && a.activeCol === b.activeCol && a.activeSeed === b.activeSeed
-  && a.rowFailures === b.rowFailures && a.dataIndex === b.dataIndex
+  && a.rowFailures === b.rowFailures && a.rowRedo === b.rowRedo && a.dataIndex === b.dataIndex
   && a.onCell === b.onCell && a.onRemark === b.onRemark && a.onPicture === b.onPicture && a.onOpenSource === b.onOpenSource
   && a.onActivate === b.onActivate && a.onCloseCell === b.onCloseCell && a.onFailCell === b.onFailCell
-  && a.onClearFailCell === b.onClearFailCell && a.onTabCell === b.onTabCell
+  && a.onClearFailCell === b.onClearFailCell && a.onRecordRedo === b.onRecordRedo && a.onClearRedo === b.onClearRedo && a.onTabCell === b.onTabCell
   && a.remarks['pm-before'] === b.remarks['pm-before'] && a.remarks['pm-last'] === b.remarks['pm-last'] && a.remarks['pm-now'] === b.remarks['pm-now']
   && a.remarks['purchase-before'] === b.remarks['purchase-before'] && a.remarks['purchase-last'] === b.remarks['purchase-last']
   && a.remarks['purchase-now'] === b.remarks['purchase-now'])
@@ -549,10 +618,12 @@ export interface MatTableProps {
   items: MatItem[]
   week: string
   remarks: Record<string, string>
+  log?: MatLog[]
+  people?: Record<string, string>
   view?: ColumnView
   /** Column keys this sheet leaves out (MEP keeps no Person In Charge). */
   omit?: ReadonlySet<string>
-  /** Columns changed since Sunday, by item id: each of those cells gets an accent outline. */
+  /** Columns changed since Sunday, by item id: each of those cells gets an accent ring. */
   changed?: ReadonlyMap<string, ReadonlySet<string>>
   onCell: OnCell
   onRemark: OnRemark
@@ -571,6 +642,8 @@ export const MatTable = memo(function MatTable({
   items,
   week,
   remarks,
+  log,
+  people,
   view = 'all',
   omit,
   changed,
@@ -588,6 +661,10 @@ export const MatTable = memo(function MatTable({
   const [localPicture, setLocalPicture] = useState<MatPicture | null>(null)
   const [activeCell, setActiveCell] = useState<{ itemId: string; colKey: string; seed?: string } | null>(null)
   const [failures, setFailures] = useState<ReadonlyMap<string, CellFailure>>(() => new Map())
+  const [redoByCell, setRedoByCell] = useState<ReadonlyMap<string, RedoEntry>>(() => new Map())
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  const prevWeekRef = useRef(week)
   const scrollRef = useRef<HTMLDivElement>(null)
   // The idle cell to focus once the editor that closed has unmounted.
   const focusNext = useRef<{ itemId: string; colKey: string } | null>(null)
@@ -627,6 +704,63 @@ export const MatTable = memo(function MatTable({
       return next
     })
   }, [])
+  const onRecordRedo = useCallback((itemId: string, colKey: string, value: Scalar) => {
+    const item = itemsRef.current.find((i) => i.id === itemId)
+    if (!item) return
+    const cellKey = colKey as CellKey
+    const nextEdits = { ...item.edits }
+    delete nextEdits[cellKey]
+    const afterUndo = sheetValues({ ...item, edits: nextEdits })[cellKey]
+    const settled = !isOverride(item, cellKey) && sheetValues(item)[cellKey] === afterUndo
+    const key = `${itemId}\0${colKey}`
+    setRedoByCell((old) => {
+      const next = new Map(old)
+      next.set(key, { value, afterUndo, settled, wasChangedWeek: settled && item.changedWeek === week })
+      return next
+    })
+  }, [week])
+  const onClearRedo = useCallback((itemId: string, colKey: string) => {
+    const key = `${itemId}\0${colKey}`
+    setRedoByCell((old) => {
+      if (!old.has(key)) return old
+      const next = new Map(old)
+      next.delete(key)
+      return next
+    })
+  }, [])
+  useEffect(() => {
+    if (prevWeekRef.current !== week) {
+      prevWeekRef.current = week
+      setRedoByCell((old) => (old.size === 0 ? old : new Map()))
+      return
+    }
+    setRedoByCell((old) => {
+      if (old.size === 0) return old
+      const byId = new Map(items.map((i) => [i.id, i]))
+      let anyChanged = false
+      const next = new Map(old)
+      for (const [key, entry] of old) {
+        const sep = key.indexOf('\0')
+        const itemId = key.slice(0, sep)
+        const colKey = key.slice(sep + 1) as CellKey
+        const item = byId.get(itemId)
+        if (!item) { next.delete(key); anyChanged = true; continue }
+        const overridden = isOverride(item, colKey)
+        const current = sheetValues(item)[colKey]
+        const isChangedWeek = item.changedWeek === week
+        if (!entry.settled) {
+          if (!overridden && current === entry.afterUndo) {
+            next.set(key, { ...entry, settled: true, wasChangedWeek: isChangedWeek })
+            anyChanged = true
+          }
+        } else if (overridden || current !== entry.afterUndo || (entry.wasChangedWeek && !isChangedWeek)) {
+          next.delete(key)
+          anyChanged = true
+        }
+      }
+      return anyChanged ? next : old
+    })
+  }, [items, week])
   const onTabCell = useCallback((itemId: string, colKey: string, shift: boolean) => {
     const idx = viewConfig.editableKeys.indexOf(colKey)
     const nextKey = idx >= 0 ? viewConfig.editableKeys[idx + (shift ? -1 : 1)] : undefined
@@ -634,18 +768,39 @@ export const MatTable = memo(function MatTable({
     setActiveCell(nextKey ? { itemId, colKey: nextKey } : null)
   }, [viewConfig.editableKeys])
 
-  const failuresByItem = useMemo(() => {
-    const byItem = new Map<string, Map<string, CellFailure>>()
-    for (const [k, f] of failures) {
+  const failuresByItem = useMemo(() => groupByItemCell(failures), [failures])
+  const redoByItem = useMemo(() => {
+    if (redoByCell.size === 0) return EMPTY_ITEM_REDO
+    const byId = new Map(items.map((i) => [i.id, i]))
+    const byItem = new Map<string, Map<string, Scalar>>()
+    for (const [k, entry] of redoByCell) {
       const sep = k.indexOf('\0')
       const itemId = k.slice(0, sep)
-      const colKey = k.slice(sep + 1)
+      const colKey = k.slice(sep + 1) as CellKey
+      const item = byId.get(itemId)
+      if (!item) continue
+      if (entry.settled && (isOverride(item, colKey) || sheetValues(item)[colKey] !== entry.afterUndo || (entry.wasChangedWeek && item.changedWeek !== week))) {
+        continue
+      }
       let map = byItem.get(itemId)
       if (!map) { map = new Map(); byItem.set(itemId, map) }
-      map.set(colKey, f)
+      map.set(colKey, entry.value)
     }
     return byItem
-  }, [failures])
+  }, [redoByCell, items, week])
+  const logByItem = useMemo(() => {
+    if (!log?.length || !changed?.size) return null
+    const weekStartMs = Date.parse(`${week}T00:00:00+07:00`)
+    const byItem = new Map<string, MatLog[]>()
+    for (const entry of log) {
+      if (!changed.has(entry.itemId)) continue
+      if (Number.isFinite(weekStartMs) && !(Date.parse(entry.at) >= weekStartMs)) continue
+      let list = byItem.get(entry.itemId)
+      if (!list) { list = []; byItem.set(entry.itemId, list) }
+      list.push(entry)
+    }
+    return byItem
+  }, [log, changed, week])
 
   const sums = useMemo(() => computeSheetAverages(items, sheetValues), [items])
 
@@ -941,14 +1096,18 @@ export const MatTable = memo(function MatTable({
                 open={!collapsed.has(row.id)} onToggle={toggle}
                 hasPct={viewConfig.hasPct} colSpanMiddle={viewConfig.colSpanMiddle} colSpanAfter={viewConfig.colSpanAfter}
                 dataIndex={virtual ? index : undefined} measureRef={measureRef}/>
-            : <ItemRow key={row.id} item={row} columns={viewConfig.columns}
+            : <ItemRow key={row.id} item={row} week={week} columns={viewConfig.columns}
                 activeCol={activeCell?.itemId === row.id ? activeCell.colKey : null}
                 activeSeed={activeCell?.itemId === row.id ? activeCell.seed : undefined}
                 changedCols={changed?.get(row.id)}
+                itemLog={logByItem?.get(row.id)}
+                people={people}
                 rowFailures={failuresByItem.get(row.id)}
+                rowRedo={redoByItem.get(row.id)}
                 dataIndex={virtual ? index : undefined} measureRef={measureRef}
                 onCell={onCell} onRemark={onRemark} onPicture={openPicture} onOpenSource={onOpenSource}
-                onActivate={onActivate} onCloseCell={onCloseCell} onFailCell={onFailCell} onClearFailCell={onClearFailCell} onTabCell={onTabCell}
+                onActivate={onActivate} onCloseCell={onCloseCell} onFailCell={onFailCell} onClearFailCell={onClearFailCell}
+                onRecordRedo={onRecordRedo} onClearRedo={onClearRedo} onTabCell={onTabCell}
                 remarks={{
                   'pm-before': remarkOf(row.id, 'pm', before), 'pm-last': remarkOf(row.id, 'pm', last), 'pm-now': remarkOf(row.id, 'pm', week),
                   'purchase-before': remarkOf(row.id, 'purchase', before), 'purchase-last': remarkOf(row.id, 'purchase', last),

@@ -9,6 +9,7 @@ import { projectIcons, Tile, tint } from './WorkspaceUI'
 export function ProjectEditor({ project, workspace = 'personal', onClose }: { project?: ProjectSummary; workspace?: 'team' | 'personal'; onClose: () => void }) {
   const [draft, setDraft] = useState<ProjectSummary>(project ?? { id: '', name: '', workspace, description: '', color: 'blue', progress: 0, target: '', status: 'Planned' })
   const [error, setError] = useState('')
+  const [popContainer, setPopContainer] = useState<HTMLDivElement | null>(null)
   const update = (patch: Partial<ProjectSummary>) => setDraft({ ...draft, ...patch })
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -30,10 +31,10 @@ export function ProjectEditor({ project, workspace = 'personal', onClose }: { pr
             onClose()
           }}>
             <label>Project name<input autoFocus required maxLength={200} value={draft.name} onChange={(e) => update({ name: e.target.value })} /></label>
-            <label htmlFor="project-workspace">Workspace<GlassSelect id="project-workspace" value={draft.workspace ?? 'personal'} onChange={(e) => update({ workspace: e.target.value as 'team' | 'personal' })}><option value="team">Team Workspace</option><option value="personal">Personal Workspace</option></GlassSelect></label>
+            <label htmlFor="project-workspace">Workspace<GlassSelect id="project-workspace" value={draft.workspace ?? 'personal'} portalContainer={popContainer} onChange={(e) => update({ workspace: e.target.value as 'team' | 'personal' })}><option value="team">Team Workspace</option><option value="personal">Personal Workspace</option></GlassSelect></label>
             <label>Description<textarea rows={3} maxLength={2000} placeholder="What are you working toward?" value={draft.description} onChange={(e) => update({ description: e.target.value })} /></label>
             <div className="form-columns">
-              <label>Status<GlassSelect value={draft.status || 'Active'} onChange={(e) => update({ status: e.target.value as ProjectSummary['status'] })}>{['Planned', 'Active', 'On hold', 'Completed', 'Archived'].map((s) => <option key={s}>{s}</option>)}</GlassSelect></label>
+              <label>Status<GlassSelect value={draft.status || 'Active'} portalContainer={popContainer} onChange={(e) => update({ status: e.target.value as ProjectSummary['status'] })}>{['Planned', 'Active', 'On hold', 'Completed', 'Archived'].map((s) => <option key={s}>{s}</option>)}</GlassSelect></label>
               <label>Icon<input maxLength={12} placeholder="Project icon" value={draft.icon || ''} onChange={(e) => update({ icon: e.target.value })} /></label>
             </div>
             <fieldset className="project-colors"><legend>Project icon</legend><div className="project-icon-choices">{Object.keys(projectIcons).map((icon) => <button type="button" key={icon} className="ibtn" aria-label={`Use ${icon.replaceAll('-', ' ')} icon`} title={icon.replaceAll('-', ' ')} aria-pressed={(draft.icon || draft.id) === icon} onClick={() => update({ icon })}><Tile name={icon} color={draft.color} /></button>)}</div></fieldset>
@@ -45,6 +46,7 @@ export function ProjectEditor({ project, workspace = 'personal', onClose }: { pr
             {error && <p className="form-error small" role="alert">{error}</p>}
             <footer><Dialog.Close className="btn-secondary" type="button">Cancel</Dialog.Close><button className="btn-accent" type="submit">{project ? 'Save changes' : 'Create project'}</button></footer>
           </form>
+          <div ref={setPopContainer} className="mat-dialog-popovers"/>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

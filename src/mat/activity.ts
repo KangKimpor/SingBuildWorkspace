@@ -39,7 +39,6 @@ export const FIELD_NAMES: Partial<Record<string, string>> = {
   shd: 'approved SHD',
   onsite: 'on-site quantity',
   remaining: 'remaining quantity',
-  notYetPo: 'not yet ordered %',
   placed: 'placed order %',
   production: 'production %',
   waiting: 'waiting for shipment %',
@@ -257,6 +256,7 @@ export function describeLog(entry: MatLog, item?: MatItem | null): string {
 
   if (keys.length === 1) {
     const k = keys[0]!
+    if (k === 'notYetPo') return 'updated material'
     const val = d[k]
     const name = FIELD_NAMES[k] ?? k
     if (val === null || val === '') return `cleared ${name}`
@@ -300,7 +300,7 @@ export function logDiffs(entry: MatLog, item: MatItem): LogDiffRow[] {
 
   for (const k of keys) {
     if (k === 'batches' && beforeItem) continue
-    if (hasHighLevel && DERIVED_PCT_KEYS.has(k)) continue
+    if (k === 'notYetPo' || (hasHighLevel && DERIVED_PCT_KEYS.has(k))) continue
     const from = beforeItem && k in (before ?? {}) ? formatFieldValue(beforeItem, k) : null
     const to = formatFieldValue(afterItem, k)
     if (from !== null && from === to) continue
@@ -342,7 +342,7 @@ export function revertDiffs(entry: MatLog, item: MatItem, remarks: Record<string
 
   for (const k of keys) {
     if (k === 'batches') continue
-    if (hasHighLevel && DERIVED_PCT_KEYS.has(k)) continue
+    if (k === 'notYetPo' || (hasHighLevel && DERIVED_PCT_KEYS.has(k))) continue
     const now = formatFieldValue(item, k)
     const after = formatFieldValue(restored, k)
     if (now === after) continue

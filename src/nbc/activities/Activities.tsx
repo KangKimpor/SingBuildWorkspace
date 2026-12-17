@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronsDown, ChevronsUp, Maximize2, Minimize2, Search, X } from '@/components/icons'
 import { ChangedChip } from '@/components/ChangedChip'
+import { formatChangedWhen } from '@/components/ChangedDot'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import { useWorkspace } from '@/data'
 import type { Task } from '@/data'
@@ -54,6 +55,24 @@ function RoomHandlerLabel({ names }: { names: string[] }) {
 
 type Calculation = ReturnType<typeof calculate>
 interface Rollups { /** Live and start-of-week roll-ups, when the caller already has them (NbcProject does). */ live?: Calculation; before?: Calculation }
+
+function latestChange(items: NbcActivity[]) {
+  let bestAt = ''
+  let bestWho = ''
+  for (const item of items) {
+    const h = item.history.at(-1)
+    const at = h?.at ?? item.updatedAt ?? ''
+    const who = h?.handler || item.handler || (h?.editor && !h.editor.includes('@') && h.editor.length < 30 ? h.editor : '')
+    if ((at && at > bestAt) || (!bestAt && who && !bestWho)) {
+      if (at) bestAt = at
+      if (who) bestWho = who
+    }
+  }
+  return {
+    who: bestWho || undefined,
+    when: bestAt ? formatChangedWhen(bestAt) : undefined,
+  }
+}
 
 function ActivityTable({ projectId, activities, baseline, controls, rollups }: { projectId: string; activities: NbcActivity[]; baseline: Map<string, number>; controls?: ReactNode; rollups?: Rollups }) {
   const [params, setParams] = useSearchParams(), [query, setQuery] = useState(''), [changed, setChanged] = useState(false)
@@ -199,12 +218,13 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
     </div>
     {syncKind !== 'saved' && pending.size > 0 && <p className="small muted" role="status">{syncKind === 'error' ? <>Save failed · <button className="text-link" onClick={() => void syncWorkspace(false)}>Retry</button></> : `Pending sync · ${pending.size}`}</p>}
     {roomMode && floor
-      ? <RoomMatrix floor={floor} rows={roomRows} marks={changed} rowSignature={(row) => { let sig = ''; for (const [room, l] of row.cells) { const co = row.co.get(room), halves = co ? [l, co] : [l]; sig += `|${halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12) ? 'c' : ''}` } return sig }} caption={`${floor.root.name} activities by room`} collapsed={collapsed} onToggle={toggle} progress={live.progress} previous={before.progress}
+      ? <RoomMatrix floor={floor} rows={roomRows} rowSignature={(row) => { let sig = ''; for (const [room, l] of row.cells) { const co = row.co.get(room), halves = co ? [l, co] : [l]; sig += `|${halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12) ? 'c' : ''}` } return sig }} caption={`${floor.root.name} activities by room`} collapsed={collapsed} onToggle={toggle} progress={live.progress} previous={before.progress}
           cell={(l, _row, co) => percent(co ? (l.progress + co.progress) / 2 : l.progress, 0)}
           cellAttrs={(l, co) => {
-            const halves = co ? [l, co] : [l], moved = changed && halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12)
+            const halves = co ? [l, co] : [l], moved = halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12)
             const prev = moved ? percent(co ? ((before.progress.get(l.id) ?? l.progress) + (before.progress.get(co.id) ?? co.progress)) / 2 : (before.progress.get(l.id) ?? l.progress), 0) : undefined
-            return { 'data-changed': moved ? 'true' : undefined, 'data-prev': prev, 'data-done': halves.every((h) => h.progress === 1) ? 'true' : undefined }
+            const info = moved ? latestChange(halves) : undefined
+            return { 'data-changed': moved ? 'true' : undefined, 'data-prev': prev, 'data-who': info?.who, 'data-when': info?.when, 'data-done': halves.every((h) => h.progress === 1) ? 'true' : undefined }
           }}
           extra={[{ header: 'Handler', cell: (row) => {
             const names = [...new Set(row.leaves.map((l) => l.handler || 'Unassigned'))]
@@ -216,10 +236,14 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
           previous={(a) => before.progress.get(a.id) ?? 0}
           current={(row) => percent(row.progress)}
           remark={({ activity: a }) => <span className="muted">{a.remark || '—'}</span>}
-          rowAttrs={({ activity: a }) => ({ 'data-changed': changed && a.editable && Math.abs((live.progress.get(a.id) ?? 0) - (before.progress.get(a.id) ?? 0)) > 1e-12 ? 'true' : undefined })}
+          rowAttrs={({ activity: a }) => {
+            const isChanged = a.editable && Math.abs((live.progress.get(a.id) ?? 0) - (before.progress.get(a.id) ?? 0)) > 1e-12
+            const info = isChanged ? latestChange([a]) : undefined
+            return { 'data-changed': isChanged ? 'true' : undefined, 'data-who': info?.who, 'data-when': info?.when }
+          }}
           nameSuffix={openTasksByActivity ? ({ activity: a }) => { const open = openTasksByActivity.get(a.id) ?? 0; if (!open) return null; const label = `${open} issue${open > 1 ? 's' : ''}`; return issuesEnabled ? <Link className="nbc-pill" data-status="Issue" to={`/projects-progress/${projectId}/issues?wbs=${encodeURIComponent(a.wbs)}`} aria-label={`${open} open issues for ${a.wbs}`}>{label}</Link> : <span className="nbc-pill" data-status="Issue">{label}</span> } : undefined}
           extra={[{ header: 'Handler', cell: ({ activity: a }) => <><HandlerLabel a={a} groupHandlers={groupHandlers}/>{pending.has(a.id) && <span className="small muted"> · pending</span>}</> }]}/>}
-    {(roomMode ? !!floor && roomTaskCount > 0 : rows.length > 0) && <TableFooter triangle={roomMode} count={roomMode ? roomTaskCount : wbsLeafCount} legend={roomMode ? (changed ? ['changed', 'na'] : ['na']) : (changed ? ['changed'] : [])}/>}
+    {(roomMode ? !!floor && roomTaskCount > 0 : rows.length > 0) && <TableFooter triangle={roomMode} count={roomMode ? roomTaskCount : wbsLeafCount} legend={roomMode ? (movedCount > 0 || changed ? ['changed', 'na'] : ['na']) : (movedCount > 0 || changed ? ['changed'] : [])}/>}
   </section>
 }
 

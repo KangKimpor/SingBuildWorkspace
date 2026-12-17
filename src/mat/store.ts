@@ -6,7 +6,6 @@ import type { MatLogNet, MatPackage, MatSaved, NewMatItemInput, NewMatSectionInp
 import { devDataset } from './devData'
 import { createQueueOpId, hasLocalMatRef, isNavigatorOnline, isOfflineOrNetworkError, matQueueStore, resetMatQueueForTests } from './offlineQueue'
 import type { QueuedMatOp } from './offlineQueue'
-import { systemKeysOf } from './stage'
 import { remarkKey } from './types'
 import type { FieldKey, FieldValue, MatEdits, MatItem, MatLog, Pkg, Sheet, Team } from './types'
 
@@ -268,100 +267,6 @@ function isEmptyDelta(base: MatState | null, loaded: MatPackage): boolean {
   }
   return true
 }
-const sameFieldVal = (a: unknown, b: unknown) => a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
-
-/**
- * Classifies keys in a `fields` log entry into automated status-change side effects vs direct handler edits,
- * so reloads from `kw_mat_load` can distinguish system-written overrides from manual Sheet edits without a DB schema change.
- */
-function classifyLogDetail(detail: Record<string, unknown>): { system: Set<FieldKey>; manual: Set<FieldKey> } {
-  const system = new Set<FieldKey>()
-  const manual = new Set<FieldKey>()
-  if (detail._created) return { system, manual }
-  const keys = Object.keys(detail) as FieldKey[]
-  if ('batches' in detail || (('production' in detail || 'waiting' in detail || 'shipping' in detail) && keys.length > 1)) {
-    for (const k of keys) system.add(k)
-    return { system, manual }
-  }
-  if ('msStatus' in detail && ('msActual' in detail || 'msApproved' in detail)) {
-    if ('msActual' in detail && 'msApproved' in detail) {
-      for (const k of keys) system.add(k)
-    } else {
-      for (const k of keys) {
-        if (k === 'msStatus' || detail[k] === '' || detail[k] === null) system.add(k)
-        else manual.add(k)
-      }
-    }
-    return { system, manual }
-  }
-  if ('poActual' in detail && 'po' in detail && !('onsite' in detail) && keys.length === 2) {
-    system.add('poActual')
-    system.add('po')
-    return { system, manual }
-  }
-  if ('onsite' in detail && ('arrActual' in detail || 'poActual' in detail || 'po' in detail)) {
-    for (const k of keys) {
-      if (k === 'onsite') manual.add(k)
-      else system.add(k)
-    }
-    return { system, manual }
-  }
-  for (const k of keys) manual.add(k)
-  return { system, manual }
-}
-
-function recoverEditOrigins(items: MatItem[], baseItems: readonly MatItem[] | undefined, log: readonly MatLog[]): MatItem[] {
-  const baseById = new Map(baseItems?.map((i) => [i.id, i]))
-  const logByItem = new Map<string, MatLog[]>()
-  for (const l of log) {
-    if (l.kind !== 'fields' || l.detail._created) continue
-    const list = logByItem.get(l.itemId) ?? []
-    list.push(l)
-    logByItem.set(l.itemId, list)
-  }
-  let changed = false
-  const next = items.map((item) => {
-    if (item.kind !== 'item') return item
-    const edits = item.edits as Record<string, FieldValue | undefined>
-    const editKeys = Object.keys(edits) as FieldKey[]
-    const baseItem = baseById.get(item.id)
-    if (editKeys.length === 0) {
-      if (item.systemEdits || item.manualEdits) {
-        changed = true
-        return { ...item, systemEdits: undefined, manualEdits: undefined }
-      }
-      return item
-    }
-    const sys: Record<string, FieldValue | undefined> = {}
-    const man: Partial<Record<FieldKey, true>> = {}
-    const srcSys = (item.systemEdits ?? baseItem?.systemEdits) as Record<string, FieldValue | undefined> | undefined
-    const srcMan = item.manualEdits ?? baseItem?.manualEdits
-    for (const k of editKeys) {
-      if (srcSys && k in srcSys && sameFieldVal(edits[k], srcSys[k])) sys[k] = srcSys[k]
-      if (srcMan?.[k]) man[k] = true
-    }
-    const entries = logByItem.get(item.id)
-    if (entries) {
-      const oldestFirst = [...entries].sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id)
-      for (const entry of oldestFirst) {
-        const cls = classifyLogDetail(entry.detail)
-        for (const [rawKey, rawVal] of Object.entries(entry.detail)) {
-          const k = rawKey as FieldKey
-          if (!(k in edits) || !sameFieldVal(edits[k], rawVal)) continue
-          if (cls.system.has(k)) { sys[k] = edits[k]; delete man[k] }
-          else if (cls.manual.has(k)) { delete sys[k]; man[k] = true }
-        }
-      }
-    }
-    const nextSys = Object.keys(sys).length ? (sys as Partial<Record<FieldKey, FieldValue>>) : undefined
-    const nextMan = Object.keys(man).length ? man : undefined
-    if (sameFieldVal(item.systemEdits, nextSys) && sameFieldVal(item.manualEdits, nextMan)) return item
-    changed = true
-    return { ...item, systemEdits: nextSys, manualEdits: nextMan }
-  })
-  return changed ? next : items
-}
-
 function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
   const sameWeek = !!base && base.week === loaded.week
   let remarks = base?.remarks ?? {}
@@ -380,7 +285,7 @@ function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
   }
   // Activity is kept for two weeks (D-80); the server deletes older rows, and a saved state drops them here.
   const since = new Date(Date.parse(loaded.now) - LOG_DAYS * 864e5).toISOString()
-  const mergedItems = base && loaded.items.length === 0 ? base.items : mergeItems(base?.items ?? [], loaded.items)
+  const items = base && loaded.items.length === 0 ? base.items : mergeItems(base?.items ?? [], loaded.items)
   const baseLog = base?.log ?? []
   const liveIds = loaded.logIds ? new Set(loaded.logIds) : null
   const logUnchanged = (!loaded.log || loaded.log.length === 0)
@@ -388,7 +293,6 @@ function applyLoad(base: MatState | null, loaded: MatPackage): MatState {
   const log = logUnchanged
     ? baseLog
     : mergeLog(baseLog, loaded.log ?? []).filter((l) => l.at > since && (!liveIds || liveIds.has(l.id)))
-  const items = recoverEditOrigins(mergedItems, base?.items, log)
   const people = base && Object.keys(loaded.people ?? {}).length === 0 ? base.people : { ...base?.people, ...loaded.people }
   return withoutRows({ week: loaded.week, items, remarks, syncedAt: loaded.now, remarkBy, log, people }, loaded.removed ?? [])
 }
@@ -442,53 +346,19 @@ function withNet(state: MatState, net: MatLogNet): MatState {
     }),
   }
 }
-function withFields(
-  state: MatState,
-  id: string,
-  patch: Partial<Record<FieldKey, FieldValue | undefined>>,
-  sysKeys?: ReadonlySet<FieldKey>,
-  restoreOrigins?: { systemEdits?: Partial<Record<FieldKey, FieldValue>>; manualEdits?: Partial<Record<FieldKey, true>> },
-): MatState {
-  const effectiveSys = sysKeys ?? systemKeysOf(patch as Partial<Record<FieldKey, FieldValue>>)
+function withFields(state: MatState, id: string, patch: Partial<Record<FieldKey, FieldValue | undefined>>): MatState {
   return {
     ...state,
     items: state.items.map((item) => {
       if (item.id !== id) return item
       const edits: Record<string, FieldValue | undefined> = { ...item.edits }
-      const systemEdits: Record<string, FieldValue | undefined> = { ...item.systemEdits }
-      const manualEdits: Partial<Record<FieldKey, true>> = { ...item.manualEdits }
       for (const [key, value] of Object.entries(patch) as [FieldKey, FieldValue | undefined][]) {
-        if (value === null || value === undefined) {
-          delete edits[key]
-          delete systemEdits[key]
-          delete manualEdits[key]
-        } else {
-          edits[key] = value
-          if (restoreOrigins) {
-            if (restoreOrigins.systemEdits && key in restoreOrigins.systemEdits) systemEdits[key] = restoreOrigins.systemEdits[key]
-            else delete systemEdits[key]
-            if (restoreOrigins.manualEdits?.[key]) manualEdits[key] = true
-            else delete manualEdits[key]
-          } else if (effectiveSys?.has(key)) {
-            systemEdits[key] = value
-            delete manualEdits[key]
-          } else {
-            delete systemEdits[key]
-            manualEdits[key] = true
-          }
-        }
+        if (value === null || value === undefined) delete edits[key]
+        else edits[key] = value
       }
       // As on the server: the first edit of a week keeps the edits it replaces as that week's baseline.
       const weekEdits = item.changedWeek === state.week ? item.weekEdits : item.edits
-      return {
-        ...item,
-        edits: edits as MatEdits,
-        systemEdits: Object.keys(systemEdits).length ? (systemEdits as Partial<Record<FieldKey, FieldValue>>) : undefined,
-        manualEdits: Object.keys(manualEdits).length ? manualEdits : undefined,
-        changedWeek: state.week,
-        weekEdits,
-        updatedAt: new Date().toISOString(),
-      }
+      return { ...item, edits: edits as MatEdits, changedWeek: state.week, weekEdits, updatedAt: new Date().toISOString() }
     }),
   }
 }
@@ -828,35 +698,18 @@ export function useMat(pkg: Pkg) {
   }, [pkg, commit, loaded, inOrder, refresh, enqueueOp, flushQueue])
 
   const itemOf = useCallback((id: string) => loaded().items.find((i) => i.id === id), [loaded])
-  const fieldPart = useCallback((
-    id: string,
-    key: FieldKey,
-    value: FieldValue | undefined,
-    before: FieldValue | undefined,
-    options?: { system?: boolean; beforeSystem?: FieldValue; beforeManual?: true },
-  ) => {
-    const sysSet = options?.system ? new Set<FieldKey>([key]) : undefined
-    const restoreOrigins = {
-      systemEdits: options?.beforeSystem !== undefined ? { [key]: options.beforeSystem } : undefined,
-      manualEdits: options?.beforeManual ? { [key]: true as const } : undefined,
-    }
-    return {
-      key: `cell:${id}:${key}`,
-      apply: (s: MatState) => withFields(s, id, { [key]: value }, sysSet),
-      restore: (s: MatState) => withFields(s, id, { [key]: before }, undefined, restoreOrigins),
-    }
-  }, [])
+  const fieldPart = useCallback((id: string, key: FieldKey, value: FieldValue | undefined, before: FieldValue | undefined) => ({
+    key: `cell:${id}:${key}`,
+    apply: (s: MatState) => withFields(s, id, { [key]: value }),
+    restore: (s: MatState) => withFields(s, id, { [key]: before }),
+  }), [])
   const editsOf = useCallback((id: string) => (itemOf(id)?.edits ?? {}) as Record<string, FieldValue | undefined>, [itemOf])
 
   const setCell = useCallback(async (id: string, cell: FieldKey, value: FieldValue) => {
-    const item = itemOf(id)
-    const edits = (item?.edits ?? {}) as Record<string, FieldValue | undefined>
+    const edits = editsOf(id)
     const out = await edit(
       id,
-      [fieldPart(id, cell, value, edits[cell], {
-        beforeSystem: item?.systemEdits?.[cell],
-        beforeManual: item?.manualEdits?.[cell],
-      })],
+      [fieldPart(id, cell, value, edits[cell])],
       () => saveCell(id, cell, value),
       () => ({ id: createQueueOpId(), pkg, itemId: id, kind: 'cell', cell, value, createdAt: new Date().toISOString() }),
     )
@@ -867,22 +720,16 @@ export function useMat(pkg: Pkg) {
       commit(next)
       if (live.current === pkg) scheduleWriteCache(pkg, next)
     }
-  }, [pkg, edit, fieldPart, itemOf, commit, loaded])
+  }, [pkg, edit, fieldPart, editsOf, commit, loaded])
 
   const setFields = useCallback(async (id: string, patch: Partial<Record<FieldKey, FieldValue>>) => {
     const keys = Object.keys(patch) as FieldKey[]
     if (keys.length === 0) return undefined
-    const item = itemOf(id)
-    const edits = (item?.edits ?? {}) as Record<string, FieldValue | undefined>
-    const sysKeys = systemKeysOf(patch)
+    const edits = editsOf(id)
     let uploadedRefs = new Map<string, string>()
     const out = await edit(
       id,
-      keys.map((k) => fieldPart(id, k, patch[k], edits[k], {
-        system: sysKeys?.has(k),
-        beforeSystem: item?.systemEdits?.[k],
-        beforeManual: item?.manualEdits?.[k],
-      })),
+      keys.map((k) => fieldPart(id, k, patch[k], edits[k])),
       async () => {
         const resolved = await resolvePatchImages(patch)
         uploadedRefs = resolved.replacements
@@ -900,7 +747,7 @@ export function useMat(pkg: Pkg) {
       if (live.current === pkg) scheduleWriteCache(pkg, next)
     }
     return saved?.log
-  }, [pkg, edit, fieldPart, itemOf, commit, loaded])
+  }, [pkg, edit, fieldPart, editsOf, commit, loaded])
 
   const setRemark = useCallback(async (id: string, team: Team, body: string) => {
     const week = loaded().week
@@ -947,12 +794,10 @@ export function useMat(pkg: Pkg) {
       const res = out.result
       if (res?.edits) {
         const cur = loaded()
-        const remainingLog = cur.log.filter((l) => l.id !== entry.id)
-        const updated = cur.items.map((item) => item.id === id ? { ...item, edits: res.edits!, updatedAt: res.updatedAt, systemEdits: undefined, manualEdits: undefined } : item)
         const next: MatState = {
           ...cur,
-          log: remainingLog,
-          items: recoverEditOrigins(updated, cur.items, remainingLog),
+          log: cur.log.filter((l) => l.id !== entry.id),
+          items: cur.items.map((item) => item.id === id ? { ...item, edits: res.edits!, updatedAt: res.updatedAt } : item),
         }
         commit(next)
         if (live.current === pkg) scheduleWriteCache(pkg, next)
@@ -981,7 +826,7 @@ export function useMat(pkg: Pkg) {
     const nowIso = new Date().toISOString()
     const items = cur.items.map((item) => {
       if (item.sheet !== sheet || item.kind !== 'item' || item.changedWeek !== cur.week) return item
-      return { ...item, edits: item.weekEdits ? { ...item.weekEdits } : {}, changedWeek: null, weekEdits: null, systemEdits: undefined, manualEdits: undefined, updatedAt: nowIso }
+      return { ...item, edits: item.weekEdits ? { ...item.weekEdits } : {}, changedWeek: null, weekEdits: null, updatedAt: nowIso }
     })
     const remarks = { ...cur.remarks }
     for (const key of Object.keys(remarks)) {
@@ -990,7 +835,7 @@ export function useMat(pkg: Pkg) {
       if (sheetItemIds.has(itemId)) remarks[key] = ''
     }
     const log = cur.log.filter((l) => !(sheetItemIds.has(l.itemId) && Date.parse(l.at) >= weekStartMs))
-    const next: MatState = { ...cur, items: recoverEditOrigins(items, undefined, log), remarks, log }
+    const next: MatState = { ...cur, items, remarks, log }
     commit(next)
     scheduleWriteCache(pkg, next)
     return res
@@ -1011,8 +856,6 @@ export function useMat(pkg: Pkg) {
         edits: nextEdits,
         changedWeek: item.changedWeek === cur.week ? null : item.changedWeek,
         weekEdits: item.changedWeek === cur.week ? null : item.weekEdits,
-        systemEdits: undefined,
-        manualEdits: undefined,
         updatedAt: nowIso,
       }
     })
@@ -1020,7 +863,7 @@ export function useMat(pkg: Pkg) {
     for (const key of Object.keys(remarks)) {
       if (key.startsWith(`${id}:`) && key.endsWith(`:${cur.week}`)) remarks[key] = ''
     }
-    const next: MatState = { ...cur, items: recoverEditOrigins(items, cur.items, log), remarks, log }
+    const next: MatState = { ...cur, items, remarks, log }
     commit(next)
     scheduleWriteCache(pkg, next)
     return res
