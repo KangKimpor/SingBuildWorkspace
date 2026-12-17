@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Check, ChevronRight, Cloud, Download, LockKeyhole, RefreshCw, Trash2 } from '@/components/icons'
+import { AlertCircle, Building2, Check, Cloud, Download, LockKeyhole, RefreshCw, Trash2 } from '@/components/icons'
 import { supabase } from '@/lib/supabase'
 import { useAccount } from '@/data/account'
 import { useWorkspace } from '@/data'
@@ -11,9 +11,9 @@ import { ALLOWED_EMAIL_DOMAIN } from '@/lib/emailDomain'
 // The sign-in card is the first screen a signed-out visitor sees, so its motion is plain CSS
 // (account-settings.css): the animation library then loads with the app instead of before the first paint (D-59).
 
-function GoogleMark() {
+function GoogleMark({ size = 18 }: { size?: number }) {
   return (
-    <svg className="google-mark-svg" width={18} height={18} viewBox="0 0 48 48" aria-hidden="true">
+    <svg className="google-mark-svg" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
       <path fill="#4285f4" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 0 1 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8.1 3.1l5.7-5.7A20 20 0 0 0 4 24a20 20 0 0 0 40 0c0-1.2-.1-2.4-.4-3.5Z"/>
       <path fill="#34a853" d="m6.3 33.8 6.6-5.1A12 12 0 0 0 24 36c3.1 0 5.9-1.2 8-3l6.2 5.2A20 20 0 0 1 6.3 33.8Z"/>
       <path fill="#fbbc05" d="m4 24 2.3 9.8 6.6-5.1A12 12 0 0 1 12 24c0-1.8.4-3.5 1.1-5L6.5 14A20 20 0 0 0 4 24Z"/>
@@ -98,7 +98,10 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
           <div className="account-profile-text">
             <h3>{name || 'You’re signed in'}</h3>
             <p>{session.user.email}</p>
-            <p className="account-profile-via">SingBuild workspace · Google account</p>
+            <ul className="account-profile-tags" aria-label="Account">
+              <li><Building2 size={12} strokeWidth={2.25} aria-hidden="true"/>SingBuild workspace</li>
+              <li><GoogleMark size={12}/>Google account</li>
+            </ul>
           </div>
         </section>
         {notice}
@@ -118,9 +121,8 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
               disabled={!!busy}
               onClick={() => void run('sync', () => import('@/data/sync').then((m) => m.syncWorkspace(true, true)))}
             >
-              <span className="account-item-icon" data-tone="indigo" aria-hidden="true"><RefreshCw size={15} strokeWidth={2.25}/></span>
+              <span className="account-item-icon" data-tone="indigo" data-busy={busy === 'sync' || undefined} aria-hidden="true"><RefreshCw size={15} strokeWidth={2.25}/></span>
               <span className="account-item-label">{busy === 'sync' ? 'Reconnecting…' : 'Reconnect now'}</span>
-              <ChevronRight className="account-item-chevron" size={16} aria-hidden="true"/>
             </button>
           </div>
           <p className="account-group-footer">Changes sync live across signed-in devices. Pending edits are kept for recovery.</p>
@@ -131,7 +133,6 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
             <button type="button" className="account-item account-item-action" onClick={backupWorkspace}>
               <span className="account-item-icon" data-tone="green" aria-hidden="true"><Download size={15} strokeWidth={2.25}/></span>
               <span className="account-item-label">Download workspace backup</span>
-              <ChevronRight className="account-item-chevron" size={16} aria-hidden="true"/>
             </button>
             <button
               type="button"
@@ -146,7 +147,6 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
               <span className="account-item-value">
                 {errorCount === 0 ? 'None' : `${errorCount} ${errorCount === 1 ? 'error' : 'errors'}`}
               </span>
-              <ChevronRight className="account-item-chevron" size={16} aria-hidden="true"/>
             </button>
             {errorCount > 0 && (
               <button
@@ -159,7 +159,6 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
               >
                 <span className="account-item-icon" data-tone="red" aria-hidden="true"><Trash2 size={15} strokeWidth={2.25}/></span>
                 <span className="account-item-label">Clear error log</span>
-                <ChevronRight className="account-item-chevron" size={16} aria-hidden="true"/>
               </button>
             )}
           </div>

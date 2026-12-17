@@ -18,6 +18,7 @@ import { codeOf, effectiveCol, effectiveMark, formatCol } from './formulas'
 import { HandlerSelect } from './HandlerSelect'
 import type { OnCell, OnFields, OnRemark } from './MatCells'
 import { MatItems } from './MatItems'
+import { MatLoading } from './MatLoading'
 import { MatSourcePanel } from './MatSourcePanel'
 import { MatSyncBanner } from './MatSyncBanner'
 import { WorkbookExportDialog } from './WorkbookExportDialog'
@@ -48,9 +49,6 @@ const MEP_OMIT: ReadonlySet<string> = new Set(['pic'])
 /** The workbook legend (W1:W3): green, beige and yellow rows. */
 const MARKS: Record<Mark, string> = MARK_LABELS
 
-function Skeleton() {
-  return <div className="page"><div className="skeleton" style={{ height: 48 }}/><span className="sr-only" role="status">Opening the material list…</span></div>
-}
 
 /** A project's Material List tab: signed-in staff. Anyone else sees the ordinary Not found page. */
 export default function MaterialTracker({ pkg, actionsSlot }: { pkg: Pkg; actionsSlot?: HTMLElement | null }) {
@@ -62,9 +60,9 @@ export default function MaterialTracker({ pkg, actionsSlot }: { pkg: Pkg; action
     fetchAccess().then((ok) => { if (live) setAccess(ok) }, () => { if (live) setAccess(false) })
     return () => { live = false }
   }, [access])
-  if (access === null) return <Skeleton/>
+  if (access === null) return <MatLoading compact={phone}/>
   if (!access) return <NotFound/>
-  if (phone) return <Suspense fallback={<Skeleton/>}><PhoneMaterials pkg={pkg}/></Suspense>
+  if (phone) return <Suspense fallback={<MatLoading compact/>}><PhoneMaterials pkg={pkg}/></Suspense>
   return <MaterialList pkg={pkg} actionsSlot={actionsSlot}/>
 }
 
@@ -128,10 +126,7 @@ function MaterialList({ pkg, actionsSlot }: { pkg: Pkg; actionsSlot?: HTMLElemen
     body = error
       ? <p className="mat-error" role="alert">Could not load the material list. {error}{' '}
         <button type="button" className="text-link" onClick={() => void refresh()}>Try again</button></p>
-      : <div className="mat-loading" aria-hidden="true">
-          <div className="skeleton mat-skeleton-bar"/>
-          <div className="skeleton mat-skeleton"/>
-        </div>
+      : <MatLoading/>
   } else if (deferredView !== 'sheet') {
     body = <ItemsView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state} view={deferredView}
       expanded={expanded} onToggleExpand={toggleExpand} onFields={setFields} onRemark={setRemark}

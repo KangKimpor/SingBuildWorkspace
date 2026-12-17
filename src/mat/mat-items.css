@@ -1171,8 +1171,13 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-ph-byline .mi-who { padding: 3px 6px 3px 3px; margin: -3px 0 -3px -3px; border-radius: 999px; }
 .mi-ph-byline .mi-av { width: 20px; height: 20px; font-size: 9.5px; }
 .mi-ph-byline .mi-ph-meta { margin: 0; }
-.mi-ph-stages { gap: 10px; align-items: stretch; }
-.mi-panel .mi-ph-stage { padding: 11px 13px 12px; border-radius: 14px; gap: 7px; }
+.mi-ph-stages { gap: 8px; align-items: stretch; }
+/* Compact status cards: small label over a 24px pill, matching the batch rows. */
+.mi-panel .mi-ph-stage { padding: 7px 10px 8px; border-radius: 12px; gap: 4px; }
+.mi-panel .mi-ph-stage .mi-ph-k { font-size: 10px; }
+.mi-ph-stage > .mi-stage { height: 24px; --r: 7px; gap: 4px; padding: 0 9px 0 5px; font-size: 12px; }
+.mi-ph-stage > .mi-stage .mi-sicon { width: 16px; height: 16px; }
+.mi-panel .mi-ph-batches .mi-ph-blist { gap: 3px; }
 
 /* Uniform section rhythm inside Detail Panel body. */
 .mi-pbody { padding: 0 20px 28px; }

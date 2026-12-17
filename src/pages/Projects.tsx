@@ -10,6 +10,7 @@ import { projectHome } from '@/nbc/companyProject'
 import { useMediaQuery } from '@/lib/media'
 import { usePhone } from '@/shell/usePhone'
 import { useShallow } from 'zustand/react/shallow'
+import { MatLoading } from '@/mat/MatLoading'
 const NbcProject = lazy(() => import('@/nbc/NbcProject'))
 const PhoneProjects = lazy(() => import('@/nbc/mobile/PhoneProjects'))
 const TaskTable = lazy(() => import('@/components/TaskTable').then((m) => ({ default: m.TaskTable })))
@@ -165,6 +166,6 @@ export default function Projects({ progressSection = false }: { progressSection?
         <Link to="/projects">All projects</Link>
       </div>
     )
-  if (project.nbcBp03) return <Suspense fallback={<p className="quiet-empty">Loading project progress…</p>}><NbcProject key={`${scope}:${project.id}`} project={project} view={view} /></Suspense>
+  if (project.nbcBp03) return <Suspense fallback={view === 'materials' ? <div className="workspace-surface project-page"><MatLoading/></div> : <p className="quiet-empty">Loading project progress…</p>}><NbcProject key={`${scope}:${project.id}`} project={project} view={view} /></Suspense>
   return <StandardProjectView project={project} view={view} />
 }

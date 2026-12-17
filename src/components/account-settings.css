@@ -155,7 +155,9 @@
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: linear-gradient(180deg, #a6abb6, #858a95);
+  /* The person's own tile, in the app's accent, with a soft top light so it reads as a raised disc. */
+  background: linear-gradient(160deg, #4f9bff, #0a66e0 72%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(10 102 224 / 0.22);
   color: #fff;
   font-size: 27px;
   font-weight: 600;
@@ -180,11 +182,29 @@
   color: var(--acct-muted);
   overflow-wrap: anywhere;
 }
-.account-profile-text .account-profile-via {
-  margin-top: 3px;
-  font-size: 12.5px;
-  line-height: 17px;
+.account-profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
 }
+.account-profile-tags li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px 0 7px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 1px rgb(0 0 0 / 0.04);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--acct-muted);
+  white-space: nowrap;
+}
+.account-profile-tags svg { flex: none; }
 .account-group-label {
   margin: 0 0 7px;
   padding: 0 16px;
@@ -250,16 +270,13 @@
 .account-item-icon[data-tone='green'] { background: #28a745; }
 .account-item-icon[data-tone='orange'] { background: #ff9500; }
 .account-item-icon[data-tone='red'] { background: #ff3b30; }
-.account-item-chevron {
-  flex: none;
-  margin: 0 -4px 0 -4px;
-  color: #b6b6bc;
-}
+.account-item-icon[data-busy] svg { animation: spin 900ms linear infinite; }
 .account-item-label {
   flex: 1 1 auto;
   min-width: 0;
 }
 .account-item-value {
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -277,6 +294,8 @@
   background: #34c759;
 }
 .account-sync-status[data-tone='busy'] .account-sync-dot { background: #007aff; }
+.account-sync-status[data-tone='busy'] .account-sync-dot { animation: account-dot-pulse 1.2s ease-in-out infinite; }
+@keyframes account-dot-pulse { 50% { opacity: 0.35; } }
 .account-sync-status[data-tone='warn'] .account-sync-dot { background: #ff9f0a; }
 .account-sync-status[data-tone='error'] { color: var(--danger-text); }
 .account-sync-status[data-tone='error'] .account-sync-dot { background: #ff3b30; }
@@ -341,6 +360,7 @@ button.account-item:disabled {
   .account-item { min-height: 50px; }
   .account-profile { padding: 16px; gap: 14px; }
   .account-avatar { width: 56px; height: 56px; font-size: 24px; }
+  .account-profile { align-items: flex-start; }
 }
 @media (hover: hover) and (pointer: fine) {
   .account-google:hover {

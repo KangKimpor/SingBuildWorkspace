@@ -1,0 +1,44 @@
+/* Material list loading skeleton (MatLoading). One sweep shared by every bone: the gradient is fixed to the viewport,
+   so the highlight passes across the whole list at once instead of each bar pulsing on its own. It fades in after a
+   short delay, so a fast load never flashes a skeleton. */
+.mat-load {
+  --bone: rgb(118 118 128 / 0.16);
+  --bone-hi: rgb(118 118 128 / 0.06);
+  padding-block: 4px 24px;
+  animation: mat-load-in 240ms ease-out 120ms both;
+}
+.mat-load-body { display: grid; gap: 14px; }
+.mat-load-bone {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(100deg, var(--bone) 40%, var(--bone-hi) 50%, var(--bone) 60%) fixed;
+  background-size: 200vw 100%;
+  animation: mat-load-sweep 1.5s linear infinite;
+}
+.mat-load-toolbar { display: flex; align-items: center; gap: 8px; }
+.mat-load-toolbar .mat-load-bone { height: 32px; border-radius: 10px; }
+.mat-load-bone[data-w='search'] { width: min(280px, 46%); }
+.mat-load-bone[data-w='chip'] { width: 84px; }
+.mat-load-card { display: grid; padding: 6px 16px; border-radius: 16px; background: rgb(118 118 128 / 0.05); }
+.mat-load-head { display: flex; align-items: center; gap: 10px; height: 44px; }
+.mat-load-bone[data-w='title'] { width: 180px; height: 14px; }
+.mat-load-bone[data-w='count'] { width: 40px; }
+.mat-load-row { display: flex; align-items: center; gap: 14px; height: 48px; border-top: 1px solid rgb(60 60 67 / 0.08); }
+.mat-load-bone[data-w='code'] { flex: none; width: 52px; }
+.mat-load-text { flex: 0 1 auto; min-width: 60px; max-width: 46%; margin-inline-end: auto; }
+.mat-load-bone[data-w='pill'] { flex: none; width: 96px; height: 22px; border-radius: 7px; }
+.mat-load-row .mat-load-bone[data-w='pill'] + .mat-load-bone[data-w='pill'] { width: 72px; }
+
+.mat-load[data-compact] .mat-load-bone[data-w='chip'] { display: none; }
+.mat-load[data-compact] .mat-load-bone[data-w='search'] { width: 100%; }
+.mat-load[data-compact] .mat-load-card { padding: 4px 12px; }
+.mat-load[data-compact] .mat-load-row .mat-load-bone[data-w='pill'] + .mat-load-bone[data-w='pill'] { display: none; }
+.mat-load[data-compact] .mat-load-text { max-width: none; }
+
+@keyframes mat-load-sweep { from { background-position: 100vw 0; } to { background-position: -100vw 0; } }
+@keyframes mat-load-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .mat-load-bone { animation: none; background: var(--bone); }
+  .mat-load { animation: none; }
+}

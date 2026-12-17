@@ -38,6 +38,7 @@ import type { ProcStage, StageId, SubStage } from './stage'
 import { remarkKey, useMat } from './store'
 import type { FieldKey, FieldValue, ImageSet, MatItem, Pkg, Sheet, Team } from './types'
 import { MARK_LABELS } from './types'
+import { MatLoading } from './MatLoading'
 
 type Tab = Extract<Sheet, 'id' | 'mep'>
 type QuickFilter = 'all' | 'late' | 'review' | 'changed'
@@ -643,10 +644,7 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
             <button type="button" className="text-link" onClick={() => void refresh()}>Try again</button>
           </p>
         ) : (
-          <div className="mat-loading" aria-hidden="true">
-            <div className="skeleton mat-skeleton-bar" />
-            <div className="skeleton mat-skeleton" />
-          </div>
+          <MatLoading compact />
         )}
       </section>
     )

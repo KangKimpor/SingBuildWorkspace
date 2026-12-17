@@ -44,6 +44,9 @@ body {
 .icon-tile.icon-tile-brand { overflow: hidden; background: #fff !important; border: 1px solid var(--border-subtle); box-shadow: none; }
 .icon-tile.icon-tile-brand { padding: 1px; }
 .icon-tile.icon-tile-brand img { width: 100%; height: 100%; object-fit: contain; }
+/* A building rendering fills its tile edge to edge. */
+.icon-tile.icon-tile-brand[data-photo] { padding: 0; }
+.icon-tile.icon-tile-brand[data-photo] img { object-fit: cover; border-radius: inherit; }
 .nav-item .icon-tile svg {
   width: var(--space-16);
   height: var(--space-16);

@@ -4,7 +4,7 @@ import Trend from './Trend'
 
 const summary = { projectId: 'nbc-bp03', previous: .1, contributions: {}, updatedAt: '' }
 
-test('actual points come only from confirmed summaries in week order, drawn against the plan, with a table view', () => {
+test('actual points come only from confirmed summaries in week order, newest week first in the table, drawn against the plan, with a table view', () => {
   render(<Trend today="2026-10-28" summaries={[
     { ...summary, id: 'later', weekStart: '2026-10-25', overall: .4 },
     { ...summary, id: 'earlier', weekStart: '2026-10-18', overall: .2 },
@@ -16,7 +16,7 @@ test('actual points come only from confirmed summaries in week order, drawn agai
   expect(chart.textContent).toContain('Deadline 28 Feb 2027')
   fireEvent.click(screen.getByRole('button', { name: 'Table' }))
   expect(screen.getByRole('button', { name: 'Table' }).getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['18 Oct – 24 Oct50.17%20.00%+10.00%', '25 Oct – 31 Oct51.07%40.00%+30.00%'])
+  expect(screen.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['25 Oct – 31 Oct51.07%40.00%+30.00%', '18 Oct – 24 Oct50.17%20.00%+10.00%'])
 })
 
 test('hovering a past week shows its percentage, change and planned progress', () => {
@@ -34,6 +34,21 @@ test('hovering a past week shows its percentage, change and planned progress', (
   expect(tip.textContent).toContain('18 Oct – 24 Oct')
   expect(tip.textContent).toContain('20.00%')
   expect(tip.textContent).toContain('Plan 50.17%')
+  fireEvent.mouseLeave(plot)
+  expect(plot.querySelector('.nbc-trend-tip')).toBeNull()
+})
+
+test('hovering the planned line away from actual weeks shows the planned progress for that week', () => {
+  render(<Trend today="2026-10-28" summaries={[]}/>)
+  const plot = document.querySelector('.nbc-trend-plot') as HTMLElement
+  const hit = plot.querySelector('.nbc-trend-plan-hit') as SVGRectElement
+  // jsdom lays nothing out: the svg sits at 0, so clientX is the chart x. The default width is 880.
+  const x = Number(hit.getAttribute('x')) + Number(hit.getAttribute('width')) / 2
+  fireEvent.mouseMove(hit, { clientX: x })
+  const tip = plot.querySelector('.nbc-trend-tip') as HTMLElement
+  expect(tip).not.toBeNull()
+  expect(tip.textContent).toMatch(/Planned/)
+  expect(tip.textContent).toMatch(/\d+\.\d{2}%/)
   fireEvent.mouseLeave(plot)
   expect(plot.querySelector('.nbc-trend-tip')).toBeNull()
 })

@@ -97,9 +97,6 @@ html[data-mat] .canvas { padding-block: 0; }
 
 .mat-error { margin: 0; padding-block: var(--space-12); font-size: var(--fs-small); color: var(--danger-text); }
 .mat-empty-scroll { display: grid; place-items: center; }
-.mat-skeleton { height: 240px; }
-.mat-loading { display: grid; gap: var(--space-8); }
-.mat-skeleton-bar { height: 32px; width: min(520px, 100%); }
 
 .mat-toolbar-actions { display: inline-flex; align-items: center; gap: var(--space-8); margin-inline-start: auto; flex: none; }
 .mat-key-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4) var(--space-16); font-size: 12px; color: var(--pp-ink-2); font-variant-numeric: tabular-nums; }

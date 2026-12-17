@@ -20,6 +20,7 @@ import { aliases } from './views'
 import { usePhone } from '@/shell/usePhone'
 import { materialPackage } from '@/mat/types'
 import type { Pkg } from '@/mat/types'
+import { MatLoading } from '@/mat/MatLoading'
 import { hasProgress } from './companyProject'
 
 const EMPTY_ACTIVITIES: NbcActivity[] = [], EMPTY_SUBMISSIONS: NbcSubmission[] = [], EMPTY_SUMMARIES: NbcWeekSummary[] = []
@@ -76,7 +77,7 @@ function NbcMaterialsContent({ project, view, current, tabs, phone, pkg }: {
   pkg: Pkg
 }) {
   const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null)
-  const body = <Suspense fallback={<p className="quiet-empty" role="status">Opening the material list…</p>}>
+  const body = <Suspense fallback={<MatLoading compact={phone}/>}>
     <MaterialTracker pkg={pkg} actionsSlot={phone ? undefined : actionsSlot}/>
   </Suspense>
   // The material list shares the project frame (header, project tabs, padding) with the other views; its own
