@@ -176,6 +176,15 @@ export function SiteProgress({
       .filter((c) => c.subgroups.length > 0 || c.activities.length > 0)
   }, [selectedFloor, q, onlyChanged])
 
+  const visibleLeafCount = useMemo(() => {
+    let count = 0
+    for (const c of filteredCategories) {
+      count += c.activities.length
+      for (const s of c.subgroups) count += s.activities.length
+    }
+    return count
+  }, [filteredCategories])
+
   const allGroupIds = useMemo(() => {
     if (!selectedFloor) return []
     const ids: string[] = []
@@ -203,7 +212,11 @@ export function SiteProgress({
   if (!selectedFloor) return null
 
   return (
-    <section className="nbc-activities site-view" aria-label="Site progress by floor">
+    <section
+      className="nbc-activities site-view site-progress-page"
+      data-expanded={expanded || undefined}
+      aria-label="Site progress by floor"
+    >
       {/* Toolbar: Floor picker row + Filter/action row (D-148 recipe) */}
       <div className="nbc-filters">
         <div className="nbc-floor-row">
@@ -217,11 +230,11 @@ export function SiteProgress({
                   aria-pressed={active}
                   onClick={() => pickFloor(fl.id)}
                 >
-                  <span className="site-floor-tab">
-                    <span>{fl.sheetName}</span>
-                    <span className="site-floor-tab-pct">{fl.tbc ? 'TBC' : percent(fl.curr, 1)}</span>
-                    {fl.changedCount > 0 && <span className="site-floor-tab-dot" title={`${fl.changedCount} changed this week`} />}
-                  </span>
+                  <span>{fl.sheetName}</span>
+                  <span className="nbc-count">{fl.tbc ? 'TBC' : percent(fl.curr, 1)}</span>
+                  {fl.changedCount > 0 && (
+                    <span className="nbc-seg-chg" title={`${fl.changedCount} changed this week`} />
+                  )}
                 </button>
               )
             })}
@@ -252,7 +265,7 @@ export function SiteProgress({
           />
 
           {(query || onlyChanged) && (
-            <button type="button" className="nbc-chip" onClick={() => { setQuery(''); setOnlyChanged(false) }}>
+            <button type="button" className="text-link" onClick={() => { setQuery(''); setOnlyChanged(false) }}>
               Clear filters
             </button>
           )}
@@ -270,7 +283,7 @@ export function SiteProgress({
             </button>
             <button
               type="button"
-              className="nbc-chip"
+              className="ibtn"
               title="Collapse all categories"
               aria-label="Collapse all categories"
               onClick={() => setCollapsed(new Set(allGroupIds))}
@@ -279,7 +292,7 @@ export function SiteProgress({
             </button>
             <button
               type="button"
-              className="nbc-chip"
+              className="ibtn"
               title="Expand all categories"
               aria-label="Expand all categories"
               onClick={() => setCollapsed(new Set())}
@@ -290,42 +303,64 @@ export function SiteProgress({
         </div>
       </div>
 
-      {/* Floor summary banner */}
-      <div className="site-floor-bar">
-        <div className="site-floor-bar-title">
-          <span>Summary Work Progress — {selectedFloor.sheetName}</span>
-          <span className="nbc-pill" data-status={selectedFloor.curr >= 1 ? 'Complete' : 'Updated'}>
-            {selectedFloor.tbc ? 'TBC' : percent(selectedFloor.curr)}
-          </span>
+      {/* Compact Apple KPI strip for the active floor / stage */}
+      <div className="site-floor-kpis" aria-label={`${selectedFloor.sheetName} summary`}>
+        <div className="site-floor-kpi">
+          <span className="site-floor-kpi-label">{selectedFloor.sheetName}</span>
+          <div className="site-floor-kpi-val">
+            <span>{selectedFloor.tbc ? 'TBC' : percent(selectedFloor.curr)}</span>
+          </div>
+          <progress
+            className="site-floor-kpi-progress"
+            max={1}
+            value={Math.min(1, Math.max(0, selectedFloor.curr))}
+            aria-label={`${selectedFloor.sheetName} completion`}
+          />
         </div>
-        <div className="site-floor-bar-metrics">
-          <span>Last week: <strong>{selectedFloor.tbc && selectedFloor.prev === 0 ? 'TBC' : percent(selectedFloor.prev)}</strong></span>
-          <span>This week: <DeltaPill value={selectedFloor.delta} /></span>
-          <span>
+        <div className="site-floor-kpi">
+          <span className="site-floor-kpi-label">Last week</span>
+          <strong className="site-floor-kpi-val">
+            {selectedFloor.tbc && selectedFloor.prev === 0 ? 'TBC' : percent(selectedFloor.prev)}
+          </strong>
+        </div>
+        <div className="site-floor-kpi">
+          <span className="site-floor-kpi-label">This week</span>
+          <div className="site-floor-kpi-val">
+            <DeltaPill value={selectedFloor.delta} />
+          </div>
+        </div>
+        <div className="site-floor-kpi">
+          <span className="site-floor-kpi-label">{selectedFloor.stage ? 'Overall share' : 'Weight sum'}</span>
+          <strong className="site-floor-kpi-val">
             {selectedFloor.stage
-              ? <>Overall share: <strong>{Math.round((selectedFloor.stage === 'design' ? tracker.info.stageWeights?.design ?? 0.05 : tracker.info.stageWeights?.handover ?? 0.05) * 100)}%</strong></>
-              : <>Weight sum: <strong>{Math.round(selectedFloor.weightSum * 100)}%</strong></>}
-          </span>
-          <span>Activities: <strong>{selectedFloor.startedCount}</strong> started / <strong>{selectedFloor.leafCount}</strong> total</span>
+              ? `${Math.round((selectedFloor.stage === 'design' ? tracker.info.stageWeights?.design ?? 0.05 : tracker.info.stageWeights?.handover ?? 0.05) * 100)}%`
+              : `${Math.round(selectedFloor.weightSum * 100)}%`}
+          </strong>
+        </div>
+        <div className="site-floor-kpi">
+          <span className="site-floor-kpi-label">Activities</span>
+          <strong className="site-floor-kpi-val">
+            {selectedFloor.startedCount} / {selectedFloor.leafCount}
+          </strong>
         </div>
       </div>
 
-      {/* Floor activities table */}
-      <div className="site-progress-table-wrap">
+      {/* Floor activities table (shares .nbc-wbs-scroll chrome with Project Progress) */}
+      <div className="nbc-wbs-scroll">
         <table ref={tableRef} className="site-progress-table">
           <thead>
             <tr>
               <th scope="col">Work Activities</th>
               <th scope="col" data-num style={{ width: 112 }}>Last Week</th>
               <th scope="col" data-num style={{ width: 112 }}>This Week</th>
-              <th scope="col" data-num style={{ width: 132 }}>Accumulate</th>
+              <th scope="col" data-num style={{ width: 136 }}>Accumulate</th>
               <th scope="col" data-num style={{ width: 88 }}>Weight</th>
             </tr>
           </thead>
           <tbody>
             {filteredCategories.length === 0 ? (
               <tr>
-                <td colSpan={5} style={{ textAlign: 'center', padding: 28 }} className="muted">
+                <td colSpan={5} style={{ textAlign: 'center', padding: 32 }} className="muted">
                   No activities match these filters on {selectedFloor.sheetName}.
                 </td>
               </tr>
@@ -343,7 +378,7 @@ export function SiteProgress({
                           onClick={() => toggleGroup(cat.id)}
                         >
                           <ChevronDown size={14} aria-hidden="true" />
-                          <span>{cat.name}</span>
+                          <span className="site-cat-pill">{cat.name}</span>
                           <span className="nbc-count">{cat.leafCount}</span>
                           {cat.stage && !selectedFloor.stage && (
                             <span className="site-stage-badge">
@@ -352,9 +387,11 @@ export function SiteProgress({
                           )}
                         </button>
                       </td>
-                      <td data-num>{cat.tbc && cat.prev === 0 ? 'TBC' : percent(cat.prev)}</td>
+                      <td data-num data-prev>{cat.tbc && cat.prev === 0 ? 'TBC' : percent(cat.prev)}</td>
                       <td data-num><DeltaPill value={cat.delta} /></td>
-                      <td data-num>{cat.tbc ? 'TBC' : percent(cat.curr)}</td>
+                      <td data-num data-full={!cat.tbc && cat.curr >= 1 - 1e-9 ? 'true' : undefined}>
+                        {cat.tbc ? 'TBC' : percent(cat.curr)}
+                      </td>
                       <td data-num>{percent(cat.weight, 1)}</td>
                     </tr>
 
@@ -371,13 +408,13 @@ export function SiteProgress({
                                 onClick={() => toggleGroup(sub.id)}
                               >
                                 <ChevronDown size={13} aria-hidden="true" />
-                                <span>{sub.name}</span>
+                                <span className="site-cat-pill">{sub.name}</span>
                                 <span className="nbc-count">{sub.activities.length}</span>
                               </button>
                             </td>
-                            <td data-num>{percent(sub.prev)}</td>
+                            <td data-num data-prev>{percent(sub.prev)}</td>
                             <td data-num><DeltaPill value={sub.delta} /></td>
-                            <td data-num>{percent(sub.curr)}</td>
+                            <td data-num data-full={sub.curr >= 1 - 1e-9 ? 'true' : undefined}>{percent(sub.curr)}</td>
                             <td data-num className="muted">—</td>
                           </tr>
 
@@ -389,7 +426,7 @@ export function SiteProgress({
                                 <td className="site-leaf-indent-2">
                                   <span className="site-leaf-cell">{a.name}</span>
                                 </td>
-                                <td data-num className={a.prev === null ? 'muted' : undefined}>
+                                <td data-num data-prev>
                                   {a.prev === null ? '—' : percent(a.prev)}
                                 </td>
                                 <td data-num><DeltaPill value={a.delta} /></td>
@@ -421,7 +458,7 @@ export function SiteProgress({
                           <td className="site-leaf-indent">
                             <span className="site-leaf-cell">{a.name}</span>
                           </td>
-                          <td data-num className={a.prev === null ? 'muted' : undefined}>
+                          <td data-num data-prev>
                             {a.prev === null ? 'TBC' : percent(a.prev)}
                           </td>
                           <td data-num><DeltaPill value={a.delta} /></td>
@@ -447,6 +484,16 @@ export function SiteProgress({
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* Footer count + legend (matches NBC Project Progress .nbc-key-bar) */}
+      <div className="nbc-key-bar">
+        <span>
+          Showing {visibleLeafCount} of {selectedFloor.leafCount} activities on {selectedFloor.sheetName}
+        </span>
+        <ul className="nbc-key">
+          <li><i className="nbc-sw" data-kind="changed" aria-hidden="true" />Changed this week</li>
+        </ul>
       </div>
     </section>
   )

@@ -166,7 +166,7 @@ export function SiteSCurve({
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxVal)
 
   return (
-    <section className="nbc-panel nbc-trend site-card">
+    <section className="nbc-panel nbc-trend">
       <div className="row-between">
         <div>
           <h2>S-Curve & Weekly Record</h2>
@@ -187,7 +187,7 @@ export function SiteSCurve({
       </div>
 
       {view === 'table' ? (
-        <div className="table-scroll" style={{ marginTop: 12 }}>
+        <div className="table-scroll">
           <table className="site-scurve-table">
             <thead>
               <tr>
@@ -205,17 +205,16 @@ export function SiteSCurve({
                   <th scope="row">
                     <button
                       type="button"
-                      className="nbc-linkish"
-                      style={{ fontWeight: 600, color: 'var(--text-primary)' }}
+                      className="site-scurve-week-btn"
                       onClick={() => onSelectWeek(r.week.weekStart)}
                     >
                       {r.week.reportNo || `WK-${String(r.week.weekNo).padStart(2, '0')}`}
                     </button>
                   </th>
-                  <td>{weekLabel(r.week.weekStart)}</td>
+                  <td className="muted">{weekLabel(r.week.weekStart)}</td>
                   <td data-num style={{ fontWeight: 600 }}>{percent(r.actual)}</td>
                   <td data-num>
-                    <span className="site-delta-pill" data-sign={r.weekly > 1e-6 ? 'up' : r.weekly < -1e-6 ? 'down' : 'flat'}>
+                    <span className="nbc-trend-change" data-sign={r.weekly > 1e-6 ? 'up' : r.weekly < -1e-6 ? 'down' : 'flat'}>
                       {r.weekly >= 0 ? '+' : ''}{percent(r.weekly)}
                     </span>
                   </td>
@@ -226,7 +225,7 @@ export function SiteSCurve({
                     {r.variance === null ? (
                       <span className="muted">TBC</span>
                     ) : (
-                      <span className="site-delta-pill" data-sign={r.variance >= 0 ? 'up' : 'down'}>
+                      <span className="nbc-trend-change" data-sign={r.variance >= 0 ? 'up' : 'down'}>
                         {r.variance >= 0 ? '+' : ''}{percent(r.variance)}
                       </span>
                     )}

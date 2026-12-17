@@ -62,12 +62,12 @@ function BulletEditor({
     <div className="site-bullet-col">
       <div className="site-bullet-col-head">
         <h3>{title}</h3>
-        {extraAction}
+        {extraAction ?? <span className="site-bullet-count">{draft.length}/{maxItems}</span>}
       </div>
       <div className="site-bullet-list">
         {draft.map((val, idx) => (
           <div className="site-bullet-row" key={idx}>
-            <span className="site-bullet-dot" aria-hidden="true">•</span>
+            <span className="site-bullet-dot" aria-hidden="true" />
             <input
               className="site-bullet-input"
               type="text"
@@ -90,20 +90,20 @@ function BulletEditor({
               aria-label={`Remove ${title} item ${idx + 1}`}
               onClick={() => removeItem(idx)}
             >
-              <X size={14} aria-hidden="true" />
+              <X size={13} aria-hidden="true" />
             </button>
           </div>
         ))}
         {draft.length === 0 && (
-          <p className="small muted" style={{ margin: '2px 0' }}>No items entered yet.</p>
+          <p className="site-bullet-empty">No items entered yet.</p>
+        )}
+        {draft.length < maxItems && (
+          <button type="button" className="site-bullet-add-row" onClick={addItem}>
+            <Plus size={14} aria-hidden="true" />
+            <span>Add item</span>
+          </button>
         )}
       </div>
-      {draft.length < maxItems && (
-        <button type="button" className="site-add-bullet" onClick={addItem}>
-          <Plus size={13} aria-hidden="true" />
-          Add item ({draft.length}/{maxItems})
-        </button>
-      )}
     </div>
   )
 }
@@ -222,7 +222,7 @@ export function SiteOverview({
         </div>
 
         <div className="nbc-kpi">
-          <span className="nbc-kpi-label">Manpower ({week.reportNo || `WK-${week.weekNo}`})</span>
+          <span className="nbc-kpi-label">Manpower ({week.reportNo || autoReportNo})</span>
           <strong className="nbc-kpi-value">{mp.totalManDays} man-days</strong>
           <span className="nbc-kpi-note small muted">
             Avg {mp.averageDaily.toFixed(1)}/day · Peak {mp.peak.count}
@@ -256,7 +256,7 @@ export function SiteOverview({
                 week.keyWorks.length === 0 && prevWeek && prevWeek.nextWeekPlan.length > 0 ? (
                   <button
                     type="button"
-                    className="site-add-bullet"
+                    className="site-pull-link"
                     onClick={() => void onSaveWeek(week.weekStart, { keyWorks: [...prevWeek.nextWeekPlan] })}
                   >
                     Pull from {prevWeek.reportNo} plan
@@ -275,8 +275,14 @@ export function SiteOverview({
 
           <div className="site-slide-preview">
             <div className="site-slide-preview-head">
-              <span>Slide 2 Link Preview (Auto)</span>
-              <button type="button" className="btn-secondary" onClick={() => void copySlidePreview()}>
+              <span>Slide 2 Link Preview</span>
+              <button
+                type="button"
+                className="site-pill-btn"
+                data-size="sm"
+                data-tone={copied ? 'copied' : undefined}
+                onClick={() => void copySlidePreview()}
+              >
                 {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
                 {copied ? 'Copied' : 'Copy text'}
               </button>
@@ -298,7 +304,7 @@ export function SiteOverview({
           <div className="site-card-head">
             <div>
               <h2>Overall site progress by floor</h2>
-              <p>Weighted 5% Design · 90% Construction · 5% Handover. Select any floor to edit activities.</p>
+              <p>Weighted 5% Design · 90% Construction · 5% Handover. Select any stage or floor to edit activities.</p>
             </div>
           </div>
           <div className="site-card-body">
@@ -306,33 +312,33 @@ export function SiteOverview({
               <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=design`}>
                 <div className="site-stage-pill-top">
                   <span>Design Stage</span>
-                  <span>{Math.round((tracker.info.stageWeights?.design ?? 0.05) * 100)}%</span>
+                  <span className="site-stage-weight">{Math.round((tracker.info.stageWeights?.design ?? 0.05) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{calc.design !== null ? percent(calc.design) : 'TBC'}</span>
-                  <span className="small muted">Open ›</span>
+                  <ChevronRight size={15} className="site-stage-chevron" aria-hidden="true" />
                 </div>
               </Link>
 
               <div className="site-stage-pill">
                 <div className="site-stage-pill-top">
-                  <span>Construction Stage</span>
-                  <span>{Math.round((tracker.info.stageWeights?.construction ?? 0.9) * 100)}%</span>
+                  <span>Construction</span>
+                  <span className="site-stage-weight">{Math.round((tracker.info.stageWeights?.construction ?? 0.9) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{percent(calc.construction)}</span>
-                  <span className="small muted">Auto</span>
+                  <span className="site-stage-auto">Auto</span>
                 </div>
               </div>
 
               <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=handover`}>
                 <div className="site-stage-pill-top">
                   <span>Handover Stage</span>
-                  <span>{Math.round((tracker.info.stageWeights?.handover ?? 0.05) * 100)}%</span>
+                  <span className="site-stage-weight">{Math.round((tracker.info.stageWeights?.handover ?? 0.05) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{percent(calc.handover)}</span>
-                  <span className="small muted">Open ›</span>
+                  <ChevronRight size={15} className="site-stage-chevron" aria-hidden="true" />
                 </div>
               </Link>
             </div>
@@ -349,9 +355,13 @@ export function SiteOverview({
                       </span>
                     </div>
                     <progress max={1} value={Math.min(1, Math.max(0, fl.curr))} aria-label={`${fl.sheetName} progress`} />
-                    <span className="nbc-progress-note">
-                      {fl.leafCount} activities · Weight share {fl.activityWeight}/169
-                      {Math.abs(fl.delta) > 1e-6 ? ` · ${fl.delta > 0 ? '+' : ''}${percent(fl.delta)} this week` : ''}
+                    <span className="site-floor-note">
+                      <span>{fl.leafCount} activities · Share {fl.activityWeight}/169</span>
+                      {Math.abs(fl.delta) > 1e-6 && (
+                        <span className="site-delta-pill" data-sign={fl.delta > 0 ? 'up' : 'down'}>
+                          {fl.delta > 0 ? '+' : ''}{percent(fl.delta)} this week
+                        </span>
+                      )}
                     </span>
                   </Link>
                 </li>
@@ -360,16 +370,17 @@ export function SiteOverview({
           </div>
         </section>
 
-        {/* Executive Summary Tables 1, 2, 4 — persistent project info + automatic Report No. from WK selector */}
+        {/* Executive Summary Tables 1, 2, 4 — Apple inset-grouped settings style */}
         <section className="site-card" aria-label="Project and report information">
           <div className="site-card-head">
             <div>
               <h2>Executive summary details</h2>
-              <p>Fixed project info and sign-off. Report No. updates automatically from the selected week.</p>
+              <p>Fixed project details and sign-off. Report No. updates automatically from the selected week.</p>
             </div>
             <button
               type="button"
-              className="btn-secondary"
+              className="site-pill-btn"
+              data-tone={editingInfo ? 'primary' : undefined}
               onClick={() => (editingInfo ? finishEditingInfo() : setEditingInfo(true))}
             >
               {editingInfo ? <Check size={13} aria-hidden="true" /> : <Pencil size={13} aria-hidden="true" />}
@@ -378,213 +389,255 @@ export function SiteOverview({
           </div>
           <div className="site-card-body">
             {editingInfo ? (
-              <div className="site-info-grid">
-                <div className="site-info-field" data-span="2">
-                  <label htmlFor="site-info-title">Project Title</label>
-                  <input
-                    id="site-info-title"
-                    value={infoDraft.projectTitle}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, projectTitle: e.target.value })}
-                    onBlur={() => commitInfoField('projectTitle')}
-                  />
-                </div>
-
-                <div className="site-info-field" data-span="2">
-                  <label htmlFor="site-info-location">Location</label>
-                  <input
-                    id="site-info-location"
-                    value={infoDraft.location}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, location: e.target.value })}
-                    onBlur={() => commitInfoField('location')}
-                  />
-                </div>
-
-                <div className="site-info-field">
-                  <label htmlFor="site-info-architect">Architect / ID Designer</label>
-                  <input
-                    id="site-info-architect"
-                    value={infoDraft.architect}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, architect: e.target.value })}
-                    onBlur={() => commitInfoField('architect')}
-                  />
-                </div>
-
-                <div className="site-info-field">
-                  <label htmlFor="site-info-contractor">Main Contractor</label>
-                  <input
-                    id="site-info-contractor"
-                    value={infoDraft.contractor}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, contractor: e.target.value })}
-                    onBlur={() => commitInfoField('contractor')}
-                  />
-                </div>
-
-                <div className="site-info-field" data-span="2">
-                  <label htmlFor="site-info-scope">Scope of Works</label>
-                  <input
-                    id="site-info-scope"
-                    value={infoDraft.scope}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, scope: e.target.value })}
-                    onBlur={() => commitInfoField('scope')}
-                  />
-                </div>
-
-                <div className="site-info-field" data-span="2">
-                  <label htmlFor="site-info-areas">Work Areas</label>
-                  <input
-                    id="site-info-areas"
-                    value={infoDraft.workAreas}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, workAreas: e.target.value })}
-                    onBlur={() => commitInfoField('workAreas')}
-                  />
-                </div>
-
-                <div className="site-info-divider">Contractual construction dates</div>
-
-                <div className="site-info-field">
-                  <label htmlFor="site-info-start">Commence Date</label>
-                  <input
-                    id="site-info-start"
-                    type="date"
-                    value={infoDraft.commenceDate}
-                    onChange={(e) => {
-                      const next = e.target.value
-                      setInfoDraft({ ...infoDraft, commenceDate: next })
-                      void onUpdateInfo({ commenceDate: next })
-                    }}
-                  />
-                </div>
-
-                <div className="site-info-field">
-                  <label htmlFor="site-info-end">Completion Date (blank = TBC)</label>
-                  <input
-                    id="site-info-end"
-                    type="date"
-                    value={infoDraft.completionDate}
-                    onChange={(e) => {
-                      const next = e.target.value
-                      setInfoDraft({ ...infoDraft, completionDate: next })
-                      void onUpdateInfo({ completionDate: next })
-                    }}
-                  />
-                </div>
-
-                <div className="site-dates-metrics">
-                  <span>Duration: <strong>{dates.projectDuration !== null ? `${dates.projectDuration}d` : 'TBC'}</strong></span>
-                  <span>Elapsed: <strong>{dates.elapsedDuration !== null ? `${dates.elapsedDuration}d` : 'TBC'}</strong></span>
-                  <span>Remaining: <strong>{dates.remainingDuration !== null ? `${dates.remainingDuration}d` : 'TBC'}</strong></span>
-                  <span>% Elapsed: <strong>{dates.elapsedPct !== null ? percent(dates.elapsedPct) : 'TBC'}</strong></span>
-                </div>
-
-                <div className="site-info-divider">Report information</div>
-
-                <div className="site-info-field">
-                  <span className="site-info-static-label">Report No. (Auto)</span>
-                  <div className="site-info-auto-val">
-                    <strong>{autoReportNo}</strong>
-                    <span className="small muted">{weekLabel(week.weekStart)}</span>
+              <div className="site-info-groups">
+                <div className="site-info-section">
+                  <h3 className="site-group-label">Project</h3>
+                  <div className="site-inset-group">
+                    <div className="site-edit-row">
+                      <label htmlFor="site-info-title">Project Title</label>
+                      <input
+                        id="site-info-title"
+                        value={infoDraft.projectTitle}
+                        onChange={(e) => setInfoDraft({ ...infoDraft, projectTitle: e.target.value })}
+                        onBlur={() => commitInfoField('projectTitle')}
+                      />
+                    </div>
+                    <div className="site-edit-row">
+                      <label htmlFor="site-info-location">Location</label>
+                      <input
+                        id="site-info-location"
+                        value={infoDraft.location}
+                        onChange={(e) => setInfoDraft({ ...infoDraft, location: e.target.value })}
+                        onBlur={() => commitInfoField('location')}
+                      />
+                    </div>
+                    <div className="site-edit-pair">
+                      <div className="site-edit-row">
+                        <label htmlFor="site-info-architect">Architect / ID Designer</label>
+                        <input
+                          id="site-info-architect"
+                          value={infoDraft.architect}
+                          onChange={(e) => setInfoDraft({ ...infoDraft, architect: e.target.value })}
+                          onBlur={() => commitInfoField('architect')}
+                        />
+                      </div>
+                      <div className="site-edit-row">
+                        <label htmlFor="site-info-contractor">Main Contractor</label>
+                        <input
+                          id="site-info-contractor"
+                          value={infoDraft.contractor}
+                          onChange={(e) => setInfoDraft({ ...infoDraft, contractor: e.target.value })}
+                          onBlur={() => commitInfoField('contractor')}
+                        />
+                      </div>
+                    </div>
+                    <div className="site-edit-row">
+                      <label htmlFor="site-info-scope">Scope of Works</label>
+                      <input
+                        id="site-info-scope"
+                        value={infoDraft.scope}
+                        onChange={(e) => setInfoDraft({ ...infoDraft, scope: e.target.value })}
+                        onBlur={() => commitInfoField('scope')}
+                      />
+                    </div>
+                    <div className="site-edit-row">
+                      <label htmlFor="site-info-areas">Work Areas</label>
+                      <input
+                        id="site-info-areas"
+                        value={infoDraft.workAreas}
+                        onChange={(e) => setInfoDraft({ ...infoDraft, workAreas: e.target.value })}
+                        onBlur={() => commitInfoField('workAreas')}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="site-info-field">
-                  <label htmlFor="site-info-prepared">Prepared by</label>
-                  <input
-                    id="site-info-prepared"
-                    value={infoDraft.preparedBy}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, preparedBy: e.target.value })}
-                    onBlur={() => commitInfoField('preparedBy')}
-                  />
+                <div className="site-info-section">
+                  <h3 className="site-group-label">Contractual construction dates</h3>
+                  <div className="site-inset-group">
+                    <div className="site-edit-pair">
+                      <div className="site-edit-row">
+                        <label htmlFor="site-info-start">Commence Date</label>
+                        <input
+                          id="site-info-start"
+                          type="date"
+                          value={infoDraft.commenceDate}
+                          onChange={(e) => {
+                            const next = e.target.value
+                            setInfoDraft({ ...infoDraft, commenceDate: next })
+                            void onUpdateInfo({ commenceDate: next })
+                          }}
+                        />
+                      </div>
+                      <div className="site-edit-row">
+                        <label htmlFor="site-info-end">Completion Date (blank = TBC)</label>
+                        <input
+                          id="site-info-end"
+                          type="date"
+                          value={infoDraft.completionDate}
+                          onChange={(e) => {
+                            const next = e.target.value
+                            setInfoDraft({ ...infoDraft, completionDate: next })
+                            void onUpdateInfo({ completionDate: next })
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="site-dates-metrics">
+                    <div className="site-dates-metric">
+                      <span>Duration</span>
+                      <strong>{dates.projectDuration !== null ? `${dates.projectDuration}d` : 'TBC'}</strong>
+                    </div>
+                    <div className="site-dates-metric">
+                      <span>Elapsed</span>
+                      <strong>{dates.elapsedDuration !== null ? `${dates.elapsedDuration}d` : 'TBC'}</strong>
+                    </div>
+                    <div className="site-dates-metric">
+                      <span>Remaining</span>
+                      <strong>{dates.remainingDuration !== null ? `${dates.remainingDuration}d` : 'TBC'}</strong>
+                    </div>
+                    <div className="site-dates-metric">
+                      <span>% Elapsed</span>
+                      <strong>{dates.elapsedPct !== null ? percent(dates.elapsedPct) : 'TBC'}</strong>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="site-info-field">
-                  <label htmlFor="site-info-checked">Checked by</label>
-                  <input
-                    id="site-info-checked"
-                    value={infoDraft.checkedBy}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, checkedBy: e.target.value })}
-                    onBlur={() => commitInfoField('checkedBy')}
-                  />
-                </div>
-
-                <div className="site-info-field">
-                  <label htmlFor="site-info-approved">Approved by</label>
-                  <input
-                    id="site-info-approved"
-                    value={infoDraft.approvedBy}
-                    onChange={(e) => setInfoDraft({ ...infoDraft, approvedBy: e.target.value })}
-                    onBlur={() => commitInfoField('approvedBy')}
-                  />
+                <div className="site-info-section">
+                  <h3 className="site-group-label">Report information</h3>
+                  <div className="site-inset-group">
+                    <div className="site-edit-pair">
+                      <div className="site-edit-row">
+                        <span className="site-edit-static-label">Report No. (Auto)</span>
+                        <div className="site-edit-auto">
+                          <span className="site-report-pill">{autoReportNo}</span>
+                          <span>{weekLabel(week.weekStart)}</span>
+                        </div>
+                      </div>
+                      <div className="site-edit-row">
+                        <label htmlFor="site-info-prepared">Prepared by</label>
+                        <input
+                          id="site-info-prepared"
+                          value={infoDraft.preparedBy}
+                          onChange={(e) => setInfoDraft({ ...infoDraft, preparedBy: e.target.value })}
+                          onBlur={() => commitInfoField('preparedBy')}
+                        />
+                      </div>
+                    </div>
+                    <div className="site-edit-pair">
+                      <div className="site-edit-row">
+                        <label htmlFor="site-info-checked">Checked by</label>
+                        <input
+                          id="site-info-checked"
+                          value={infoDraft.checkedBy}
+                          onChange={(e) => setInfoDraft({ ...infoDraft, checkedBy: e.target.value })}
+                          onBlur={() => commitInfoField('checkedBy')}
+                        />
+                      </div>
+                      <div className="site-edit-row">
+                        <label htmlFor="site-info-approved">Approved by</label>
+                        <input
+                          id="site-info-approved"
+                          value={infoDraft.approvedBy}
+                          onChange={(e) => setInfoDraft({ ...infoDraft, approvedBy: e.target.value })}
+                          onBlur={() => commitInfoField('approvedBy')}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             ) : (
-              <div className="site-info-summary">
-                <dl className="site-info-dl">
-                  <div className="site-info-dl-row" data-span="2">
-                    <dt>Project Title</dt>
-                    <dd>{tracker.info.projectTitle || '—'}</dd>
-                  </div>
-                  <div className="site-info-dl-row" data-span="2">
-                    <dt>Location</dt>
-                    <dd>{tracker.info.location || '—'}</dd>
-                  </div>
-                  <div className="site-info-dl-row">
-                    <dt>Architect / ID Designer</dt>
-                    <dd>{tracker.info.architect || '—'}</dd>
-                  </div>
-                  <div className="site-info-dl-row">
-                    <dt>Main Contractor</dt>
-                    <dd>{tracker.info.contractor || '—'}</dd>
-                  </div>
-                  <div className="site-info-dl-row" data-span="2">
-                    <dt>Scope of Works</dt>
-                    <dd>{tracker.info.scope || '—'}</dd>
-                  </div>
-                  <div className="site-info-dl-row" data-span="2">
-                    <dt>Work Areas</dt>
-                    <dd>{tracker.info.workAreas || '—'}</dd>
-                  </div>
-                </dl>
-
-                <div className="site-info-section-label">Contractual construction dates</div>
-                <dl className="site-info-dl">
-                  <div className="site-info-dl-row">
-                    <dt>Commence Date</dt>
-                    <dd>{dates.commenceDate ? planDate(dates.commenceDate) : 'TBC'}</dd>
-                  </div>
-                  <div className="site-info-dl-row">
-                    <dt>Completion Date</dt>
-                    <dd>{dates.completionDate ? planDate(dates.completionDate) : 'TBC'}</dd>
-                  </div>
-                </dl>
-                <div className="site-dates-metrics">
-                  <span>Duration: <strong>{dates.projectDuration !== null ? `${dates.projectDuration}d` : 'TBC'}</strong></span>
-                  <span>Elapsed: <strong>{dates.elapsedDuration !== null ? `${dates.elapsedDuration}d` : 'TBC'}</strong></span>
-                  <span>Remaining: <strong>{dates.remainingDuration !== null ? `${dates.remainingDuration}d` : 'TBC'}</strong></span>
-                  <span>% Elapsed: <strong>{dates.elapsedPct !== null ? percent(dates.elapsedPct) : 'TBC'}</strong></span>
+              <div className="site-info-groups">
+                <div className="site-info-section">
+                  <h3 className="site-group-label">Project</h3>
+                  <dl className="site-kv-list">
+                    <div className="site-kv-row" data-stack="true">
+                      <dt>Project Title</dt>
+                      <dd>{tracker.info.projectTitle || '—'}</dd>
+                    </div>
+                    <div className="site-kv-row" data-stack="true">
+                      <dt>Location</dt>
+                      <dd>{tracker.info.location || '—'}</dd>
+                    </div>
+                    <div className="site-kv-row">
+                      <dt>Architect / ID</dt>
+                      <dd>{tracker.info.architect || '—'}</dd>
+                    </div>
+                    <div className="site-kv-row">
+                      <dt>Main Contractor</dt>
+                      <dd>{tracker.info.contractor || '—'}</dd>
+                    </div>
+                    <div className="site-kv-row">
+                      <dt>Scope of Works</dt>
+                      <dd>{tracker.info.scope || '—'}</dd>
+                    </div>
+                    <div className="site-kv-row" data-stack="true">
+                      <dt>Work Areas</dt>
+                      <dd>{tracker.info.workAreas || '—'}</dd>
+                    </div>
+                  </dl>
                 </div>
 
-                <div className="site-info-section-label">Report information</div>
-                <dl className="site-info-dl">
-                  <div className="site-info-dl-row">
-                    <dt>Report No. (Auto)</dt>
-                    <dd className="site-info-report-dd">
-                      <strong>{autoReportNo}</strong>
-                      <span className="small muted">{weekLabel(week.weekStart)}</span>
-                    </dd>
+                <div className="site-info-section">
+                  <h3 className="site-group-label">Contractual construction dates</h3>
+                  <dl className="site-kv-list">
+                    <div className="site-kv-row">
+                      <dt>Commence Date</dt>
+                      <dd>{dates.commenceDate ? planDate(dates.commenceDate) : 'TBC'}</dd>
+                    </div>
+                    <div className="site-kv-row">
+                      <dt>Completion Date</dt>
+                      <dd>{dates.completionDate ? planDate(dates.completionDate) : 'TBC'}</dd>
+                    </div>
+                  </dl>
+                  <div className="site-dates-metrics">
+                    <div className="site-dates-metric">
+                      <span>Duration</span>
+                      <strong>{dates.projectDuration !== null ? `${dates.projectDuration}d` : 'TBC'}</strong>
+                    </div>
+                    <div className="site-dates-metric">
+                      <span>Elapsed</span>
+                      <strong>{dates.elapsedDuration !== null ? `${dates.elapsedDuration}d` : 'TBC'}</strong>
+                    </div>
+                    <div className="site-dates-metric">
+                      <span>Remaining</span>
+                      <strong>{dates.remainingDuration !== null ? `${dates.remainingDuration}d` : 'TBC'}</strong>
+                    </div>
+                    <div className="site-dates-metric">
+                      <span>% Elapsed</span>
+                      <strong>{dates.elapsedPct !== null ? percent(dates.elapsedPct) : 'TBC'}</strong>
+                    </div>
                   </div>
-                  <div className="site-info-dl-row">
-                    <dt>Prepared by</dt>
-                    <dd>{tracker.info.preparedBy || '—'}</dd>
-                  </div>
-                  <div className="site-info-dl-row">
-                    <dt>Checked by</dt>
-                    <dd>{tracker.info.checkedBy || '—'}</dd>
-                  </div>
-                  <div className="site-info-dl-row">
-                    <dt>Approved by</dt>
-                    <dd>{tracker.info.approvedBy || '—'}</dd>
-                  </div>
-                </dl>
+                </div>
+
+                <div className="site-info-section">
+                  <h3 className="site-group-label">Report information</h3>
+                  <dl className="site-kv-list">
+                    <div className="site-kv-row">
+                      <dt>Report No. (Auto)</dt>
+                      <dd>
+                        <span className="site-kv-report">
+                          <span className="site-report-pill">{autoReportNo}</span>
+                          <span className="small muted">{weekLabel(week.weekStart)}</span>
+                        </span>
+                      </dd>
+                    </div>
+                    <div className="site-kv-row">
+                      <dt>Prepared by</dt>
+                      <dd>{tracker.info.preparedBy || '—'}</dd>
+                    </div>
+                    <div className="site-kv-row">
+                      <dt>Checked by</dt>
+                      <dd>{tracker.info.checkedBy || '—'}</dd>
+                    </div>
+                    <div className="site-kv-row">
+                      <dt>Approved by</dt>
+                      <dd>{tracker.info.approvedBy || '—'}</dd>
+                    </div>
+                  </dl>
+                </div>
               </div>
             )}
           </div>

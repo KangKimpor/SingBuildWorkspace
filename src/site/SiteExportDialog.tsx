@@ -139,15 +139,14 @@ export function SiteExportDialog({
                 </div>
 
                 {mode === 'patch' && (
-                  <label className="report-row report-file-row">
+                  <label className="report-row report-row-file" data-empty={!file || undefined}>
                     <span className="report-row-label">Workbook file</span>
-                    <span className="report-file-value">
-                      <span className={file ? 'report-file-name' : 'report-file-placeholder'}>
-                        {file ? file.name : 'Choose .xlsx file…'}
-                      </span>
-                      <ChevronRight size={15} className="report-row-chevron" aria-hidden="true" />
+                    <span className="report-row-value">
+                      {file ? file.name : 'Choose .xlsx file…'}
                     </span>
+                    <ChevronRight size={15} className="report-row-chevron" aria-hidden="true" />
                     <input
+                      className="report-file-input"
                       type="file"
                       accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                       disabled={busy}
@@ -161,13 +160,17 @@ export function SiteExportDialog({
                 )}
               </div>
 
-              {error && <p className="report-sheet-note report-sheet-error" role="alert">{error}</p>}
+              {error && (
+                <div className="report-notes" role="alert">
+                  <p className="report-note-error">{error}</p>
+                </div>
+              )}
 
-              <footer className="report-sheet-actions">
-                <button type="button" className="btn-secondary" disabled={busy} onClick={onClose}>Cancel</button>
+              <footer className="report-actions">
+                <button type="button" className="report-cancel" disabled={busy} onClick={onClose}>Cancel</button>
                 <button
                   type="submit"
-                  className="btn-accent"
+                  className="report-primary"
                   disabled={busy || (mode === 'patch' && !file)}
                 >
                   {busy ? 'Preparing…' : 'Export XLSX'}

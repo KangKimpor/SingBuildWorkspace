@@ -1,9 +1,15 @@
+import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Plus, Trash2 } from '@/components/icons'
+import { Copy, Plus, RotateCcw, Trash2, X } from '@/components/icons'
+import { GlassSelect } from '@/components/glass/GlassSelect'
 import { weekLabel } from '@/nbc/submissions'
+import { useWorkspaceUI } from '@/shell/workspace'
 import { calcManpower, previousWeekOf } from './calc'
 import { MANPOWER_TYPES } from './types'
 import type { ManpowerRow, SiteWeek, SiteWeekPatch } from './types'
+import '@/nbc/export/export.css'
+
+const typeDot = (val: string) => <span className="site-mp-type-dot" data-type={val} aria-hidden="true" />
 
 export function SiteManpower({
   weeks,
@@ -15,6 +21,7 @@ export function SiteManpower({
   onSaveWeek: (weekStart: string, patch: SiteWeekPatch) => Promise<void>
 }) {
   const [rows, setRows] = useState<ManpowerRow[]>(() => week.manpower)
+  const [resetOpen, setResetOpen] = useState(false)
   const tableRef = useRef<HTMLTableElement>(null)
   const prevWeek = useMemo(() => previousWeekOf(weeks, week.weekStart), [weeks, week.weekStart])
 
@@ -24,6 +31,11 @@ export function SiteManpower({
 
   const stats = useMemo(() => calcManpower(rows, week.weekStart), [rows, week.weekStart])
   const maxDay = Math.max(1, ...stats.dailyTotals)
+  const hasAnyValues = useMemo(
+    () => rows.some((r) => r.days.some((d) => d > 0) || r.remark.trim() !== ''),
+    [rows],
+  )
+  const reportLabel = week.reportNo || `WK-${String(week.weekNo).padStart(2, '0')}`
 
   function persist(nextRows: ManpowerRow[]) {
     setRows(nextRows)
@@ -71,11 +83,31 @@ export function SiteManpower({
 
   function copyPreviousWeek() {
     if (!prevWeek || prevWeek.manpower.length === 0) return
+    const previousSnapshot = rows.map((r) => ({ ...r, days: [...r.days] as ManpowerRow['days'] }))
     const copied = prevWeek.manpower.map((r) => ({
       ...r,
       days: [...r.days] as ManpowerRow['days'],
     }))
     persist(copied)
+    useWorkspaceUI.getState().notify(
+      `Copied ${prevWeek.reportNo} counts to ${reportLabel}`,
+      () => persist(previousSnapshot),
+    )
+  }
+
+  function confirmResetAll() {
+    const previousSnapshot = rows.map((r) => ({ ...r, days: [...r.days] as ManpowerRow['days'] }))
+    const cleared = rows.map((r) => ({
+      ...r,
+      days: [0, 0, 0, 0, 0, 0, 0] as ManpowerRow['days'],
+      remark: '',
+    }))
+    setResetOpen(false)
+    persist(cleared)
+    useWorkspaceUI.getState().notify(
+      `Cleared manpower for ${reportLabel}`,
+      () => persist(previousSnapshot),
+    )
   }
 
   function focusDay(rowIdx: number, dayIdx: number) {
@@ -93,7 +125,7 @@ export function SiteManpower({
         <div className="nbc-kpi">
           <span className="nbc-kpi-label">Total man-days (week)</span>
           <strong className="nbc-kpi-value">{stats.totalManDays}</strong>
-          <span className="nbc-kpi-note small muted">{week.reportNo} · {weekLabel(week.weekStart)}</span>
+          <span className="nbc-kpi-note small muted">{reportLabel} · {weekLabel(week.weekStart)}</span>
         </div>
 
         <div className="nbc-kpi">
@@ -126,14 +158,25 @@ export function SiteManpower({
             <h2>Daily headcount — {weekLabel(week.weekStart)}</h2>
             <p>Total workers on site per day across SB Staff, Direct, MEP, and Sub-con.</p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="site-card-actions">
             {prevWeek && prevWeek.manpower.some((r) => r.days.some((d) => d > 0)) && (
-              <button type="button" className="btn-secondary" onClick={copyPreviousWeek}>
+              <button type="button" className="site-pill-btn" onClick={copyPreviousWeek}>
                 <Copy size={13} aria-hidden="true" />
                 Copy {prevWeek.reportNo} counts
               </button>
             )}
-            <button type="button" className="btn-secondary" onClick={addTradeRow}>
+            <button
+              type="button"
+              className="site-pill-btn"
+              data-tone="danger"
+              disabled={!hasAnyValues}
+              onClick={() => setResetOpen(true)}
+              title={hasAnyValues ? `Clear all headcounts and remarks for ${reportLabel}` : 'All manpower values are already 0'}
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              Reset
+            </button>
+            <button type="button" className="site-pill-btn" data-tone="primary" onClick={addTradeRow}>
               <Plus size={14} aria-hidden="true" />
               Add trade
             </button>
@@ -141,22 +184,30 @@ export function SiteManpower({
         </div>
 
         <div className="site-mp-bars" aria-hidden="true">
-          {stats.dailyTotals.map((total, idx) => (
-            <div className="site-mp-bar-col" key={idx}>
-              <span className="site-mp-bar-count">{total}</span>
-              <div
-                className="site-mp-bar-fill"
-                data-peak={total > 0 && total === stats.peak.count ? 'true' : undefined}
-                style={{ height: `${Math.max(4, Math.round((total / maxDay) * 68))}px` }}
-              />
-              <span className="site-mp-bar-day">{stats.dayLabels[idx]}</span>
-            </div>
-          ))}
+          {stats.dailyTotals.map((total, idx) => {
+            const isPeak = total > 0 && total === stats.peak.count
+            const isZero = total === 0
+            return (
+              <div className="site-mp-bar-col" key={idx}>
+                <span className="site-mp-bar-count" data-zero={isZero || undefined}>{total}</span>
+                <div className="site-mp-bar-track">
+                  <div
+                    className="site-mp-bar-fill"
+                    data-peak={isPeak || undefined}
+                    data-zero={isZero || undefined}
+                    style={{ height: `${isZero ? 4 : Math.max(8, Math.round((total / maxDay) * 76))}px` }}
+                  />
+                </div>
+                <span className="site-mp-bar-day" data-peak={isPeak || undefined}>{stats.dayLabels[idx]}</span>
+              </div>
+            )
+          })}
         </div>
 
         <div className="site-mp-type-chips">
           {stats.byType.map((t) => (
             <span className="site-mp-type-chip" key={t.type}>
+              {typeDot(t.type)}
               <span>{t.type}</span>
               <strong>{t.total}</strong>
             </span>
@@ -164,19 +215,22 @@ export function SiteManpower({
         </div>
       </section>
 
-      {/* Editable Sun–Sat Manpower Table */}
-      <section className="site-mp-table-wrap" aria-label="Manpower headcount table">
+      {/* Editable Sun–Sat Manpower Table (matches WbsTable .nbc-wbs-scroll chrome) */}
+      <section className="nbc-wbs-scroll" aria-label="Manpower headcount table">
         <table ref={tableRef} className="site-mp-table">
           <thead>
             <tr>
               <th scope="col">Trade / Company</th>
-              <th scope="col" style={{ width: 112 }}>Type</th>
-              {stats.dayLabels.map((lbl, idx) => (
-                <th scope="col" data-day key={idx} style={{ width: 72 }}>
-                  {lbl}
-                </th>
-              ))}
-              <th scope="col" data-num style={{ width: 72 }}>Total</th>
+              <th scope="col" style={{ width: 124 }}>Type</th>
+              {stats.dayLabels.map((lbl, idx) => {
+                const isPeak = stats.dailyTotals[idx]! > 0 && stats.dailyTotals[idx] === stats.peak.count
+                return (
+                  <th scope="col" data-day data-peak={isPeak || undefined} key={idx} style={{ width: 68 }}>
+                    {lbl}
+                  </th>
+                )
+              })}
+              <th scope="col" data-num style={{ width: 70 }}>Total</th>
               <th scope="col" style={{ minWidth: 140 }}>Remark</th>
               <th scope="col" style={{ width: 38 }}><span className="sr-only">Remove</span></th>
             </tr>
@@ -194,16 +248,17 @@ export function SiteManpower({
                   />
                 </td>
                 <td>
-                  <select
+                  <GlassSelect
                     className="site-mp-type-select"
                     aria-label={`Trade type for ${row.trade}`}
                     value={row.type}
+                    adornment={typeDot}
                     onChange={(e) => updateField(rowIdx, 'type', e.target.value, true)}
                   >
                     {MANPOWER_TYPES.map((t) => (
                       <option key={t} value={t}>{t}</option>
                     ))}
-                  </select>
+                  </GlassSelect>
                 </td>
                 {row.days.map((count, dayIdx) => (
                   <td key={dayIdx} style={{ textAlign: 'center' }}>
@@ -240,7 +295,9 @@ export function SiteManpower({
                     />
                   </td>
                 ))}
-                <td className="site-mp-total-cell">{stats.rowTotals[rowIdx]}</td>
+                <td className="site-mp-total-cell" data-zero={stats.rowTotals[rowIdx] === 0 ? 'true' : undefined}>
+                  {stats.rowTotals[rowIdx]}
+                </td>
                 <td>
                   <input
                     className="site-mp-remark-input"
@@ -268,16 +325,48 @@ export function SiteManpower({
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2}>TOTAL</td>
+              <td colSpan={2}>Total</td>
               {stats.dailyTotals.map((t, i) => (
                 <td key={i}>{t}</td>
               ))}
-              <td>{stats.totalManDays}</td>
+              <td data-grand="true">{stats.totalManDays}</td>
               <td colSpan={2}><span className="sr-only">Total row</span></td>
             </tr>
           </tfoot>
         </table>
       </section>
+
+      {/* Apple-style destructive confirmation sheet for Reset */}
+      <Dialog.Root open={resetOpen} onOpenChange={setResetOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="scrim" />
+          <Dialog.Content className="event-editor project-editor glass report-sheet site-confirm-sheet" data-material="thick">
+            <header className="report-sheet-head">
+              <div className="report-sheet-heading">
+                <Dialog.Title className="report-sheet-title">Reset manpower for {reportLabel}?</Dialog.Title>
+                <Dialog.Description className="report-sheet-lede">
+                  Sets all daily headcounts to 0 and clears remarks for {weekLabel(week.weekStart)}. Your trade rows and types will be kept.
+                </Dialog.Description>
+              </div>
+              <Dialog.Close asChild>
+                <button type="button" className="report-sheet-close" aria-label="Close">
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </Dialog.Close>
+            </header>
+
+            <footer className="report-actions">
+              <button type="button" className="report-cancel" onClick={() => setResetOpen(false)}>
+                Cancel
+              </button>
+              <button type="button" className="report-danger" onClick={confirmResetAll}>
+                <RotateCcw size={14} aria-hidden="true" />
+                Reset values
+              </button>
+            </footer>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   )
 }

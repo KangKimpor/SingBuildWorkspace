@@ -1,5 +1,7 @@
 import './site.css'
 import '@/nbc/overview/overview.css'
+import '@/nbc/ui/ui.css'
+import '@/nbc/activities/activities.css'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FileDown, Plus } from '@/components/icons'

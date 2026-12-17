@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, test } from 'vitest'
 import type { ProjectSummary } from '@/data'
 import { useWorkspace } from '@/data'
+import { useWorkspaceUI } from '@/shell/workspace'
 import SiteTrackerProject from './SiteTrackerProject'
 import { resetSiteCacheForTests } from './store'
 
@@ -86,5 +87,43 @@ describe('SiteTrackerProject UI', () => {
     fireEvent.blur(cell)
 
     await waitFor(() => expect(screen.getAllByText('166').length).toBeGreaterThanOrEqual(2))
+  })
+
+  test('resets all manpower headcounts and remarks with confirmation and supports Undo', async () => {
+    render(
+      <MemoryRouter initialEntries={['/projects-progress/chamkarmon/manpower']}>
+        <SiteTrackerProject project={PROJECT} view="manpower" tabs={TABS} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2))
+
+    // Add a remark on Painter first to verify remarks are also cleared on reset
+    const remarkInput = screen.getByLabelText('Remark for Painter')
+    fireEvent.change(remarkInput, { target: { value: 'Double shift' } })
+    fireEvent.blur(remarkInput)
+
+    const resetBtn = screen.getByRole('button', { name: 'Reset' })
+    expect(resetBtn).not.toBeDisabled()
+    fireEvent.click(resetBtn)
+
+    // Confirmation dialog appears
+    expect(await screen.findByText(/Reset manpower for WK-02\?/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reset values' }))
+
+    // All counts drop to 0, remark clears, trade rows stay, Reset button disables
+    await waitFor(() => expect(resetBtn).toBeDisabled())
+    expect((screen.getByLabelText('Remark for Painter') as HTMLInputElement).value).toBe('')
+    expect(screen.getByLabelText(/Painter headcount Sun 06 Dec/i)).toHaveValue('0')
+    expect(screen.getByDisplayValue('Painter')).toBeInTheDocument()
+
+    // Workspace toast carries an Undo handler that restores the previous counts and remark
+    const toast = useWorkspaceUI.getState().toast
+    expect(toast?.message).toMatch(/Cleared manpower for WK-02/i)
+    expect(typeof toast?.undo).toBe('function')
+    toast?.undo?.()
+
+    await waitFor(() => expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2))
+    expect((screen.getByLabelText('Remark for Painter') as HTMLInputElement).value).toBe('Double shift')
   })
 })
