@@ -44,7 +44,7 @@ test('BP02 persists drafts, confirmation, history and export without touching an
   const mine = after.nbc_activities.filter((a: NbcActivity) => a.projectId === 'nbc-bp02')
   expect(after.nbc_summaries.find((s: { projectId: string; weekStart: string }) => s.projectId === 'nbc-bp02' && s.weekStart === '2026-10-25').overall).toBeCloseTo(calculate(mine).overall, 12)
   await page.goto('/projects-progress/nbc-bp02/overview')
-  await page.getByRole('button', { name: 'Export XLSX', exact: true }).click()
+  await page.getByRole('button', { name: 'Export to workbook', exact: true }).click()
   await page.getByLabel('Weekly report template').setInputFiles('.private/nbc-bp02/template.xlsx')
   const download = page.waitForEvent('download')
   await page.getByRole('dialog').getByRole('button', { name: 'Export XLSX', exact: true }).click()

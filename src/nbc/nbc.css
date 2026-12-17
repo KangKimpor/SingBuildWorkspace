@@ -116,8 +116,17 @@ html[data-nbc] .canvas { padding-top: 0; }
 .nbc-expand-editor { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border-subtle); background: var(--bg-raised); border-radius: 8px; min-height: 32px; padding: 0 11px; font-size: 12px; font-weight: 500; }
 html[data-nbc-expanded] .shell { --sidebar-col: 0px; }
 html[data-nbc-expanded] .shell :is(.sidebar-slot, .tabbar) { display: none; }
-html[data-nbc-expanded] .nbc-project > :is(.nbc-project-header, .nbc-tabs) { display: none; }
-html[data-nbc-expanded] .nbc-project { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); padding: 10px 24px; gap: 6px; }
+html[data-nbc-expanded] .nbc-project.workspace-surface { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); padding: 12px 24px; }
+/* Expanded (Project Progress, Update Progress, Material List): the title block goes, but the project tabs and the page actions
+   (Export, the material sheet and view pickers) stay, folded into one bar above the page: tabs on the left, actions on the right. */
+html:is([data-nbc-expanded], [data-mat-expanded]) .nbc-project.workspace-surface {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); align-items: center; gap: 0 16px;
+}
+html:is([data-nbc-expanded], [data-mat-expanded]) .nbc-project > .nbc-tabs { grid-area: 1 / 1; position: static; margin-bottom: 14px; }
+html:is([data-nbc-expanded], [data-mat-expanded]) .nbc-project > .nbc-project-header { grid-area: 1 / 2; justify-self: end; min-width: 0; margin-bottom: 14px; }
+html:is([data-nbc-expanded], [data-mat-expanded]) .nbc-project > .nbc-project-header > :not(.nbc-project-actions) { display: none; }
+html:is([data-nbc-expanded], [data-mat-expanded]) .nbc-project > .nbc-banner { grid-area: 2 / 1 / 3 / -1; margin-bottom: 12px; }
+html:is([data-nbc-expanded], [data-mat-expanded]) .nbc-project > :not(.nbc-tabs, .nbc-project-header, .nbc-banner) { grid-column: 1 / -1; grid-row: 3; align-self: stretch; min-height: 0; }
 html[data-nbc-expanded] .canvas { padding-bottom: 0; }
 .nbc-activities-page[data-expanded=true], .nbc-activities-page[data-expanded=true] > .nbc-activities { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .nbc-activities-page[data-expanded=true] .nbc-activities > .nbc-wbs-scroll { flex: 1; max-height: none; min-height: 8rem; border-radius: 12px; }

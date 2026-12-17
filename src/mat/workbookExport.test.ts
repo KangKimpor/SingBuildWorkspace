@@ -159,3 +159,43 @@ test('derived percentages are written into the workbook so it matches the Sheet'
   const omitted = { ...partial, edits: { mark: 'omit' as const } }
   expect(exportToWorkbook(pctWorkbook(), 'bp04', [omitted], {}, '2026-11-22', '2026-11-15').cells).toBe(0)
 })
+
+/** The Chamkarmon tracker's "Material Master": headers in rows 7 and 8, a section band in row 9, materials from row 10. */
+function master(project = 'CHAMKARMON MIXED USE BUILDING') {
+  const sheet = `<worksheet><sheetData>
+<row r="1">${s('A1', `PROJECT NAME : ${project}`)}</row>
+<row r="7">${s('A7', 'No')}${s('B7', 'Material Code')}${s('C7', 'Description')}${s('D7', 'Size')}${s('I7', 'Supplier / Source')}${s('J7', 'Material Submission (Technical)')}${s('N7', 'Sample Submission')}${s('R7', 'Procurement')}${s('W7', 'Quantity')}${s('AC7', 'Remarks')}${s('AD7', 'Last Updated')}</row>
+<row r="8">${s('J8', 'Plan Submit')}${s('K8', 'Actual Submit')}${s('L8', 'Approved Date')}${s('M8', 'Status')}${s('N8', 'Plan Submit')}${s('O8', 'Actual Submit')}${s('P8', 'Approved Date')}${s('Q8', 'Status')}${s('R8', 'Plan PO')}${s('S8', 'Actual PO')}${s('T8', 'Plan Arrive Site')}${s('U8', 'Actual Arrive Site')}${s('V8', 'Procurement Status')}${s('W8', 'Unit')}${s('X8', 'Total Qty (from Material by Floor)')}${s('Y8', 'PO Qty')}${s('Z8', 'On-site Qty')}${s('AA8', 'Remaining Qty')}</row>
+<row r="9">${s('A9', 'FLOOR FINISHING')}</row>
+<row r="10">${s('A10', '6')}${s('B10', 'FL-01')}${s('C10', 'Vinyl Flooring')}${s('M10', 'Not Yet Submit')}${s('Q10', 'Not Yet Submit')}${s('V10', 'Not Yet PO')}${s('W10', 'm2')}<c r="X10"><f>SUM(1,2)</f><v>3</v></c></row>
+<row r="11">${s('A11', '7')}${s('B11', 'FT-01')}${s('C11', 'Floor Termination Stainless Steel')}${s('V11', 'Not Yet PO')}</row>
+</sheetData><mergeCells count="5"><mergeCell ref="A7:A8"/><mergeCell ref="J7:M7"/><mergeCell ref="N7:Q7"/><mergeCell ref="R7:V7"/><mergeCell ref="W7:AA7"/></mergeCells></worksheet>`
+  return zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'xl/workbook.xml': strToU8('<workbook><sheets><sheet name="Read Me" sheetId="1" r:id="rId1"/><sheet name="Material Master" sheetId="3" r:id="rId2"/></sheets><calcPr calcId="1"/></workbook>'),
+    'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>'),
+    'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData/></worksheet>'),
+    'xl/worksheets/sheet2.xml': strToU8(sheet),
+    'xl/styles.xml': strToU8('<styleSheet><cellXfs count="2"><xf numFmtId="0" fontId="0"/><xf numFmtId="0" fontId="1"/></cellXfs></styleSheet>'),
+  })
+}
+
+test('Chamkarmon writes into the Material Master sheet of its tracker', () => {
+  const fl = { ...item('fl', 10, 'FL-01', 'Vinyl Flooring', { description: 'SPC Flooring', msActual: '2026-12-10', msStatus: 'Approved', ssActual: '2026-12-10', ssApproved: '2026-12-10', total: 55.4, poActual: '2026-12-15', po: 55.4 }), package: 'chamkarmon' }
+  const res = exportToWorkbook(master(), 'chamkarmon', [fl, { ...item('ft', 11, 'FT-01', 'Floor Termination Stainless Steel', {}), package: 'chamkarmon' }], { 'fl:purchase:2026-12-13': 'PO sent to Regent' }, '2026-12-13', '2026-12-06')
+  const xml = strFromU8(unzipSync(res.bytes)['xl/worksheets/sheet2.xml']!)
+  expect(xml).toContain('<t xml:space="preserve">SPC Flooring</t>') // C10 description
+  expect(xml).toContain(`<c r="K10" s="2"><v>${excelSerial('2026-12-10')}</v></c>`)
+  expect(xml).toMatch(/<c r="M10"[^>]*><is><t xml:space="preserve">Approved<\/t>/)
+  expect(xml).toMatch(/<c r="Q10"[^>]*><is><t xml:space="preserve">Approved<\/t>/) // sample status follows the sample dates
+  expect(xml).toMatch(/<c r="V10"[^>]*><is><t xml:space="preserve">Placed Order<\/t>/) // procurement status in the workbook's words
+  expect(xml).toContain(`<c r="S10" s="2"><v>${excelSerial('2026-12-15')}</v></c>`)
+  expect(xml).toContain('<c r="X10"><v>55.4</v></c>')
+  expect(xml).toContain('<c r="Y10"><v>55.4</v></c>')
+  expect(xml).toContain('<t xml:space="preserve">PO sent to Regent</t>') // AC Remarks
+  expect(xml).toContain(`<c r="AD10" s="2"><v>${excelSerial('2026-11-25')}</v></c>`)
+  expect(xml).toContain('<c r="V11" s="1" t="inlineStr"><is><t>Not Yet PO</t></is></c>') // an untouched material stays as it was
+  expect(res).toMatchObject({ materials: 1, notFound: [] })
+  expect(() => exportToWorkbook(master('SOMEWHERE ELSE'), 'chamkarmon', [], {}, '2026-12-13', '2026-12-06')).toThrow('not the Chamkarmon')
+  expect(() => exportToWorkbook(workbook(), 'chamkarmon', [], {}, '2026-12-13', '2026-12-06')).toThrow('no "Material Master" sheet')
+})

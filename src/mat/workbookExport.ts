@@ -1,14 +1,15 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import type { Zippable } from 'fflate'
 import { effective } from './formulas'
-import { stagePercentages } from './stage'
+import { procurementOf, stagePercentages } from './stage'
+import type { ProcStage } from './stage'
 import { findColumns } from './workbookColumns'
 import type { Role } from './workbookColumns'
 import { PCT_CELLS, remarkKey } from './types'
 import type { MatItem, Pkg, Team } from './types'
 
 /**
- * Writes what people changed in the app back into the BP03 / BP04 material workbook (D-60). Only the cells the app holds
+ * Writes what people changed in the app back into the package's material workbook (D-60; Chamkarmon's Material Master, D-152). Only the cells the app holds
  * a value for are touched: overridden columns and quantities (`edits`), the latest Purchase and PM notes, and Last updated
  * on the rows that changed. Every other cell, style, picture, row, column and sheet is copied through as it was, so the
  * file is still the team's workbook and imports again cleanly.
@@ -28,8 +29,20 @@ export interface ExportResult {
   photos: number
 }
 
-const SHEETS: { key: 'id' | 'mep'; title: string }[] = [{ key: 'id', title: 'ID Material' }, { key: 'mep', title: 'MEP Material' }]
-const FIRST_ROW = 9
+/**
+ * Where a package's materials sit in its workbook. The BP workbooks: "ID Material" and "MEP Material", headers in rows 6 and 7,
+ * materials from row 9, the package printed in the title block ("PACKAGE : BP04"). Chamkarmon: the "Material Master" sheet of
+ * the Material and Joinery Tracker, headers in rows 7 and 8, materials from row 10, "CHAMKARMON" in the project name.
+ */
+interface Layout { sheets: { key: 'id' | 'mep'; title: string }[]; groupRow: number; firstRow: number }
+const BP_LAYOUT: Layout = { sheets: [{ key: 'id', title: 'ID Material' }, { key: 'mep', title: 'MEP Material' }], groupRow: 6, firstRow: 9 }
+const MASTER_LAYOUT: Layout = { sheets: [{ key: 'id', title: 'Material Master' }], groupRow: 7, firstRow: 10 }
+export const workbookLayout = (pkg: Pkg) => pkg === 'chamkarmon' ? MASTER_LAYOUT : BP_LAYOUT
+/** The workbook's "Procurement Status" wording (its Lists sheet) for each procurement stage. Partly on site is still shipping. */
+const PROC_STATUS: Record<ProcStage, string> = {
+  none: 'Not Yet PO', ordered: 'Placed Order', production: 'Production in Progress', waiting: 'Waiting for Shipment',
+  shipping: 'Shipping on the Way', partial: 'Shipping on the Way', onsite: 'Arrived WH & Site',
+}
 const ATTR = (name: string) => new RegExp(`\\s${name}="([^"]*)"`)
 const attr = (tag: string, name: string) => ATTR(name).exec(tag)?.[1]
 const decode = (text: string) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
@@ -164,12 +177,13 @@ function writeCell(ref: string, attrs: string, v: Value) {
 interface Plan { writes: Map<string, Value>; formulasRemoved: boolean }
 type Totals = Omit<ExportResult, 'bytes'> & { formulasRemoved?: boolean }
 
-function planSheet(xml: string, strings: string[], items: MatItem[], remarks: Record<string, string>, weeks: string[], label: string, result: Totals, styles: Styles): { xml: string; changed: boolean } {
+function planSheet(xml: string, strings: string[], items: MatItem[], remarks: Record<string, string>, weeks: string[], label: string, result: Totals, styles: Styles, layout: Layout): { xml: string; changed: boolean } {
+  const FIRST_ROW = layout.firstRow
   const cells = readCells(xml, strings)
   const merges = [...xml.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)].map((m) => ({ c1: columnNumber(m[1]!), r1: Number(m[2]), c2: columnNumber(m[3]!), r2: Number(m[4]) }))
   let headerWidth = 0
-  for (const c of cells.values()) if (c.row <= 7) headerWidth = Math.max(headerWidth, columnNumber(c.column))
-  const columns = findColumns((col, row) => cells.get(`${columnLetter(col)}${row}`)?.text ?? '', headerWidth, merges, label)
+  for (const c of cells.values()) if (c.row <= layout.groupRow + 1) headerWidth = Math.max(headerWidth, columnNumber(c.column))
+  const columns = findColumns((col, row) => cells.get(`${columnLetter(col)}${row}`)?.text ?? '', headerWidth, merges, label, layout.groupRow)
   const at = (role: Role, row: number) => columns.get(role) ? cells.get(`${columns.get(role)}${row}`) : undefined
   const identity = (code: string, description: string) => `${norm(code)}|${norm(description)}`
   const rowsByKey = new Map<string, number[]>()
@@ -205,6 +219,15 @@ function planSheet(xml: string, strings: string[], items: MatItem[], remarks: Re
       if (value === source || (typeof value === 'number' && typeof source === 'number' && Math.abs(value - source) < 1e-9)) continue
       const v = valueOf(value, cell)
       if (v) writes.set(cell, v)
+    }
+    // Sheets with status columns (Material Master) get the app's procurement stage in the workbook's wording, and the sample
+    // status once the app holds a sample date: only for materials changed in the app, and only where the row reads differently.
+    const edited = Object.keys(item.edits).length > 0
+    if (edited && columns.has('procStatus')) writes.set('procStatus', { kind: 'text', value: PROC_STATUS[procurementOf(item)] })
+    if (columns.has('ssStatus') && ('ssActual' in item.edits || 'ssApproved' in item.edits)) {
+      const sample = (key: 'ssActual' | 'ssApproved') => String(item.edits[key] ?? item.data.cols[key] ?? '')
+      if (ISO.test(sample('ssApproved'))) writes.set('ssStatus', { kind: 'text', value: 'Approved' })
+      else if (ISO.test(sample('ssActual'))) writes.set('ssStatus', { kind: 'text', value: 'Under Review' })
     }
     if (!writes.size) continue
     const cols = item.data.cols, key = identity(String(cols.code ?? ''), String(cols.description ?? ''))
@@ -324,19 +347,22 @@ export function exportToWorkbook(file: Uint8Array, pkg: Pkg, items: MatItem[], r
   const strings = sharedStrings(files)
   const styles = new Styles(files['xl/styles.xml'] ? strFromU8(files['xl/styles.xml']) : '')
   // The package is printed in the sheet's title block ("PACKAGE : BP04"); a workbook of the other package is refused.
-  const first = parts.get('ID Material') ?? parts.get('MEP Material')
-  if (!first || !files[first]) throw new Error('This workbook has no "ID Material" or "MEP Material" sheet.')
+  const layout = workbookLayout(pkg)
+  const first = layout.sheets.map((s) => parts.get(s.title)).find((part) => part && files[part])
+  if (!first) throw new Error(`This workbook has no ${layout.sheets.map((s) => `"${s.title}"`).join(' or ')} sheet.`)
   const head = [...readCells(strFromU8(files[first]!), strings).values()].filter((c) => c.row <= 5).map((c) => c.text).join(' ')
   const named = /BP\s*-?\s*0?(\d)/i.exec(head)
-  if (named && `bp0${named[1]}` !== pkg) throw new Error(`This is the BP0${named[1]} workbook. Open BP0${named[1]} in the material list to update it.`)
+  if (layout === MASTER_LAYOUT) {
+    if (!/chamkarmon/i.test(head)) throw new Error('This is not the Chamkarmon Material and Joinery Tracker.')
+  } else if (named && `bp0${named[1]}` !== pkg) throw new Error(`This is the BP0${named[1]} workbook. Open BP0${named[1]} in the material list to update it.`)
 
   const result: ExportResult & { formulasRemoved?: boolean } = { bytes: new Uint8Array(), cells: 0, materials: 0, notFound: [], photos: 0 }
   const weeks = [week, lastWeek]
-  for (const { key, title } of SHEETS) {
+  for (const { key, title } of layout.sheets) {
     const part = parts.get(title)
     if (!part || !files[part]) continue
     const own = items.filter((i) => i.package === pkg && i.sheet === key && i.kind === 'item')
-    const { xml, changed } = planSheet(strFromU8(files[part]!), strings, own, remarks, weeks, `${pkg.toUpperCase()} ${title}`, result, styles)
+    const { xml, changed } = planSheet(strFromU8(files[part]!), strings, own, remarks, weeks, `${pkg === 'chamkarmon' ? 'Chamkarmon' : pkg.toUpperCase()} ${title}`, result, styles, layout)
     if (changed) files[part] = strToU8(xml)
   }
   if (!result.cells) return result

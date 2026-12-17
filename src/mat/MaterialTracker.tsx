@@ -28,7 +28,7 @@ import type { ColumnView } from './MatTable'
 import { useMat } from './store'
 import type { MatState, SaveStatus } from './store'
 import { sectionTree } from './stage'
-import { MARK_LABELS, workbookPackage } from './types'
+import { MARK_LABELS, sheetLabel, workbookPackage } from './types'
 import type { MatItem, MatLog, Pkg, Sheet } from './types'
 
 const PhoneMaterials = lazy(() => import('./PhoneMaterials'))
@@ -39,12 +39,10 @@ type Mark = NonNullable<MatItem['data']['mark']>
 type View = 'list' | 'board' | 'sheet'
 /** List and Board are item-centric (D-57); Sheet is the workbook layout for bulk typing. */
 const VIEWS: { id: View; label: string }[] = [{ id: 'list', label: 'List' }, { id: 'board', label: 'Board' }, { id: 'sheet', label: 'Sheet' }]
-/** The two material sheets. The workbook's note sheets are not shown. */
-const SHEETS: { id: Tab; label: string }[] = [
-  { id: 'id', label: 'ID Material' }, { id: 'mep', label: 'MEP Material' },
-]
-/** The BP02 workbook has no MEP sheet. */
-const sheetsOf = (pkg: Pkg) => pkg === 'bp02' ? SHEETS.slice(0, 1) : SHEETS
+/** The two material sheets, as the package's workbook names them. The workbook's note sheets are not shown. The BP02 workbook
+ * and Chamkarmon's tracker (one "Material Master" sheet) have no MEP sheet. */
+const sheetsOf = (pkg: Pkg): { id: Tab; label: string }[] =>
+  (pkg === 'bp02' || pkg === 'chamkarmon' ? ['id'] as const : ['id', 'mep'] as const).map((id) => ({ id, label: sheetLabel(pkg, id) }))
 /** MEP rows carry no Person In Charge: the workbook hides the column and the tracker leaves it out. */
 const MEP_OMIT: ReadonlySet<string> = new Set(['pic'])
 /** The workbook legend (W1:W3): green, beige and yellow rows. */
@@ -139,8 +137,8 @@ function MaterialList({ pkg, actionsSlot }: { pkg: Pkg; actionsSlot?: HTMLElemen
       expanded={expanded} onToggleExpand={toggleExpand} onFields={setFields} onRemark={setRemark}
       onRevertLog={revertLog} onResetItemWeek={resetItemWeek} onAddItem={addItem} onAddSection={addSection} onDelete={remove}/>
   } else {
-    body = <SheetView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state} saveStatus={saveStatus}
-      caption={`${pkg.toUpperCase()} ${SHEETS.find((t) => t.id === deferredTab)!.label}`}
+    body = <SheetView key={`${pkg}:${deferredTab}`} sheet={deferredTab} state={state}
+      caption={`${pkg === 'chamkarmon' ? 'Chamkarmon' : pkg.toUpperCase()} ${sheetLabel(pkg, deferredTab)}`}
       expanded={expanded} onToggleExpand={toggleExpand}
       onCell={setCell} onFields={setFields} onRemark={setRemark} onAddItem={addItem} onAddSection={addSection}/>
   }
@@ -154,7 +152,7 @@ function MaterialList({ pkg, actionsSlot }: { pkg: Pkg; actionsSlot?: HTMLElemen
     {VIEWS.map((v) => <button key={v.id} type="button" className="view-tab" aria-pressed={v.id === view} onClick={() => setView(v.id)}>{v.label}</button>)}
   </div>
   const exportButton = state && workbookPackage(pkg) ? <WorkbookExport pkg={pkg} state={state} onDone={setExportNote}/> : null
-  // Inside the project frame these page-level actions live in the shared header (where Export XLSX sits on the
+  // Inside the project frame these page-level actions live in the shared header (where Export to workbook sits on the
   // other views); rendered on their own (tests, standalone) they keep a compact heading row.
   const heading = actionsSlot !== undefined
     ? (actionsSlot ? createPortal(<>
@@ -246,7 +244,6 @@ function searchText(item: MatItem) {
 interface SheetViewProps {
   sheet: Tab
   state: MatState
-  saveStatus: SaveStatus
   caption: string
   expanded: boolean
   onToggleExpand: () => void
@@ -258,7 +255,7 @@ interface SheetViewProps {
 }
 
 /** One material sheet: search, filters, column view pills and expand controls above its table; item count and legend beneath it. */
-function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand, onCell, onFields, onRemark, onAddItem, onAddSection }: SheetViewProps) {
+function SheetView({ sheet, state, caption, expanded, onToggleExpand, onCell, onFields, onRemark, onAddItem, onAddSection }: SheetViewProps) {
   const items = state.items
   const rows = useMemo(() => items.filter((item) => item.sheet === sheet), [items, sheet])
   const sheetItems = useMemo(() => rows.filter((r) => r.kind === 'item'), [rows])
@@ -349,7 +346,6 @@ function SheetView({ sheet, state, saveStatus, caption, expanded, onToggleExpand
         ))}
       </div>
       <div className="mat-toolbar-actions">
-        {expanded && <SaveState status={saveStatus}/>}
         <button type="button" className="btn-accent mat-add-btn" onClick={() => setAdding(true)}>
           <Plus size={14} aria-hidden="true"/>Add material
         </button>
