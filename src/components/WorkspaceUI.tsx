@@ -67,7 +67,13 @@ export const projectIcons = {
 } satisfies Record<string, typeof FileText>
 /** NBC projects (Pan Pacific hotels) all show the client's emblem. */
 export const BRAND_ICON = 'pan-pacific'
-export const projectTile = (project: { icon?: string; id: string; nbcBp03?: boolean }) => project.nbcBp03 ? BRAND_ICON : project.icon || project.id
+/** Projects with their own picture: the client's emblem, or a rendering of the building (Chamkarmon). */
+const BRAND_IMAGES: Record<string, { src: string; photo?: boolean }> = {
+  [BRAND_ICON]: { src: '/brand/pan-pacific.png' },
+  chamkarmon: { src: '/brand/chamkarmon.webp', photo: true },
+}
+export const projectTile = (project: { icon?: string; id: string; nbcBp03?: boolean; materials?: string }) =>
+  project.materials === 'chamkarmon' ? 'chamkarmon' : project.nbcBp03 ? BRAND_ICON : project.icon || project.id
 export function Tile({
   name,
   color = 'blue',
@@ -75,7 +81,8 @@ export function Tile({
   name: string
   color?: PaletteColor
 }) {
-  if (name === BRAND_ICON) return <span className="icon-tile icon-tile-brand"><img src="/brand/pan-pacific.png" alt="" width={48} height={48} /></span>
+  const brand = BRAND_IMAGES[name]
+  if (brand) return <span className="icon-tile icon-tile-brand" data-photo={brand.photo || undefined}><img src={brand.src} alt="" width={48} height={48} /></span>
   const Icon = (projectIcons as Record<string, typeof FileText>)[name] ?? FileText
   return (
     <span className="icon-tile" style={tint(color)}>

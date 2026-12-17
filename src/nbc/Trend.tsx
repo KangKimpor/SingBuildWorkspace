@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import type { NbcWeekSummary } from './types'
 import { delta, percent } from './format'
-import { addDays, weekLabel } from './submissions'
+import { addDays, weekLabel, weekStart } from './submissions'
 import type { NbcPlan } from './plan'
 import { daysBetween, NBC_PLAN, planDate, plannedProgress } from './plan'
 
@@ -37,7 +37,7 @@ function Change({ value }: { value: number }) {
 
 /** Cumulative progress by week against the schedule plan. Actual points come only from confirmed app updates. */
 export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries: NbcWeekSummary[]; today?: string; plan?: NbcPlan | null }) {
-  const [table, setTable] = useState(false), [hovered, setHovered] = useState<number | null>(null)
+  const [table, setTable] = useState(false), [hovered, setHovered] = useState<number | null>(null), [planWeek, setPlanWeek] = useState<string | null>(null)
   const sorted = [...summaries].sort((a, b) => a.weekStart.localeCompare(b.weekStart))
   const box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(880), gradient = useId()
   // The chart is drawn at its real pixel width so text keeps its size on every screen.
@@ -79,14 +79,29 @@ export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries
   })
   const tipLeft = activePoint ? Math.min(Math.max(activePoint.cx, 88), Math.max(88, width - 88)) : 0
   const tipBelow = activePoint ? activePoint.cy < 86 : false
+  // Hovering the planned line away from the actual points snaps to the week under the pointer and reads the plan there.
+  // The week's end, held inside the schedule so the first and last weeks still sit on the drawn line.
+  const planEnd = planWeek && plan ? [plan.commencement, addDays(planWeek, 6), plan.completion].sort()[1]! : null
+  const planPoint = plan && planEnd && !activePoint ? { cx: x(planEnd), cy: y(plannedProgress(planEnd, plan.points)) } : null
+  const planTipLeft = planPoint ? Math.min(Math.max(planPoint.cx, 88), Math.max(88, width - RIGHT - 80)) : 0
+  const planTipBelow = planPoint ? planPoint.cy < 86 : false
+  const hoverPlan = (event: MouseEvent<SVGRectElement>) => {
+    if (!plan) return
+    const left = event.currentTarget.ownerSVGElement?.getBoundingClientRect().left ?? 0
+    const offset = Math.round(span * (event.clientX - left - LEFT) / plotW)
+    const date = [plan.commencement, addDays(start, offset), plan.completion].sort()[1]!
+    setHovered(null)
+    setPlanWeek(weekStart(date))
+  }
+  const newestFirst = [...sorted].reverse()
   return <section className="nbc-panel nbc-trend">
     <div className="row-between"><div><h2>Progress curve</h2><p className="small muted">Planned (estimated from the schedule) against actual · actual counts confirmed reporting weeks</p></div>
       <div className="nbc-trend-tools">
         <ul className="nbc-legend" aria-label="Legend"><li><i data-line="actual" aria-hidden="true"/>Actual</li>{plan && <li><i data-line="plan" aria-hidden="true"/>Planned</li>}</ul>
         <div className="nbc-trend-seg" role="group" aria-label="Progress curve view"><button type="button" aria-pressed={!table} onClick={() => setTable(false)}>Chart</button><button type="button" aria-pressed={table} onClick={() => setTable(true)}>Table</button></div>
       </div></div>
-    {table ? <div className="table-scroll"><table className="nbc-trend-table"><thead><tr><th scope="col">Week</th><th scope="col" data-num>Planned</th><th scope="col" data-num>Actual</th><th scope="col" data-num>Change</th></tr></thead><tbody>{sorted.map((s) => <tr key={s.id}><th scope="row">{weekLabel(s.weekStart)}</th><td data-num data-muted>{plannedAt(addDays(s.weekStart, 6))}</td><td data-num data-strong>{percent(s.overall)}</td><td data-num><Change value={s.overall - s.previous}/></td></tr>)}</tbody></table></div> : <>
-      <div ref={box} className="nbc-trend-plot" onMouseLeave={() => setHovered(null)}>
+    {table ? <div className="table-scroll"><table className="nbc-trend-table"><thead><tr><th scope="col">Week</th><th scope="col" data-num>Planned</th><th scope="col" data-num>Actual</th><th scope="col" data-num>Change</th></tr></thead><tbody>{newestFirst.map((s) => <tr key={s.id}><th scope="row">{weekLabel(s.weekStart)}</th><td data-num data-muted>{plannedAt(addDays(s.weekStart, 6))}</td><td data-num data-strong>{percent(s.overall)}</td><td data-num><Change value={s.overall - s.previous}/></td></tr>)}</tbody></table></div> : <>
+      <div ref={box} className="nbc-trend-plot" onMouseLeave={() => { setHovered(null); setPlanWeek(null) }}>
       <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label={`${plan ? `Planned progress reaches 100% on ${planDate(plan.completion)}. ` : 'No planned curve is loaded for this project. '}${sorted.length ? sorted.map((s) => `${weekLabel(s.weekStart)}: ${percent(s.overall)}`).join('; ') : 'No confirmed reporting weeks'}`}>
         <defs><linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".22"/><stop offset="1" stopColor="var(--accent)" stopOpacity="0"/></linearGradient></defs>
         {[0, .25, .5, .75, 1].map((n) => <g key={n}><line x1={LEFT} x2={LEFT + plotW} y1={y(n)} y2={y(n)} stroke="currentColor" strokeOpacity={n === 0 ? .18 : .08}/><text x={width} y={y(n) + 4} textAnchor="end" className="nbc-trend-axis">{n * 100}%</text></g>)}
@@ -99,17 +114,20 @@ export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries
         {actual.length > 1 && <>
           <path d={`${smooth(actual.map((p) => [p.cx, p.cy]))}L${actual.at(-1)!.cx},${BASE}L${actual[0]!.cx},${BASE}Z`} fill={`url(#${gradient})`}/>
           <path data-series="actual" data-points={actual.map((p) => `${p.cx},${p.cy}`).join(' ')} d={smooth(actual.map((p) => [p.cx, p.cy]))} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/></>}
+        {plan && <rect className="nbc-trend-plan-hit" x={LEFT} y={TOP - 10} width={plotW} height={PLOT + 20} fill="transparent" onMouseMove={hoverPlan}/>}
+        {planPoint && <><line className="nbc-trend-guide" x1={planPoint.cx} x2={planPoint.cx} y1={TOP} y2={BASE} stroke="currentColor" strokeOpacity=".28" strokeWidth="1.25" strokeDasharray="2 3" pointerEvents="none"/>
+          <circle cx={planPoint.cx} cy={planPoint.cy} r="4.5" fill="var(--bg-canvas)" stroke="currentColor" strokeOpacity=".55" strokeWidth="2" pointerEvents="none"/></>}
         {activePoint && <line className="nbc-trend-guide" x1={activePoint.cx} x2={activePoint.cx} y1={TOP} y2={BASE} stroke="var(--accent)" strokeOpacity=".32" strokeWidth="1.25" strokeDasharray="2 3"/>}
         {highlightPoint && <ellipse cx={highlightPoint.cx} cy={highlightPoint.cy} rx="11" ry="11" fill="var(--accent)" fillOpacity=".16"/>}
         {actual.map((p, i) => {
           const band = bands[i]!
-          return <rect key={`${p.s.id}-hit`} className="nbc-trend-hit" x={band.x} y={TOP - 10} width={band.width} height={PLOT + 20} fill="transparent" onMouseEnter={() => setHovered(i)}/>
+          return <rect key={`${p.s.id}-hit`} className="nbc-trend-hit" x={band.x} y={TOP - 10} width={band.width} height={PLOT + 20} fill="transparent" onMouseEnter={() => { setHovered(i); setPlanWeek(null) }}/>
         })}
         {actual.map((p, i) => {
           const emphasized = activeIndex !== null ? i === activeIndex : i === actual.length - 1
-          return <circle key={p.s.id} cx={p.cx} cy={p.cy} r={emphasized ? 5.5 : 3.5} fill="var(--bg-canvas)" stroke="var(--accent)" strokeWidth={emphasized ? 3 : 2.5} onMouseEnter={() => setHovered(i)}><title>{weekLabel(p.s.weekStart)} · actual {percent(p.s.overall)} · planned {plannedAt(addDays(p.s.weekStart, 6))} · {delta(p.s.overall - p.s.previous)}%</title></circle>
+          return <circle key={p.s.id} cx={p.cx} cy={p.cy} r={emphasized ? 5.5 : 3.5} fill="var(--bg-canvas)" stroke="var(--accent)" strokeWidth={emphasized ? 3 : 2.5} onMouseEnter={() => { setHovered(i); setPlanWeek(null) }}><title>{weekLabel(p.s.weekStart)} · actual {percent(p.s.overall)} · planned {plannedAt(addDays(p.s.weekStart, 6))} · {delta(p.s.overall - p.s.previous)}%</title></circle>
         })}
-        {lastPoint && activeIndex === null && <g><rect x={Math.min(lastPoint.cx - calloutW / 2, width - calloutW)} y={lastPoint.cy - 40} width={calloutW} height="24" rx="12" fill="var(--text-primary)"/><text x={Math.min(lastPoint.cx, width - calloutW / 2)} y={lastPoint.cy - 24} textAnchor="middle" className="nbc-trend-chip" fill="var(--bg-canvas)">{callout}</text></g>}
+        {lastPoint && activeIndex === null && !planPoint && <g><rect x={Math.min(lastPoint.cx - calloutW / 2, width - calloutW)} y={lastPoint.cy - 40} width={calloutW} height="24" rx="12" fill="var(--text-primary)"/><text x={Math.min(lastPoint.cx, width - calloutW / 2)} y={lastPoint.cy - 24} textAnchor="middle" className="nbc-trend-chip" fill="var(--bg-canvas)">{callout}</text></g>}
       </svg>
       {activePoint && (
         <div
@@ -132,6 +150,21 @@ export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries
               <span>Plan {plannedAt(addDays(activePoint.s.weekStart, 6))}</span>
             </div>
           )}
+        </div>
+      )}
+      {planPoint && planWeek && (
+        <div
+          className="nbc-trend-tip"
+          data-placement={planTipBelow ? 'below' : 'above'}
+          style={{ translate: `${planTipLeft}px ${planTipBelow ? planPoint.cy + 16 : planPoint.cy - 14}px` }}
+          aria-hidden="true"
+        >
+          <span className="nbc-trend-tip-week">{weekLabel(planWeek)}</span>
+          <div className="nbc-trend-tip-row">
+            <span className="nbc-trend-tip-dot" data-series="plan"/>
+            <strong className="nbc-trend-tip-pct">{plannedAt(planEnd!)}</strong>
+            <span className="nbc-trend-tip-delta">Planned</span>
+          </div>
         </div>
       )}
       </div>
