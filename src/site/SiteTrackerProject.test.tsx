@@ -47,6 +47,14 @@ describe('SiteTrackerProject UI', () => {
     expect(screen.getByText('S-Curve & Weekly Record')).toBeInTheDocument()
     expect(screen.getByText('Ground Floor')).toBeInTheDocument()
     expect(screen.getByText('Common Work')).toBeInTheDocument()
+    // Executive summary details is read-only by default with automatic Report No.
+    expect(screen.getByText('CHAMKARMON MIXED USE BUILDING')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Report No/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByLabelText('Project Title')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Report No/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByLabelText('Project Title')).not.toBeInTheDocument()
   })
 
   test('allows direct inline percentage editing on Site Progress floors', async () => {
