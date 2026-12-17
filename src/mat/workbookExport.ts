@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import type { Zippable } from 'fflate'
 import { effective } from './formulas'
-import { procurementOf, stagePercentages } from './stage'
+import { procurementOf, sheetPercentages } from './stage'
 import type { ProcStage } from './stage'
 import { findColumns } from './workbookColumns'
 import type { Role } from './workbookColumns'
@@ -210,9 +210,10 @@ function planSheet(xml: string, strings: string[], items: MatItem[], remarks: Re
       const body = weeks.map((w) => remarks[remarkKey(item.id, team, w)]?.trim()).find(Boolean)
       if (body && columns.has(role)) writes.set(role, { kind: 'text', value: body })
     }
-    // The Sheet's percentages follow the Procurement status (D-98): write the derived value wherever the workbook's own
-    // value or formula would read differently, so the exported workbook matches the app. Not Yet PO keeps its own value/formula.
-    const raw = effective(item), derived = stagePercentages(item)
+    // Sheet percentages follow the Procurement status unless manually overridden in `edits`: write the Sheet value
+    // wherever the workbook's own value or formula would read differently, so the exported workbook matches the app.
+    // Not Yet PO keeps its own value/formula.
+    const raw = effective(item), derived = sheetPercentages(item)
     for (const cell of PCT_CELLS) {
       if (!columns.has(cell)) continue
       const value = derived[cell], source = raw[cell]

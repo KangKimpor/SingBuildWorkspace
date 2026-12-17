@@ -128,6 +128,92 @@ export function stagePercentages(item: MatItem): PctValues {
   return out
 }
 
+const sheetPctCache = new WeakMap<MatData, WeakMap<MatEdits, PctValues>>()
+
+/**
+ * The percentages shown in the Sheet: manual overrides in `edits` take precedence over the status-derived values
+ * (`stagePercentages`), and are overwritten whenever a Procurement status change happens.
+ */
+export function sheetPercentages(item: MatItem): PctValues {
+  let byEdits = sheetPctCache.get(item.data)
+  if (byEdits) {
+    const hit = byEdits.get(item.edits)
+    if (hit) return hit
+  } else {
+    byEdits = new WeakMap()
+    sheetPctCache.set(item.data, byEdits)
+  }
+  const derived = stagePercentages(item)
+  const out: PctValues = { ...derived }
+  for (const cell of PCT_CELLS) {
+    const edit = item.edits[cell]
+    if (edit !== undefined && edit !== null && edit !== derived[cell]) out[cell] = edit
+  }
+  byEdits.set(item.edits, out)
+  return out
+}
+
+const sheetValCache = new WeakMap<MatData, WeakMap<MatEdits, Record<CellKey, Scalar>>>()
+
+/** Every cell value as shown in the Sheet: workbook/edited quantities plus `sheetPercentages`. */
+export function sheetValues(item: MatItem): Record<CellKey, Scalar> {
+  let byEdits = sheetValCache.get(item.data)
+  if (byEdits) {
+    const hit = byEdits.get(item.edits)
+    if (hit) return hit
+  } else {
+    byEdits = new WeakMap()
+    sheetValCache.set(item.data, byEdits)
+  }
+  const out: Record<CellKey, Scalar> = { ...effective(item), ...sheetPercentages(item) }
+  byEdits.set(item.edits, out)
+  return out
+}
+
+function editsWithout(edits: MatEdits, key: CellKey): MatEdits {
+  const next = { ...edits }
+  delete next[key]
+  return next
+}
+
+function previewPatch(item: MatItem, patch: Patch): MatItem {
+  const edits = { ...item.edits } as Record<string, FieldValue | undefined>
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === undefined) delete edits[k]
+    else edits[k] = v
+  }
+  return { ...item, edits: edits as MatEdits }
+}
+
+/**
+ * True when `cell` carries a manual override in the Sheet (ignoring status-written percentage keys that already match
+ * what the current Procurement status derives).
+ */
+export function isSheetOverride(item: MatItem, cell: CellKey): boolean {
+  const edit = item.edits[cell]
+  if (edit === undefined || edit === null) return false
+  if (!(PCT_CELLS as readonly string[]).includes(cell)) return true
+  const cur = sheetPercentages(item)[cell as PctCell]
+  const without = sheetPercentages({ ...item, edits: editsWithout(item.edits, cell) })[cell as PctCell]
+  return cur !== without
+}
+
+/** Value to save for a Sheet percentage edit: null when matching the underlying derived/workbook value so no redundant override stays. */
+export function pctEditValue(item: MatItem, cell: PctCell, value: FieldValue): FieldValue {
+  if (value === null) return null
+  const without = sheetPercentages({ ...item, edits: editsWithout(item.edits, cell) })[cell]
+  return value === without ? null : value
+}
+
+/** Clears manual Sheet percentage overrides when a direct field/date/quantity edit moves the material's Procurement stage. */
+export function clearPctOverridesOnStatusChange(item: MatItem, patch: Patch): Patch {
+  if (procurementOf(previewPatch(item, patch)) === procurementOf(item)) return patch
+  for (const k of PCT_CELLS) {
+    if (!(k in patch) && item.edits[k] !== undefined && item.edits[k] !== null) patch[k] = null
+  }
+  return patch
+}
+
 function stagePctValues(proc: ProcStage, arrived: number): { production: number; waiting: number; shipping: number } {
   if (proc === 'waiting') return { production: 1, waiting: 1, shipping: 0 }
   if (proc === 'shipping') return { production: 1, waiting: 0, shipping: 0 }
@@ -301,11 +387,18 @@ export function procurementPatch(item: MatItem, to: Exclude<ProcStage, 'partial'
     }
     return out
   })
-  const patch = batchesPatch(item, next, on, explicitDate && to === 'onsite')
+  const { patch, waiting } = computeBatchesPatch(item, next, on, explicitDate && to === 'onsite', true)
+  let targetWaiting = waiting
   if (to !== 'onsite' && qtyOf(item).onsite > 0 && !('onsite' in patch)) {
     patch.onsite = cellPatch(item, 'onsite', 0)
+    const shares = stagePctValues(to, 0)
+    syncStagePctPatch(item, shares, patch)
+    targetWaiting = shares.waiting
   }
   applyOrderPatch(item, to, on, explicitDate, patch)
+  if (targetWaiting !== undefined && 'po' in patch) {
+    setPct(item, 'waiting', targetWaiting, patch)
+  }
   return patch
 }
 
@@ -323,8 +416,35 @@ function pctAfter(item: MatItem, key: 'waiting', patch: Patch) {
  */
 function setPct(item: MatItem, key: 'waiting', value: number | null, patch: Patch) {
   const base = pctAfter(item, key, patch)
-  if (value === null || base === value) { if (item.edits[key] !== undefined) patch[key] = null }
-  else patch[key] = value
+  const hasEdit = item.edits[key] !== undefined && item.edits[key] !== null
+  if (value === null || base === value) {
+    if (hasEdit) patch[key] = null
+    else delete patch[key]
+  } else {
+    patch[key] = value
+  }
+}
+
+function syncStagePctPatch(
+  item: MatItem,
+  shares: { production: number; waiting: number; shipping: number },
+  patch: Patch,
+) {
+  for (const key of ['production', 'shipping'] as const) {
+    const value = shares[key]
+    const cur = effective(item)[key]
+    const hasEdit = item.edits[key] !== undefined && item.edits[key] !== null
+    if (cur !== value && !(cur === null && value === 0)) {
+      patch[key] = cellPatch(item, key, value)
+    } else if (hasEdit) {
+      const norm = cellPatch(item, key, value)
+      if (norm !== item.edits[key]) patch[key] = norm
+      else delete patch[key]
+    } else {
+      delete patch[key]
+    }
+  }
+  setPct(item, 'waiting', shares.waiting, patch)
 }
 
 /**
@@ -366,6 +486,15 @@ export function onsitePatch(item: MatItem, onsite: number, on: string): Patch {
     if (!date(item, 'arrActual')) col(item, 'arrActual', on, patch)
   } else if (q.total <= 0 && date(item, 'arrActual')) {
     col(item, 'arrActual', '', patch)
+  }
+  const beforeProc = procurementOf(item)
+  const afterProc = procurementOf(previewPatch(item, patch))
+  if (afterProc !== beforeProc) {
+    clearPctOverridesOnStatusChange(item, patch)
+  } else if (afterProc === 'partial' && value !== q.onsite) {
+    for (const k of ['arrived', 'waiting'] as const) {
+      if (item.edits[k] !== undefined && item.edits[k] !== null) patch[k] = null
+    }
   }
   return patch
 }
@@ -500,11 +629,18 @@ export function batchStagePatch(item: MatItem, batchId: string, to: BatchProcSta
     }
     return out
   })
-  const patch = batchesPatch(item, next, on, explicitDate && to === 'onsite')
+  const { patch, waiting } = computeBatchesPatch(item, next, on, explicitDate && to === 'onsite', true)
+  let targetWaiting = waiting
   if (to !== 'onsite' && existing.length === 1 && qtyOf(item).onsite > 0 && !('onsite' in patch)) {
     patch.onsite = cellPatch(item, 'onsite', 0)
+    const shares = stagePctValues(to, 0)
+    syncStagePctPatch(item, shares, patch)
+    targetWaiting = shares.waiting
   }
   applyOrderPatch(item, to, on, explicitDate, patch)
+  if (targetWaiting !== undefined && 'po' in patch) {
+    setPct(item, 'waiting', targetWaiting, patch)
+  }
   return patch
 }
 
@@ -616,15 +752,15 @@ export function cleanBatch(b: Batch, fallback?: number | string): Batch {
   }
   return Object.fromEntries(entries) as unknown as Batch
 }
-/**
- * Saves the batches and keeps the workbook's summary of them in step, so the Sheet and the export agree with the List: the
- * latest arrival plan, and (when a step or a quantity changed) the order, the quantity on site, the arrival date, and the
- * production and shipping percentages (the share of the order started, and the share on the way; Waiting for shipment is the
- * workbook's own formula over them).
- */
-export function batchesPatch(item: MatItem, next: Batch[], on: string, explicitArr = false): Patch {
+function computeBatchesPatch(
+  item: MatItem,
+  next: Batch[],
+  on: string,
+  explicitArr = false,
+  forceSyncPct = false,
+): { patch: Patch; waiting?: number } {
   const cleaned = next.slice(0, MAX_BATCHES).map((b, i) => cleanBatch(b, `b${i + 1}`))
-  if (cleaned.length === 0) return storedBatches(item) ? { batches: null } : {}
+  if (cleaned.length === 0) return { patch: storedBatches(item) ? { batches: null } : {} }
   const only = cleaned.length === 1 ? cleaned[0]! : null
   // One batch is kept while it holds a recorded date, or a step the percentages cannot show: started but not finished, or
   // shipped but not arrived (D-98).
@@ -643,10 +779,10 @@ export function batchesPatch(item: MatItem, next: Batch[], on: string, explicitA
     if (plan && !date(item, 'arrPlan')) col(item, 'arrPlan', plan, patch)
   }
   const shape = (list: Batch[]) => JSON.stringify(list.map((b) => [b.qty ?? null, batchStage(b)]))
-  if (storedBatches(item) && keepStored && shape(batchesOf(item).batches) === shape(cleaned)) return patch
+  if (!forceSyncPct && storedBatches(item) && keepStored && shape(batchesOf(item).batches) === shape(cleaned)) return { patch }
   const q = qtyOf(item), base = orderBase(q), qty = batchQty(cleaned, base), st = cleaned.map(batchStage)
   const share = (test: (s: BatchStage) => boolean) => cleaned.reduce((sum, _, i) => sum + (test(st[i]!) ? qty[i]! : 0), 0)
-  const setCell = (key: 'po' | 'onsite' | 'production' | 'shipping', value: number) => {
+  const setCell = (key: 'po' | 'onsite', value: number) => {
     if (n(effective(item)[key]) !== value) patch[key] = cellPatch(item, key, value)
   }
   const all = st.every((s) => s === 'onsite')
@@ -666,14 +802,24 @@ export function batchesPatch(item: MatItem, next: Batch[], on: string, explicitA
   if (base > 0) setCell('onsite', nextOnsite)
   // D-98: split materials (2+ batches) share percentages equally by batch count; single-batch materials match the Sheet's
   // stage percentages (`stagePctValues`) so saved cells and the Sheet stay consistent.
+  if (item.edits.placed !== undefined && item.edits.placed !== null) patch.placed = null
+  if (item.edits.arrived !== undefined && item.edits.arrived !== null) patch.arrived = null
   const arrived = q.total > 0 ? Math.min(1, Math.max(0, nextOnsite) / q.total) : all ? 1 : 0
   const shares = cleaned.length > 1
     ? batchPctShares(st)
     : stagePctValues(all ? 'onsite' : nextOnsite > 0 ? 'partial' : st[0] === 'planned' ? 'ordered' : st[0]!, arrived)
-  setCell('production', shares.production)
-  setCell('shipping', shares.shipping)
-  setPct(item, 'waiting', shares.waiting, patch)
-  return patch
+  syncStagePctPatch(item, shares, patch)
+  return { patch, waiting: shares.waiting }
+}
+
+/**
+ * Saves the batches and keeps the workbook's summary of them in step, so the Sheet and the export agree with the List: the
+ * latest arrival plan, and (when a step or a quantity changed) the order, the quantity on site, the arrival date, and the
+ * production and shipping percentages (the share of the order started, and the share on the way; Waiting for shipment is the
+ * workbook's own formula over them).
+ */
+export function batchesPatch(item: MatItem, next: Batch[], on: string, explicitArr = false): Patch {
+  return computeBatchesPatch(item, next, on, explicitArr).patch
 }
 
 /** Where a timeline date is kept: a workbook column, or a field of one batch. */

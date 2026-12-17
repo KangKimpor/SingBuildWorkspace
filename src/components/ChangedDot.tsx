@@ -193,7 +193,7 @@ export function formatChangedWhen(iso: string | null | undefined): string | unde
 }
 
 /**
- * Top-left hollow blue ring for cells changed this week.
+ * Top-left filled Apple blue dot for cells changed this week.
  * Uses one module-level delegated tooltip host instead of per-dot hooks/listeners so 2,000-cell matrices stay fast.
  */
 export function ChangedDot({ previous, who, when }: ChangedDotProps) {

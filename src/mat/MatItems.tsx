@@ -25,7 +25,7 @@ import { remarkKey } from './store'
 import type { MatState } from './store'
 import {
   ATTENTION, BATCH_STEPS, DONE, PROC_STAGES, STAGE, STAGES, SUB_STAGES, addDaysIso, batchProcStage, batchQty, batchStage,
-  batchStagePatch, batchesOf, batchesPatch, cellPatch, cleanBatch, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
+  batchStagePatch, batchesOf, batchesPatch, cellPatch, cleanBatch, clearPctOverridesOnStatusChange, currentStone, days, effectivePatch, nextOf, onsitePatch, orderBase, procurementOf, procurementPatch,
   qtyOf, sampleSkipPatch, sectionTree, setBatchStep, snapshot, stagePatch, stageRecordedDate, stonesOf, storedBatches, submissionOf, submissionPatch, todayIso, withNewBatch,
 } from './stage'
 import type { AttentionId, BatchProcStage, DateTarget, MoveStage, NextStep, ProcStage, Qty, SectionInfo, SectionTree, StageId, Stone, SubStage } from './stage'
@@ -452,6 +452,7 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     if (key === 'msActual' && value && /not yet|not required/i.test(text(item, 'msStatus') || 'not yet')) {
       patch.msStatus = colPatchValue(item, 'msStatus', 'Under Review')
     }
+    clearPctOverridesOnStatusChange(item, patch)
     void apply([{ item, patch }], `${key.endsWith('Plan') ? 'Plan date' : 'Date'} ${value ? 'saved' : 'cleared'}`)
   }, [apply])
   /** Changes a material's batches (D-89); the first change to a material delivered as one makes it batch 1. */
@@ -467,7 +468,10 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
     void apply([{ item, patch: sampleSkipPatch(item, skip) }], skip ? 'Sample marked not required' : 'Sample required again')
   }, [apply])
   const setQty = useCallback((item: MatItem, key: CellKey, value: number) => {
-    void apply([{ item, patch: key === 'onsite' ? onsitePatch(item, value, today) : { [key]: cellPatch(item, key, value) } }], 'Quantity saved')
+    const patch = key === 'onsite'
+      ? onsitePatch(item, value, today)
+      : clearPctOverridesOnStatusChange(item, { [key]: cellPatch(item, key, value) })
+    void apply([{ item, patch }], 'Quantity saved')
   }, [apply, today])
   const saveNote = useCallback(async (id: string, team: Team, body: string) => {
     const before = state.remarks[remarkKey(id, team, state.week)] ?? ''

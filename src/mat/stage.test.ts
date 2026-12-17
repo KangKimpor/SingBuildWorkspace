@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest'
-import { batchStagePatch, batchesPatch, nextOf, nextSectionNo, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, stagePercentages, submissionOf, submissionPatch } from './stage'
+import {
+  batchStagePatch, batchesPatch, clearPctOverridesOnStatusChange, isSheetOverride, nextOf, nextSectionNo, onsitePatch,
+  pctEditValue, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree,
+  sheetPercentages, sheetValues, snapshot, stageOf, stagePatch, stagePercentages, stonesOf, submissionOf,
+  submissionPatch, withNewBatch,
+} from './stage'
 import { computeSheetAverages, effective } from './formulas'
 import type { MatItem } from './types'
 
@@ -594,4 +599,72 @@ test('single-batch material moved to Shipping then Partly on site shows Shipping
   const partial = applyPatch(shipping, onsitePatch(shipping, 50, '2026-11-21'))
   expect(procurementOf(partial)).toBe('partial')
   expect(stagePercentages(partial)).toEqual({ placed: 1, production: 1, waiting: 0.5, shipping: 1, arrived: 0.5 })
+})
+
+test('manual Sheet percentage overrides show in sheetPercentages/sheetValues and are overwritten by Procurement status changes', () => {
+  const ordered = item({ msStatus: 'Approved', poActual: '2026-10-01' }, [100, 100, 0])
+  const manual = applyPatch(ordered, { placed: 0.75, arrived: 0.2 })
+  expect(sheetPercentages(manual)).toEqual({ placed: 0.75, production: 0, waiting: 0, shipping: 0, arrived: 0.2 })
+  expect(sheetValues(manual)).toMatchObject({ total: 100, po: 100, placed: 0.75, arrived: 0.2 })
+  expect(isSheetOverride(manual, 'placed')).toBe(true)
+  expect(isSheetOverride(manual, 'arrived')).toBe(true)
+  expect(isSheetOverride(manual, 'production')).toBe(false)
+
+  // Typing back to the derived value clears the override; status-matching edits do not count as manual overrides.
+  expect(pctEditValue(manual, 'placed', 1)).toBeNull()
+  expect(pctEditValue(manual, 'placed', 0.85)).toBe(0.85)
+  const statusWritten = applyPatch(ordered, procurementPatch(ordered, 'waiting', '2026-11-20', true))
+  expect(isSheetOverride(statusWritten, 'production')).toBe(false)
+
+  // Submission changes and plan-date-only batch edits preserve manual percentage overrides.
+  const subMoved = applyPatch(manual, submissionPatch(manual, 'review', '2026-11-20'))
+  expect(sheetPercentages(subMoved)).toMatchObject({ placed: 0.75, arrived: 0.2 })
+
+  const splitManual = applyPatch(ordered, {
+    batches: [{ id: 'b1', qty: 50, start: 'done' }, { id: 'b2', qty: 50 }],
+    placed: 0.6,
+    production: 0.4,
+    waiting: 0.2,
+    shipping: 0.1,
+    arrived: 0.05,
+  })
+  const planOnly = applyPatch(splitManual, batchesPatch(splitManual, [
+    { id: 'b1', qty: 50, start: 'done', madePlan: '2026-12-01' },
+    { id: 'b2', qty: 50 },
+  ], '2026-11-21'))
+  expect(sheetPercentages(planOnly)).toEqual({ placed: 0.6, production: 0.4, waiting: 0.2, shipping: 0.1, arrived: 0.05 })
+
+  // Any Procurement status move overwrites manual overrides (including text like 'TBC').
+  const textManual = applyPatch(ordered, {
+    placed: 0.6,
+    production: 'TBC',
+    waiting: 'TBC',
+    shipping: 'TBC',
+    arrived: 'TBC',
+  })
+  const toWaiting = applyPatch(textManual, procurementPatch(textManual, 'waiting', '2026-11-21', true))
+  expect(sheetPercentages(toWaiting)).toEqual({ placed: 1, production: 1, waiting: 1, shipping: 0, arrived: 0 })
+
+  const backToOrdered = applyPatch(textManual, procurementPatch(textManual, 'ordered', '2026-11-21', true))
+  expect(sheetPercentages(backToOrdered)).toEqual({ placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+
+  const viaStage = applyPatch(textManual, stagePatch(textManual, 'onsite', '2026-11-21', true))
+  expect(sheetPercentages(viaStage)).toEqual({ placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
+
+  // Batch stage move overwrites manual overrides across split batches.
+  const viaBatch = applyPatch(splitManual, batchStagePatch(splitManual, 'b1', 'onsite', '2026-11-22', true))
+  expect(sheetPercentages(viaBatch)).toEqual({ placed: 1, production: 0.5, waiting: 0, shipping: 1, arrived: 0.5 })
+
+  // Moving onsite back to Ordered on an item with no BOQ total (base <= 0) overwrites percentages to 0%, not 'partial'.
+  const noBoqTotal = item({ poActual: '2026-12-07' }, [0, 0, 562.79], { placed: 0.5, arrived: 0.8 })
+  noBoqTotal.data.cells = { total: { v: null }, po: { v: null }, onsite: { v: 0 } }
+  const noBoqBack = applyPatch(noBoqTotal, procurementPatch(noBoqTotal, 'ordered', '2026-12-17'))
+  expect(procurementOf(noBoqBack)).toBe('ordered')
+  expect(sheetPercentages(noBoqBack)).toEqual({ placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+
+  // onsitePatch and clearPctOverridesOnStatusChange clear manual percentages when Procurement stage changes.
+  const partialViaOnsite = applyPatch(manual, onsitePatch(manual, 40, '2026-11-21'))
+  expect(sheetPercentages(partialViaOnsite)).toEqual({ placed: 1, production: 1, waiting: 0.6, shipping: 1, arrived: 0.4 })
+  expect(clearPctOverridesOnStatusChange(manual, { onsite: 100 })).toEqual({ onsite: 100, placed: null, arrived: null })
+  expect(clearPctOverridesOnStatusChange(manual, { total: 120 })).toEqual({ total: 120 })
 })

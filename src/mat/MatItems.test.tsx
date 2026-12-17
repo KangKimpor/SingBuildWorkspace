@@ -498,11 +498,9 @@ test('Board shows all 11 stages and changes stay connected across List, Board an
   expect(await screen.findByRole('region', { name: 'Shipping, 1' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
   // D-98: on the way, production is finished (100%) and shipping stays 0% until arrived.
-  expect(await screen.findByLabelText('XX-01 Production In Progress (follows the Procurement status)')).toHaveTextContent('100%')
-  expect(screen.getByLabelText('XX-01 Shipping On The Way (follows the Procurement status)')).toHaveTextContent('0%')
-  expect(screen.getByLabelText('XX-01 Arrived WH & Site (follows the Procurement status)')).toHaveTextContent('0%')
-  expect(screen.queryByRole('button', { name: /Production In Progress/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: /Shipping On The Way/ })).toBeNull()
+  expect(await screen.findByRole('button', { name: 'XX-01 Production In Progress' })).toHaveTextContent('100%')
+  expect(screen.getByRole('button', { name: 'XX-01 Shipping On The Way' })).toHaveTextContent('0%')
+  expect(screen.getByRole('button', { name: 'XX-01 Arrived WH & Site' })).toHaveTextContent('0%')
   // Edit status in Sheet to Not Required and verify List reflects it.
   fireEvent.click(screen.getByRole('button', { name: 'XX-01 Material Submission Status' }))
   fireEvent.change(screen.getByRole('combobox', { name: 'XX-01 Material Submission Status' }), { target: { value: 'Not Required' } })
@@ -1537,9 +1535,9 @@ test('moving to Shipping then recording partial onsite updates Sheet percentages
   expect(within(x1).getByRole('button', { name: /^Timeline: .*\. Next: Shipping,/ })).toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
-  expect(await screen.findByLabelText('XX-01 Shipping On The Way (follows the Procurement status)')).toHaveTextContent('100%')
-  expect(screen.getByLabelText('XX-01 Arrived WH & Site (follows the Procurement status)')).toHaveTextContent('50%')
-  expect(screen.getByLabelText('XX-01 Waiting For Shipment (follows the Procurement status)')).toHaveTextContent('50%')
+  expect(await screen.findByRole('button', { name: 'XX-01 Shipping On The Way' })).toHaveTextContent('100%')
+  expect(screen.getByRole('button', { name: 'XX-01 Arrived WH & Site' })).toHaveTextContent('50%')
+  expect(screen.getByRole('button', { name: 'XX-01 Waiting For Shipment' })).toHaveTextContent('50%')
 })
 
 test('typing 40/100 onsite, moving to On site fills 100, and moving back to Shipping clears onsite to 0', async () => {
@@ -1589,4 +1587,47 @@ test('setting an approval date in the UI preserves custom Approved status text',
   const approvalInput = within(pop).getByLabelText('Material approved actual date')
   fireEvent.change(approvalInput, { target: { value: '2026-11-12' } })
   await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { msApproved: '2026-11-12' }))
+})
+
+test('manual percentage edits in Sheet are overwritten when Procurement status changes in List view', async () => {
+  const ordered = material('x1', 2, 'XX-01', 10, {
+    data: {
+      ...material('x1', 2, 'XX-01', 10).data,
+      cols: { ...material('x1', 2, 'XX-01', 10).data.cols, poActual: '2026-10-01' },
+    },
+  })
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), ordered]))
+  open('/admin?v=sheet')
+
+  const editPct = async (colName: string, cellKey: string, val: string, num: number) => {
+    fireEvent.click(await screen.findByRole('button', { name: colName }))
+    const input = screen.getByRole('textbox', { name: colName })
+    fireEvent.change(input, { target: { value: val } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', cellKey, num))
+  }
+
+  await editPct('XX-01 Placed Order', 'placed', '75%', 0.75)
+  await editPct('XX-01 Waiting For Shipment', 'waiting', '25%', 0.25)
+  await editPct('XX-01 Arrived WH & Site', 'arrived', '15%', 0.15)
+
+  // Switch to List and move Procurement to On site -> clears manual overrides and sets On site percentages.
+  fireEvent.click(screen.getByRole('button', { name: 'List' }))
+  const x1 = await row('XX-01')
+  fireEvent.click(within(x1).getByRole('button', { name: /^Procurement:/ }))
+  const procPop = await screen.findByRole('dialog', { name: 'Change procurement stage' })
+  fireEvent.click(within(procPop).getByRole('button', { name: /^On site/ }))
+  fireEvent.click(within(procPop).getByRole('button', { name: /^Today/ }))
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', expect.objectContaining({
+    placed: null,
+    waiting: null,
+    arrived: null,
+    onsite: 10,
+  })))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
+  expect(await screen.findByRole('button', { name: 'XX-01 Placed Order' })).toHaveTextContent('100%')
+  expect(screen.getByRole('button', { name: 'XX-01 Waiting For Shipment' })).toHaveTextContent('0%')
+  expect(screen.getByRole('button', { name: 'XX-01 Arrived WH & Site' })).toHaveTextContent('100%')
+  expect(screen.getByRole('button', { name: 'XX-01 Placed Order' })).toHaveAttribute('data-source', 'formula')
 })

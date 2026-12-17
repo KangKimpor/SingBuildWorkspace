@@ -1,4 +1,4 @@
-/* Hoverable top-left hollow Apple blue ring for changed-this-week cells with a portaled floating tooltip. */
+/* Hoverable top-left 6px Apple blue changed-this-week dot with a portaled floating tooltip. */
 .changed-dot {
   position: absolute;
   top: 0;
@@ -20,9 +20,8 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  border: 1.5px solid var(--pp-accent, #0071e3);
-  background: #ffffff;
-  box-sizing: border-box;
+  background: var(--pp-accent, #0071e3);
+  box-shadow: 0 0 0 1.5px #ffffff;
   transition: transform 140ms ease;
 }
 

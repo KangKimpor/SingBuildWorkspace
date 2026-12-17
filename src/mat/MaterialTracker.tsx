@@ -28,8 +28,9 @@ import { COLUMN_VIEWS, MatPictureDialog, MatTable } from './MatTable'
 import type { ColumnView } from './MatTable'
 import { useMat } from './store'
 import type { MatState, SaveStatus } from './store'
-import { sectionTree } from './stage'
-import { MARK_LABELS, sheetLabel, workbookPackage } from './types'
+import { clearPctOverridesOnStatusChange, pctEditValue, sectionTree } from './stage'
+import type { PctCell } from './stage'
+import { MARK_LABELS, PCT_CELLS, sheetLabel, workbookPackage } from './types'
 import type { MatItem, MatLog, Pkg, Sheet } from './types'
 
 const PhoneMaterials = lazy(() => import('./PhoneMaterials'))
@@ -220,6 +221,7 @@ function ItemsView({ sheet, state, view, expanded, onToggleExpand, onFields, onR
 }
 
 const COUNT = new Intl.NumberFormat('en-US')
+const PCT_CELL_SET: ReadonlySet<string> = new Set(PCT_CELLS)
 const text = (item: MatItem, key: 'pic' | 'msStatus') => formatCol(effectiveCol(item, key)).trim()
 const distinct = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b))
 /** One entry per person however their name was typed (D-104). */
@@ -310,6 +312,23 @@ function SheetView({ sheet, state, caption, expanded, onToggleExpand, onCell, on
     if (!next.delete(id)) next.add(id)
     return next
   }), [])
+  const handleSheetCell = useCallback<OnCell>(async (id, cell, value) => {
+    const item = byId.get(id)
+    if (!item) {
+      await onCell(id, cell, value)
+      return
+    }
+    if (PCT_CELL_SET.has(cell)) {
+      await onCell(id, cell, pctEditValue(item, cell as PctCell, value))
+      return
+    }
+    const patch = clearPctOverridesOnStatusChange(item, { [cell]: value })
+    if (Object.keys(patch).length > 1) {
+      await onFields(id, patch)
+    } else {
+      await onCell(id, cell, value)
+    }
+  }, [byId, onCell, onFields])
   const expandAll = () => setCollapsed(new Set())
   const collapseAll = () => setCollapsed(new Set(rows.filter((r) => r.kind === 'section').map((r) => r.id)))
   const clear = () => { setQuery(''); setPic(''); setStatus(''); setMark(''); setChangedOnly(false) }
@@ -363,7 +382,7 @@ function SheetView({ sheet, state, caption, expanded, onToggleExpand, onCell, on
         </div>
       : <MatTable items={rows} week={state.week} remarks={state.remarks} log={state.log} people={state.people} view={view} matchedIds={matchedIds} caption={caption} collapsed={collapsed}
           omit={sheet === 'mep' ? MEP_OMIT : undefined} changed={changed}
-          onToggle={toggleSection} onCell={onCell} onRemark={onRemark}
+          onToggle={toggleSection} onCell={handleSheetCell} onRemark={onRemark}
           onOpenSource={setSourceItemId} onPicture={setPicture}/>}
     <div className="mat-key-bar">
       <span role="status" aria-live="polite">

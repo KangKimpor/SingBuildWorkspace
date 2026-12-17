@@ -197,11 +197,10 @@ test('typing a remark and leaving the field saves it for that team', async () =>
   expect(cellButton('XX-01 PM Remarks This week')).toHaveTextContent('Quote approved')
 })
 
-const pctCell = (name: string) => screen.getByLabelText(`${name} (follows the Procurement status)`)
+const pctCell = (name: string) => cellButton(name)
 
 test('typing in PO by Purchase saves the quantity and derived percentages follow', async () => {
   await openList()
-  expect(screen.queryByRole('button', { name: /Placed Order/ })).toBeNull()
   expect(screen.queryByRole('columnheader', { name: 'Not Yet PO' })).toBeNull()
   expect(screen.queryByLabelText(/Not Yet PO/)).toBeNull()
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('40%')
@@ -222,7 +221,6 @@ test('Escape puts back the stored value without saving', async () => {
   fireEvent.keyDown(po, { key: 'Escape' })
   expect(cellButton('XX-01 PO by Purchase')).toHaveTextContent('4')
   expect(saveCell).not.toHaveBeenCalled()
-  expect(screen.queryByRole('button', { name: /Placed Order/ })).toBeNull()
   expect(pctCell('XX-01 Placed Order')).toHaveTextContent('40%')
 })
 
@@ -416,7 +414,6 @@ test('Changed this week outlines only the cells changed this week and filters to
   expect(changedCell('XX-01 PO by Purchase')).toHaveAttribute('data-changed', 'true')
   expect(changedCell('XX-01 Quantity Unit')).not.toHaveAttribute('data-changed')
   expect(changedCell('XX-01 Total by BOQ')).not.toHaveAttribute('data-changed')
-  expect(screen.queryByRole('button', { name: /Placed Order/ })).toBeNull()
   expect(pctCell('XX-01 Placed Order').closest('td')).not.toHaveAttribute('data-changed')
   expect(screen.getByText('Sample panel XX-01').closest('tr')).not.toHaveAttribute('data-changed')
   expect(changedCell('XX-02 PO by Purchase')).not.toHaveAttribute('data-changed')
@@ -837,4 +834,57 @@ test('MatTable drops stale Redo when external changes alter the cell, reset the 
   rerender(renderTable(currentItems, '2026-11-22'))
   fireEvent.click(cellButton('XX-01 Remaining'))
   expect(screen.queryByRole('button', { name: 'Redo change' })).toBeNull()
+})
+
+test('Sheet percentage cells are manually editable with override dot, section averages, ChangedDot, undo/redo, and clear on status change', async () => {
+  await openList()
+  const placedBtn = pctCell('XX-01 Placed Order')
+  expect(placedBtn).toHaveTextContent('40%')
+  expect(placedBtn).toHaveAttribute('data-source', 'formula')
+
+  // Manual edit to 75%: saves 0.75, marks override, updates section average (75% + 80%)/2 = 77.5%, and shows ChangedDot.
+  const placedInput = activate('XX-01 Placed Order')
+  fireEvent.change(placedInput, { target: { value: '75%' } })
+  fireEvent.keyDown(placedInput, { key: 'Enter' })
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'placed', 0.75))
+  expect(pctCell('XX-01 Placed Order')).toHaveTextContent('75%')
+  expect(pctCell('XX-01 Placed Order')).toHaveAttribute('data-source', 'override')
+  const td = changedCell('XX-01 Placed Order')!
+  expect(td).toHaveAttribute('data-changed', 'true')
+  expect(within(td).getByRole('button', { name: 'Previous value: 40%, changed this week' })).toBeInTheDocument()
+  const placedAvg = within(screen.getByRole('row', { name: /Wall Finishing/ })).getAllByText(/%$/)[0]
+  expect(placedAvg).toHaveTextContent('77.5%')
+
+  // Undo clears the override back to 40%, and Redo restores 75%.
+  activate('XX-01 Placed Order')
+  fireEvent.click(screen.getByRole('button', { name: 'Undo change' }))
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'placed', null))
+  expect(screen.getByRole('textbox', { name: 'XX-01 Placed Order' })).toHaveValue('40%')
+  fireEvent.click(screen.getByRole('button', { name: 'Redo change' }))
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'placed', 0.75))
+  const activePlaced = screen.getByRole('textbox', { name: 'XX-01 Placed Order' })
+  expect(activePlaced).toHaveValue('75%')
+
+  // Typing 40% back clears the override rather than storing a redundant edit.
+  fireEvent.change(activePlaced, { target: { value: '40' } })
+  fireEvent.keyDown(activePlaced, { key: 'Enter' })
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'placed', null))
+  expect(pctCell('XX-01 Placed Order')).toHaveAttribute('data-source', 'formula')
+
+  // Re-apply manual overrides on placed and arrived, then move status via On site = 10 -> saveFields clears them.
+  const placedAgain = activate('XX-01 Placed Order')
+  fireEvent.change(placedAgain, { target: { value: '75%' } })
+  fireEvent.keyDown(placedAgain, { key: 'Enter' })
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'placed', 0.75))
+  const arrivedInput = activate('XX-01 Arrived WH & Site')
+  fireEvent.change(arrivedInput, { target: { value: '25%' } })
+  fireEvent.keyDown(arrivedInput, { key: 'Enter' })
+  await waitFor(() => expect(saveCell).toHaveBeenLastCalledWith('x1', 'arrived', 0.25))
+
+  const onsiteInput = activate('XX-01 On site')
+  fireEvent.change(onsiteInput, { target: { value: '10' } })
+  fireEvent.keyDown(onsiteInput, { key: 'Enter' })
+  await waitFor(() => expect(saveFields).toHaveBeenCalledWith('x1', { onsite: 10, placed: null, arrived: null }))
+  expect(pctCell('XX-01 Placed Order')).toHaveTextContent('100%')
+  expect(pctCell('XX-01 Arrived WH & Site')).toHaveTextContent('100%')
 })

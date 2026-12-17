@@ -257,3 +257,27 @@ test('Chamkarmon writes into the Material Master sheet of its tracker', () => {
   expect(() => exportToWorkbook(master('SOMEWHERE ELSE'), 'chamkarmon', [], {}, '2026-12-13', '2026-12-06')).toThrow('not the Chamkarmon')
   expect(() => exportToWorkbook(workbook(), 'chamkarmon', [], {}, '2026-12-13', '2026-12-06')).toThrow('no "Material Master" sheet')
 })
+
+test('manual percentage overrides export as typed, and status moves overwrite them in the exported workbook', async () => {
+  const { procurementPatch } = await import('./stage')
+  const base: MatItem = {
+    ...item('a', 9, 'ST-01', 'Stone', {}),
+    data: {
+      cols: { code: 'ST-01', description: 'Stone', poActual: '2026-10-01' },
+      cells: { total: { v: 357 }, po: { v: 357 }, onsite: { v: 276 } },
+    },
+    edits: { placed: 0.75, arrived: 0.6 },
+  }
+  const manualXml = sheetOf(exportToWorkbook(pctWorkbook(), 'bp04', [base], {}, '2026-11-22', '2026-11-15').bytes)
+  expect(manualXml).toContain('<c r="AG9"><v>0.75</v></c>')
+  expect(manualXml).toContain('<c r="AK9"><v>0.6</v></c>')
+
+  const patch = procurementPatch(base, 'onsite', '2026-11-22', true)
+  const movedEdits = Object.fromEntries(Object.entries({ ...base.edits, ...patch }).filter(([, v]) => v !== null)) as MatItem['edits']
+  const moved: MatItem = { ...base, edits: movedEdits }
+  const movedXml = sheetOf(exportToWorkbook(pctWorkbook(), 'bp04', [moved], {}, '2026-11-22', '2026-11-15').bytes)
+  expect(movedXml).toContain('<c r="AG9"><v>1</v></c>')
+  expect(movedXml).toContain('<c r="AH9"><v>1</v></c>')
+  expect(movedXml).toContain('<c r="AJ9"><v>1</v></c>')
+  expect(movedXml).toContain('<c r="AK9"><v>1</v></c>')
+})

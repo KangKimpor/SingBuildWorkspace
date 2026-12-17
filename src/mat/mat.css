@@ -93,7 +93,7 @@ html[data-mat] .canvas { padding-block: 0; }
 :is(.mat-swatch, .mat-table tr)[data-mark='omit'] { --mat-mark: #ffb800; }
 .mat-swatch { background: var(--mat-mark); }
 .mat-swatch:is([data-mark='done'], [data-mark='tracking'], [data-mark='omit']) { width: 8px; height: 8px; border: 0; border-radius: 50%; }
-.mat-swatch[data-mark='changed'] { width: 6px; height: 6px; border: 1.5px solid var(--pp-accent); border-radius: 50%; background: #ffffff; box-sizing: border-box; }
+.mat-swatch[data-mark='changed'] { width: 6px; height: 6px; border: 0; border-radius: 50%; background: var(--pp-accent); }
 
 .mat-error { margin: 0; padding-block: var(--space-12); font-size: var(--fs-small); color: var(--danger-text); }
 .mat-empty-scroll { display: grid; place-items: center; }
@@ -101,7 +101,7 @@ html[data-mat] .canvas { padding-block: 0; }
 .mat-toolbar-actions { display: inline-flex; align-items: center; gap: var(--space-8); margin-inline-start: auto; flex: none; }
 .mat-key-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4) var(--space-16); font-size: 12px; color: var(--pp-ink-2); font-variant-numeric: tabular-nums; }
 .mat-swatch[data-mark='override'] { position: relative; background: var(--pp-l3); border-color: var(--pp-line-strong); }
-.mat-swatch[data-mark='override']::after { content: ''; position: absolute; top: 3px; left: 3px; width: 5px; height: 5px; border-radius: 50%; border: 1.5px solid var(--pp-accent); background: #ffffff; box-sizing: border-box; }
+.mat-swatch[data-mark='override']::after { content: ''; position: absolute; top: 3px; left: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--pp-accent); }
 
 /* Expanded editor: full-screen viewport overlay above the sidebar and topbar. */
 .mat-page[data-expanded] {
@@ -266,9 +266,9 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-cell-num[data-source='override'] { position: relative; font-weight: 600; }
 .mat-cell-num[data-source='override']::before {
   content: ''; position: absolute; top: 5px; left: 5px; width: 6px; height: 6px; border-radius: 50%;
-  border: 1.5px solid var(--pp-accent); background: #ffffff; box-sizing: border-box;
+  background: var(--pp-accent); box-shadow: 0 0 0 1.5px #ffffff;
 }
-/* Cells edited this week carry the interactive top-left hollow ChangedDot; suppress the static override ring so only one ring renders, and clear text cells on the left. */
+/* Cells edited this week carry the interactive top-left ChangedDot; suppress the static override dot so only one dot renders, and clear text cells on the left. */
 .mat-table td[data-changed='true'] .mat-cell-num[data-source='override']::before { content: none; }
 .mat-table td[data-changed='true'] .mat-cell-btn:not(.mat-cell-num) { padding-inline-start: 16px; }
 .mat-table td[data-changed='true']:not(.mat-edit):not(.mat-pic-cell) { padding-inline-start: 16px; }
@@ -300,11 +300,11 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mat-date-pick:hover { background: var(--pp-wash); color: var(--pp-ink); }
 .mat-date-pick input[type='date'] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 
-/* Calculated values are quieter; a typed override is full ink with a hollow ring, and offers Undo / Redo vertically centred clear of the ring and value. */
+/* Calculated values are quieter; a typed override is full ink with a blue dot, and offers Undo / Redo vertically centred clear of the dot and value. */
 .mat-num[data-source='formula'] input { color: var(--pp-ink-2); }
 .mat-num[data-source='override'] input { font-weight: 600; padding-inline-start: 16px; }
 .mat-num[data-has-action='true'] input { padding: 0 6px 0 40px; }
-.mat-dot { position: absolute; top: 5px; left: 5px; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--pp-accent); background: #ffffff; box-sizing: border-box; pointer-events: none; }
+.mat-dot { position: absolute; top: 5px; left: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--pp-accent); box-shadow: 0 0 0 1.5px #ffffff; pointer-events: none; }
 .mat-formula {
   position: absolute; top: 50%; left: 15px; translate: 0 -50%; z-index: 1;
   display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0;

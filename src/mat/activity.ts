@@ -1,5 +1,5 @@
-import { effective, effectiveCol, effectiveImages, effectiveMark, formatCell, formatCol, isIsoDate } from './formulas'
-import { BATCH_STAGE_LABEL, BATCH_STEPS, DONE, batchesOf, batchStage, storedBatches } from './stage'
+import { effectiveCol, effectiveImages, effectiveMark, formatCell, formatCol, isIsoDate } from './formulas'
+import { BATCH_STAGE_LABEL, BATCH_STEPS, DONE, batchesOf, batchStage, sheetValues, storedBatches } from './stage'
 import { remarkKey } from './store'
 import { MARK_LABELS, PCT_CELLS, QTY_CELLS } from './types'
 import type { Batch, CellKey, ColKey, MatItem, MatLog, Team } from './types'
@@ -102,7 +102,7 @@ export function formatFieldValue(item: MatItem, key: string): string {
     return `${list.length} batches${on ? ` (${on} on site)` : ''}`
   }
   if (CELL_KEYS.has(key)) {
-    const v = effective(item)[key as CellKey]
+    const v = sheetValues(item)[key as CellKey]
     const out = typeof v === 'number' && QTY_SET.has(key)
       ? NUM.format(v)
       : formatCell(key as CellKey, v)

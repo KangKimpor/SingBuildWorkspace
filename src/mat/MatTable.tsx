@@ -9,19 +9,17 @@ import { previousCellValue } from './changes'
 import {
   codeOf,
   computeSheetAverages,
-  effective,
   effectiveCol,
   effectiveImages,
   effectiveMark,
   formatCell,
   formatCol,
-  isOverride,
 } from './formulas'
 import { useMatImageSrc } from './images'
 import { DateTextCell, NumberCell, RemarkCell, StatusCell, TextCell } from './MatCells'
 import type { CellFailure, CellMove, OnCell, OnRemark } from './MatCells'
 import type { MatPicture } from './MatSourcePanel'
-import { stagePercentages } from './stage'
+import { isSheetOverride, sheetValues } from './stage'
 import { remarkKey } from './store'
 import { MARK_LABELS, PCT_CELLS } from './types'
 import type { CellKey, ColKey, EditableColKey, MatItem, MatLog, Scalar, Team } from './types'
@@ -112,8 +110,6 @@ const WORK_GROUPS = new Set([PM])
 const ROW_HEIGHT = 36
 const VIRTUAL_THRESHOLD = 40
 const PCT_SET: ReadonlySet<string> = new Set(PCT_CELLS)
-/** What the Sheet shows for a row: the workbook values with the percentages derived from the Procurement status (D-98). */
-const sheetValues = (item: MatItem): Record<CellKey, Scalar> => ({ ...effective(item), ...stagePercentages(item) })
 const pctTone = (key: CellKey, val: number | string | null | undefined) => {
   if (!PCT_SET.has(key) || typeof val !== 'number') return {}
   return {
@@ -121,7 +117,7 @@ const pctTone = (key: CellKey, val: number | string | null | undefined) => {
   }
 }
 
-const isEditableCol = (c: Column) => (c.type === 'col' && !!c.edit) || (c.type === 'cell' && !PCT_SET.has(c.cell)) || (c.type === 'remark' && c.week === 'now')
+const isEditableCol = (c: Column) => (c.type === 'col' && !!c.edit) || c.type === 'cell' || (c.type === 'remark' && c.week === 'now')
 
 interface ViewConfig {
   columns: readonly Column[]
@@ -317,7 +313,7 @@ interface ItemRowProps {
   week: string
   columns: readonly Column[]
   remarks: Record<string, string>
-  /** Column keys of this item changed this week: those cells get the top-left ring. */
+  /** Column keys of this item changed this week: those cells get the top-left blue dot. */
   changedCols?: ReadonlySet<string>
   itemLog?: readonly MatLog[]
   people?: Record<string, string>
@@ -478,20 +474,10 @@ const ItemRow = memo(function ItemRow({
       if (c.type === 'cell') {
         const source = cells[c.cell]
         const label = `${code} ${c.label}`
-        const override = isOverride(item, c.cell)
-        const calculated = !!source && 'f' in source
-        // Percentages follow the Procurement status (D-98): they are read-only in the Sheet.
-        if (PCT_SET.has(c.cell)) {
-          const tone = pctTone(c.cell, values[c.cell])
-          return <td key={c.key} className="mat-edit" data-changed={changed}>
-            <span className="mat-cell-btn mat-cell-num" data-readonly="true" {...tone}
-              aria-label={`${label} (follows the Procurement status)`}
-              title="Follows the Procurement status" style={{ cursor: 'default' }}>
-              {failure ? failure.draft : formatCell(c.cell, values[c.cell])}
-            </span>
-            {changedDot}
-          </td>
-        }
+        const override = isSheetOverride(item, c.cell)
+        const calculated = PCT_SET.has(c.cell)
+          ? (effectiveMark(item) !== 'omit' || (!!source && 'f' in source))
+          : (!!source && 'f' in source)
         if (isActive) {
           return <td key={c.key} className="mat-edit" data-active="true">
             <NumberCell id={item.id} cell={c.cell} label={label} value={values[c.cell]} override={override}
@@ -623,7 +609,7 @@ export interface MatTableProps {
   view?: ColumnView
   /** Column keys this sheet leaves out (MEP keeps no Person In Charge). */
   omit?: ReadonlySet<string>
-  /** Columns changed since Sunday, by item id: each of those cells gets an accent ring. */
+  /** Columns changed since Sunday, by item id: each of those cells gets a blue dot. */
   changed?: ReadonlyMap<string, ReadonlySet<string>>
   onCell: OnCell
   onRemark: OnRemark
@@ -711,7 +697,7 @@ export const MatTable = memo(function MatTable({
     const nextEdits = { ...item.edits }
     delete nextEdits[cellKey]
     const afterUndo = sheetValues({ ...item, edits: nextEdits })[cellKey]
-    const settled = !isOverride(item, cellKey) && sheetValues(item)[cellKey] === afterUndo
+    const settled = !isSheetOverride(item, cellKey) && sheetValues(item)[cellKey] === afterUndo
     const key = `${itemId}\0${colKey}`
     setRedoByCell((old) => {
       const next = new Map(old)
@@ -745,7 +731,7 @@ export const MatTable = memo(function MatTable({
         const colKey = key.slice(sep + 1) as CellKey
         const item = byId.get(itemId)
         if (!item) { next.delete(key); anyChanged = true; continue }
-        const overridden = isOverride(item, colKey)
+        const overridden = isSheetOverride(item, colKey)
         const current = sheetValues(item)[colKey]
         const isChangedWeek = item.changedWeek === week
         if (!entry.settled) {
@@ -779,7 +765,7 @@ export const MatTable = memo(function MatTable({
       const colKey = k.slice(sep + 1) as CellKey
       const item = byId.get(itemId)
       if (!item) continue
-      if (entry.settled && (isOverride(item, colKey) || sheetValues(item)[colKey] !== entry.afterUndo || (entry.wasChangedWeek && item.changedWeek !== week))) {
+      if (entry.settled && (isSheetOverride(item, colKey) || sheetValues(item)[colKey] !== entry.afterUndo || (entry.wasChangedWeek && item.changedWeek !== week))) {
         continue
       }
       let map = byItem.get(itemId)

@@ -1,5 +1,5 @@
-import { effective, effectiveCol, effectiveImages, effectiveMark, formatCell, formatCol } from './formulas'
-import { batchesOf } from './stage'
+import { effectiveCol, effectiveImages, effectiveMark, formatCell, formatCol } from './formulas'
+import { batchesOf, sheetValues } from './stage'
 import { remarkKey } from './store'
 import { MARK_LABELS, PCT_CELLS, QTY_CELLS } from './types'
 import type { Batch, CellKey, ColKey, ImageSet, MatEdits, MatItem, Scalar } from './types'
@@ -49,8 +49,8 @@ function fieldDiffsOf(item: MatItem, week: string): FieldDiffCache {
   if (item.changedWeek === week) {
     const base: MatItem = { ...item, edits: item.weekEdits ?? EMPTY_EDITS }
     const keys = new Set([...Object.keys(item.edits), ...Object.keys(base.edits)])
-    const now = effective(item)
-    const then = keys.size ? effective(base) : now
+    const now = sheetValues(item)
+    const then = keys.size ? sheetValues(base) : now
     for (const key of keys) {
       if (key === 'notYetPo') continue
       if (CELL_KEYS.has(key)) {
@@ -105,7 +105,7 @@ export function previousCellValue(item: MatItem, colKey: string): string {
   if (colKey === 'purchase-now' || colKey === 'pm-now') return 'Empty'
   const base: MatItem = { ...item, edits: item.weekEdits ?? EMPTY_EDITS }
   if (CELL_KEYS.has(colKey)) {
-    return formatCell(colKey as CellKey, effective(base)[colKey as CellKey]) || 'Empty'
+    return formatCell(colKey as CellKey, sheetValues(base)[colKey as CellKey]) || 'Empty'
   }
   if (IMAGE_KEYS.has(colKey)) {
     const count = effectiveImages(base, colKey as ImageSet).length
