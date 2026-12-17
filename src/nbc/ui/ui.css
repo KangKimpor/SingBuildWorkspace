@@ -164,6 +164,11 @@
 .glass-select-value { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; vertical-align: middle; }
 .nbc-pick { display: inline-flex; flex: none; }
 .nbc-handler-chg { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #0071e3; }
+/* The handler picker shows the same dot as an iOS-style notification badge on the avatar's corner. */
+.nbc-handler-chg[data-badge] {
+  position: absolute; top: 0; right: -1px; width: 11px; height: 11px;
+  box-shadow: 0 0 0 2px var(--ap-raised, #fff), 0 1px 2px rgb(0 0 0 / .16);
+}
 .nbc-pick .nbc-av { color: #fff; }
 .nbc-pick .nbc-av[data-all] { background: #8e8e93; }
 .nbc-pick .nbc-av[data-all]::before { content: none; }

@@ -42,25 +42,26 @@ html[data-motion=reduced][data-nbc] button:active { transform: none; }
 html[data-nbc] .canvas { padding-top: 0; }
 .nbc-project.workspace-surface { margin: 0; padding: 16px 24px; border: 0; border-radius: 0; min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 12px; }
 .shell[data-bp='medium'] .nbc-project.workspace-surface { padding-top: 8px; }
-/* Material List tab: the project header above, the list filling the rest of the window with its own scroller. */
-.nbc-materials { display: flex; flex-direction: column; min-width: 0; height: calc(100dvh - var(--h-topbar) - var(--safe-top)); }
-.nbc-materials > .nbc-project.workspace-surface { flex: none; min-height: 0; padding-bottom: 0; }
-.nbc-materials > .mat-page:not([data-expanded]) { flex: 1 1 auto; min-height: 0; height: auto; padding-top: 12px; }
+/* Material List tab: shares the project frame with the other desktop views and fills the remaining window height. */
+@media (min-width: 768px) {
+  .nbc-project[data-view='materials'] { height: calc(100dvh - var(--h-topbar) - var(--safe-top)); min-height: 0; padding-bottom: 0; }
+}
 .nbc-project h1 { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.02em; margin: 0; }
 .nbc-project h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
 .nbc-project h3 { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; margin: 0; }
 .nbc-project p { margin: var(--space-8) 0; }
-.nbc-project-header { display: flex; align-items: center; gap: 10px; margin: 0; }
+.nbc-project-header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin: 0; flex: none; }
 .nbc-project-header > div { min-width: 0; }
+.nbc-project-title { flex: 1 1 240px; }
 .nbc-project-header .icon-tile { width: 34px; height: 34px; margin: 0; border-radius: 8px; background: var(--chip-blue); color: var(--accent-text); }
 /* The full Pan Pacific logo needs more room than an icon: as tall as the title and week lines together. */
 .nbc-project-header .icon-tile.icon-tile-brand { width: 48px; height: 48px; padding: 2px; border-radius: 10px; }
 .nbc-start-update { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
-.nbc-project-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.nbc-project-actions { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: 0 1 auto; max-width: 100%; }
 .nbc-project-actions .nbc-start-update { margin-left: 0; }
 .nbc-export-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .nbc-project-header p { margin: 2px 0 0; font-size: 12px; line-height: 18px; }
-.nbc-tabs { display: flex; overflow-x: auto; position: sticky; top: calc(var(--nbc-tabs-top, var(--h-topbar)) + var(--safe-top)); z-index: 8; background: var(--bg-canvas); border-bottom: 0; padding: 0; margin: 0; }
+.nbc-tabs { display: flex; flex: none; overflow-x: auto; position: sticky; top: calc(var(--nbc-tabs-top, var(--h-topbar)) + var(--safe-top)); z-index: 8; background: var(--bg-canvas); border-bottom: 0; padding: 0; margin: 0; }
 .nbc-eyebrow { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-size: 11px; line-height: 18px; letter-spacing: .04em; text-transform: uppercase; }
 .nbc-eyebrow::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
 .nbc-banner { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); font-size: var(--fs-small); color: var(--text-secondary); }
@@ -86,25 +87,26 @@ html[data-nbc] .canvas { padding-top: 0; }
 .nbc-filters .nbc-spacer { flex: 1 1 auto; min-width: 0; }
 .nbc-filters .nbc-expand-editor { flex: none; }
 /* Project Progress and Update Progress share one toolbar: floor picker, search, filters, then the action group on the right.
-   Every control is 32px tall; the action group wraps as a unit and stays right-aligned. */
+   Every control is 32px tall; search flexes to absorb free space and the action group stays right-aligned. */
 @media (min-width: 768px) {
-  .nbc-filters .search-field { flex: 0 1 260px; min-width: 180px; max-width: 260px; min-height: 32px; height: 32px; }
+  .nbc-filters .search-field { flex: 1 1 240px; min-width: 240px; max-width: 480px; min-height: 32px; height: 32px; box-sizing: border-box; }
   .nbc-filters :is(.glass-select, .nbc-chip, .nbc-deadline) { min-height: 32px; height: 32px; }
-  .nbc-filters .nbc-seg { padding: 2px; border-radius: 8px; }
+  .nbc-filters .nbc-seg { padding: 2px; border-radius: 9px; }
   .nbc-filters .nbc-seg button { min-height: 28px; }
 }
-.nbc-toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; margin-left: auto; }
-.nbc-toolbar-actions .nbc-deadline { padding: 0 10px; font-size: 12px; white-space: nowrap; }
+.nbc-toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-left: auto; }
+.nbc-toolbar-actions .nbc-deadline { padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
 /* Floor picker on its own row; search, filters and the action group share one straight row beneath it. */
-.nbc-floor-row { display: flex; flex: 1 1 100%; min-width: 0; overflow-x: auto; }
+.nbc-floor-row { display: flex; flex: 1 1 100%; min-width: 0; overflow-x: auto; padding: 2px 0; margin: -2px 0; }
 .nbc-filter-line { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; }
 /* The row stays one straight line by tightening as the editor narrows (sidebar open, smaller laptops):
-   search shrinks first, then the deadline keeps only "10h left", then Expand drops its label. Only tablets wrap. */
+   search shrinks first, then the deadline keeps only "10h left", then Expand drops its label, then wraps cleanly. */
 @media (min-width: 768px) { .nbc-filters { container: nbc-toolbar / inline-size; } }
+@container nbc-toolbar (max-width: 1100px) { .nbc-filter-line > .search-field { min-width: 180px; } }
 @container nbc-toolbar (max-width: 1040px) { .nbc-filter-line .nbc-deadline-due { display: none; } }
+@container nbc-toolbar (max-width: 940px) { .nbc-filter-line { flex-wrap: wrap; } .nbc-filter-line > .search-field { min-width: 200px; } }
 @container nbc-toolbar (max-width: 900px) { .nbc-update .nbc-filter-line .nbc-expand-label { display: none; } .nbc-update .nbc-filter-line .nbc-expand-editor { width: 32px; padding: 0; } }
-@container nbc-toolbar (max-width: 760px) { .nbc-filter-line { flex-wrap: wrap; } }
-@media (min-width: 768px) { .nbc-filter-line > * { flex-shrink: 0; } .nbc-filter-line > .search-field { flex-shrink: 1; min-width: 140px; } }
+@media (min-width: 768px) { .nbc-filter-line > * { flex-shrink: 0; } .nbc-filter-line > .search-field { flex-shrink: 1; } }
 
 /* Chips: one shape and one height across both progress screens. */
 .nbc-chip { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; background: var(--bg-sidebar); color: var(--pp-ink); border-radius: 6px; padding: 0 11px; min-height: var(--h-button); font-size: 12px; font-weight: 500; white-space: nowrap; }

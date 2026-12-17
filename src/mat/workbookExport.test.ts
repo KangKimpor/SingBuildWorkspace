@@ -121,3 +121,41 @@ test('shared formulas keep sheet names and dollar signs when written out', () =>
   expect(shiftFormula("BP04!A9+'Sheet 2'!B9&\"C9\"", 1, 0)).toBe("BP04!A10+'Sheet 2'!B10&\"C9\"")
   expect(shiftFormula('$A$1+$B9+C$2', 3, 1)).toBe('$A$1+$B12+D$2')
 })
+
+/** One material row with the quantity and percentage columns, as the workbooks lay them out. */
+function pctWorkbook() {
+  const sheet = `<worksheet><sheetData>
+<row r="3">${s('A3', 'PACKAGE : BP04')}</row>
+<row r="6">${s('A6', 'No')}${s('D6', 'Material Code ')}${s('E6', 'Description ')}${s('S6', 'Procurement ')}${s('X6', 'Total Quantity ')}${s('AF6', 'Percentage (%)')}</row>
+<row r="7">${s('S7', 'Plan Place Order')}${s('T7', 'Actual Place Order')}${s('W7', 'Remarks')}${s('Y7', 'Total Quantity (By QS)')}${s('Z7', 'PO Quantity (By Purchase)')}${s('AB7', 'On site Quantity ')}${s('AF7', 'Not Yet PO')}${s('AG7', 'Placed Order')}${s('AH7', 'Production In Progress')}${s('AI7', 'Waiting For Shipment')}${s('AJ7', 'Shipping On The Way')}${s('AK7', 'Arrived WH & Site')}</row>
+<row r="9"><c r="D9" t="inlineStr"><is><t>ST-01</t></is></c><c r="E9" t="inlineStr"><is><t>Stone</t></is></c><c r="Y9"><v>357</v></c><c r="Z9"><v>357</v></c><c r="AB9"><v>276</v></c><c r="AF9"><v>0</v></c><c r="AG9"><v>1</v></c><c r="AH9"><v>0</v></c><c r="AI9"><v>0</v></c><c r="AJ9"><v>0</v></c><c r="AK9"><v>0</v></c></row>
+</sheetData></worksheet>`
+  return zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'xl/workbook.xml': strToU8('<workbook><sheets><sheet name="ID Material" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+    'xl/worksheets/sheet1.xml': strToU8(sheet),
+  })
+}
+
+test('derived percentages are written into the workbook so it matches the Sheet', () => {
+  const partial: MatItem = {
+    ...item('a', 9, 'ST-01', 'Stone', {}),
+    data: { cols: { code: 'ST-01', description: 'Stone' }, cells: { total: { v: 357 }, po: { v: 357 }, onsite: { v: 276 } } },
+  }
+  const res = exportToWorkbook(pctWorkbook(), 'bp04', [partial], {}, '2026-11-22', '2026-11-15')
+  const xml = sheetOf(res.bytes)
+  // Partly on site: 276 of 357 on site, everything ordered finished production.
+  expect(xml).toContain('<c r="AH9"><v>1</v></c>')
+  expect(xml).toContain(`<c r="AI9"><v>${1 - 276 / 357}</v></c>`)
+  expect(xml).toContain(`<c r="AJ9"><v>${276 / 357}</v></c>`)
+  expect(xml).toContain(`<c r="AK9"><v>${276 / 357}</v></c>`)
+  // Not Yet PO and Placed Order already read the derived values and are left alone.
+  expect(xml).toContain('<c r="AF9"><v>0</v></c>')
+  expect(xml).toContain('<c r="AG9"><v>1</v></c>')
+  expect(res.cells).toBe(4)
+
+  // An omitted material keeps the workbook's own percentages: nothing to write.
+  const omitted = { ...partial, edits: { mark: 'omit' as const } }
+  expect(exportToWorkbook(pctWorkbook(), 'bp04', [omitted], {}, '2026-11-22', '2026-11-15').cells).toBe(0)
+})

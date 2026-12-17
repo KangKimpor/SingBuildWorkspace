@@ -15,6 +15,7 @@ import { isLocalMatRef, MAX_IMAGES_PER_SET, uploadMatImage, useMatImageSrc } fro
 import { MatSyncBanner } from './MatSyncBanner'
 import { canonicalOwners, ownerKey, ownerList } from './owners'
 import {
+  addDaysIso,
   ATTENTION,
   effectivePatch,
   nextOf,
@@ -49,6 +50,17 @@ const SHEETS: { id: Tab; label: string }[] = [
 const PAGE_SIZE = 60
 const COUNT = new Intl.NumberFormat('en-US')
 const QTY = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const shortDay = (iso: string) => DAY_MONTH.format(new Date(`${iso}T00:00:00`))
+/** "13 – 19 Dec": the seven-day window starting on a material week's Sunday. */
+function weekWindow(weekIso: string): string {
+  if (!/^20\d\d-\d\d-\d\d$/.test(weekIso)) return weekIso
+  const endIso = addDaysIso(weekIso, 6)
+  if (weekIso.slice(0, 7) === endIso.slice(0, 7)) return `${Number(weekIso.slice(8, 10))} – ${shortDay(endIso)}`
+  if (weekIso.slice(0, 4) === endIso.slice(0, 4)) return `${shortDay(weekIso)} – ${shortDay(endIso)}`
+  return `${DAY_MONTH_YEAR.format(new Date(`${weekIso}T00:00:00`))} – ${DAY_MONTH_YEAR.format(new Date(`${endIso}T00:00:00`))}`
+}
 const SEARCH_COLS = ['description', 'brand', 'spec', 'location'] as const
 const searchCache = new WeakMap<MatItem, string>()
 
@@ -455,7 +467,7 @@ function MaterialDetailSheet({
             <button type="button" aria-pressed={noteTeam === 'purchase'} onClick={() => setNoteTeam('purchase')}>Procurement</button>
           </div>
           <label className="ph-mat-field">
-            <span>This week ({week})</span>
+            <span>This week ({weekWindow(week)})</span>
             <textarea
               rows={3}
               maxLength={2000}
@@ -476,7 +488,7 @@ function MaterialDetailSheet({
             <ul className="ph-mat-past-notes" aria-label="Previous notes">
               {pastNotes.map((n) => (
                 <li key={n.week}>
-                  <strong>Week of {n.week}</strong>
+                  <strong>{n.week === addDaysIso(week, -7) ? 'Last week · ' : ''}{weekWindow(n.week)}</strong>
                   <span>{n.body}</span>
                 </li>
               ))}

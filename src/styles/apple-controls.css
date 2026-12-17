@@ -28,26 +28,32 @@
 
 /* ── Search field ── */
 html .nbc-project .nbc-filters .search-field,
+.mi-toolbar.mi-toolbar .mi-search,
 .mat-toolbar.mat-toolbar .search-field {
-  height: 32px; min-height: 32px; gap: 8px; padding: 0 8px 0 11px;
+  height: 32px; min-height: 32px; box-sizing: border-box; gap: 8px; padding: 0 10px 0 11px;
   border: 0; border-radius: 9px; background: var(--ap-fill-2); color: var(--ap-label-3);
   transition: box-shadow 200ms ease, background 200ms ease;
 }
 html .nbc-project .nbc-filters .search-field:hover,
+.mi-toolbar.mi-toolbar .mi-search:hover,
 .mat-toolbar.mat-toolbar .search-field:hover { background: var(--ap-fill-2); }
 html .nbc-project .nbc-filters .search-field:focus-within,
+.mi-toolbar.mi-toolbar .mi-search:focus-within,
 .mat-toolbar.mat-toolbar .search-field:focus-within { background: var(--ap-raised); box-shadow: var(--ap-ring); }
 html .nbc-project .nbc-filters .search-field input,
+.mi-toolbar.mi-toolbar .mi-search input,
 .mat-toolbar.mat-toolbar .search-field input { color: var(--ap-label); font-size: 13px; }
 html .nbc-project .nbc-filters .search-field input::placeholder,
+.mi-toolbar.mi-toolbar .mi-search input::placeholder,
 .mat-toolbar.mat-toolbar .search-field input::placeholder { color: var(--ap-label-3); opacity: 1; }
 
-.mat-toolbar.mat-toolbar .mat-search { flex: 0 1 270px; min-width: 220px; }
+.mi-toolbar.mi-toolbar .mi-search,
+.mat-toolbar.mat-toolbar .mat-search { flex: 1 1 240px; min-width: 200px; max-width: 480px; }
 
 /* ── Segmented control: NBC "Needs update / Changed / All" and floors, Material column views ── */
 html .nbc-project .nbc-filters .nbc-seg,
 .mat-toolbar.mat-toolbar .mat-col-tabs {
-  display: inline-flex; gap: 0; padding: 2px; border: 0; border-radius: 9px; background: var(--ap-fill-2);
+  display: inline-flex; gap: 0; padding: 2px; border: 0; border-radius: 9px; background: var(--ap-fill-2); overflow: visible;
 }
 html .nbc-project .nbc-filters .nbc-seg button,
 .mat-toolbar.mat-toolbar .mat-col-tabs .view-tab {
@@ -66,33 +72,43 @@ html .nbc-project .nbc-filters .nbc-seg .nbc-count {
   margin: 0; padding: 0; font-family: inherit; font-size: 11.5px; font-weight: 600; color: var(--ap-label-3); font-variant-numeric: tabular-nums;
 }
 
-/* ── View tabs as segments: NBC "Overview / Project Progress / Update Progress", Material "BP03 / BP04" and
-   "ID Material / MEP Material". The prototype's `.seg`: gray track, labels in full ink, the selected tab a raised white key. ── */
+/* ── View tabs as segments: NBC "Overview / Project Progress / Update Progress / Material List", Material
+   "ID Material / MEP Material" and "List / Board / Sheet". Gray track, labels in full ink, active tab a raised white key. ── */
 html .nbc-project .view-tabs.nbc-tabs,
-html .mat-tabs .view-tabs {
-  display: inline-flex; gap: 0; width: fit-content; max-width: 100%; padding: 2px;
+html .mat-tabs .view-tabs,
+html .mat-view-tabs.view-tabs {
+  display: inline-flex; flex: none; align-items: center; gap: 0; width: fit-content; max-width: 100%; height: 32px; box-sizing: border-box; padding: 2px;
   border: 0; border-radius: 9px; background: var(--ap-fill-2);
+}
+@media (min-width: 768px) {
+  html .nbc-project .view-tabs.nbc-tabs,
+  html .mat-tabs .view-tabs,
+  html .mat-view-tabs.view-tabs { overflow: visible; }
 }
 /* The NBC tabs stick under the top bar, so the gray track sits on the canvas color to stay opaque while rows scroll past. */
 html .nbc-project .view-tabs.nbc-tabs { background: linear-gradient(var(--ap-fill-2), var(--ap-fill-2)), var(--bg-canvas); }
 html .nbc-project .nbc-tabs .view-tab,
-html .mat-tabs .view-tabs .view-tab {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 14px;
+html .mat-tabs .view-tabs .view-tab,
+html .mat-view-tabs.view-tabs .view-tab {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-height: 28px; padding: 0 14px;
   border: 0; border-radius: 7px; background: transparent; box-shadow: none;
   color: var(--ap-label); font-size: 13px; font-weight: 600; white-space: nowrap;
   transition: background 160ms ease, box-shadow 160ms ease;
 }
 html .nbc-project .nbc-tabs .view-tab:hover:not([aria-current='page']),
-html .mat-tabs .view-tabs .view-tab:hover:not([aria-current='page']) { background: var(--ap-fill-2); color: var(--ap-label); }
+html .mat-tabs .view-tabs .view-tab:hover:not([aria-current='page']),
+html .mat-view-tabs.view-tabs .view-tab:hover:not([aria-pressed='true']) { background: var(--ap-fill-2); color: var(--ap-label); }
 html .nbc-project .nbc-tabs .view-tab[aria-current='page'],
-html .mat-tabs .view-tabs .view-tab[aria-current='page'] {
+html .mat-tabs .view-tabs .view-tab[aria-current='page'],
+html .mat-view-tabs.view-tabs .view-tab[aria-pressed='true'] {
   background: var(--ap-raised); color: var(--ap-label); font-weight: 600;
   box-shadow: 0 1px 3px rgb(0 0 0 / .1), 0 0 0 .5px rgb(0 0 0 / .05);
 }
 html .nbc-project .nbc-tabs .view-tab:focus-visible,
-html .mat-tabs .view-tabs .view-tab:focus-visible { outline: 0; box-shadow: var(--ap-ring); }
+html .mat-tabs .view-tabs .view-tab:focus-visible,
+html .mat-view-tabs.view-tabs .view-tab:focus-visible { outline: 0; box-shadow: var(--ap-ring); }
 @media (prefers-reduced-motion: reduce) {
-  html .nbc-project .nbc-tabs .view-tab, html .mat-tabs .view-tabs .view-tab { transition: none; }
+  html .nbc-project .nbc-tabs .view-tab, html .mat-tabs .view-tabs .view-tab, html .mat-view-tabs.view-tabs .view-tab { transition: none; }
 }
 
 /* ── Chips: removable filters ("Changed this week" is components/ChangedChip) ── */
@@ -106,24 +122,40 @@ html .nbc-project .nbc-filters .nbc-chip[aria-pressed='true']:not(.nbc-expand-ed
 html .nbc-project .nbc-filters .nbc-chip[aria-label^='Remove'] { background: var(--ap-blue-fill); color: var(--ap-blue-text); }
 html .nbc-project .nbc-filters .nbc-chip[aria-label^='Remove']:hover { background: color-mix(in srgb, var(--ap-blue) 16%, transparent); color: var(--ap-blue-text); }
 
+/* ── Chips: "Changed this week" across Project Progress and Material List ── */
+:is(.nbc-filters, .mi-toolbar, .mat-toolbar) .chg-chip.chg-chip {
+  height: 32px; padding: 0 14px; background: var(--ap-fill-2); color: var(--ap-label); font-size: 13px; font-weight: 600;
+}
+:is(.nbc-filters, .mi-toolbar, .mat-toolbar) .chg-chip.chg-chip:hover:not(:disabled):not([aria-pressed='true']) { background: var(--ap-fill); }
+:is(.nbc-filters, .mi-toolbar, .mat-toolbar) .chg-chip.chg-chip[aria-pressed='true'] { background: var(--ap-label); color: #fff; }
+:is(.nbc-filters, .mi-toolbar, .mat-toolbar) .chg-chip.chg-chip .chg-chip-dot { background: var(--ap-blue); }
+
 /* ── "Clear all" / "Clear filters" ── */
 html .nbc-project .nbc-filters .text-link,
+.mi-toolbar.mi-toolbar .mi-link,
 .mat-toolbar.mat-toolbar .text-link { padding: 2px 4px; border-radius: 5px; color: var(--ap-blue-text); font-size: 13px; font-weight: 600; }
 html .nbc-project .nbc-filters .text-link:hover,
+.mi-toolbar.mi-toolbar .mi-link:hover,
 .mat-toolbar.mat-toolbar .text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-/* ── Filter popups ("All people", "All statuses", "All marks", "All handlers") ── */
+/* ── Filter popups ("All handlers", "All statuses", "All marks", "Group") ── */
 html .nbc-project .nbc-filters .glass-select,
 .mi-toolbar.mi-toolbar .glass-select,
 .mat-toolbar.mat-toolbar .glass-select {
   position: relative; height: 32px; min-height: 32px; padding: 0 28px 0 12px;
   border: 0; border-radius: 9px; background: var(--ap-fill-2); color: var(--ap-label); font-size: 13px; font-weight: 600;
 }
+.mi-toolbar.mi-toolbar .mi-menu {
+  height: 32px; min-height: 32px; padding: 0 12px;
+  border: 0; border-radius: 9px; background: var(--ap-fill-2); color: var(--ap-label); font-size: 13px; font-weight: 600;
+}
 html .nbc-project .nbc-filters .glass-select:hover,
 html .nbc-project .nbc-filters .glass-select[aria-expanded='true'],
 .mi-toolbar.mi-toolbar .glass-select:hover,
+.mi-toolbar.mi-toolbar .mi-menu:hover,
 .mat-toolbar.mat-toolbar .glass-select:hover,
 .mi-toolbar.mi-toolbar .glass-select[aria-expanded='true'],
+.mi-toolbar.mi-toolbar .mi-menu[aria-expanded='true'],
 .mat-toolbar.mat-toolbar .glass-select[aria-expanded='true'] { background: var(--ap-fill); }
 html .nbc-project .nbc-filters .glass-select > svg,
 .mi-toolbar.mi-toolbar .glass-select > svg,
@@ -135,26 +167,40 @@ html .nbc-project .nbc-filters .glass-select::after,
   -webkit-mask: var(--ap-chevrons) no-repeat center / contain; mask: var(--ap-chevrons) no-repeat center / contain;
 }
 
-/* ── Pill buttons: Expand, Export XLSX, Refresh ── */
+/* ── Pill buttons: Expand, Change Handler, Activity, Export XLSX, Export to workbook, primary Add material ── */
 html .nbc-project .nbc-filters .nbc-expand-editor,
+.mi-toolbar.mi-toolbar :is(.mi-act-btn, .mi-expand-btn),
 .mat-toolbar.mat-toolbar .btn-secondary,
 .mat-heading .btn-secondary,
-html .nbc-project .nbc-project-actions .nbc-export-button {
+html .nbc-project .nbc-project-actions .btn-secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 14px;
   border: 0; border-radius: 999px; background: var(--ap-fill-2); color: var(--ap-label); font-size: 13px; font-weight: 600; white-space: nowrap;
   transition: background 150ms ease, transform 120ms ease, opacity 150ms ease;
 }
 html .nbc-project .nbc-filters .nbc-expand-editor:hover,
+.mi-toolbar.mi-toolbar :is(.mi-act-btn, .mi-expand-btn):hover,
 .mat-toolbar.mat-toolbar .btn-secondary:hover,
 .mat-heading .btn-secondary:hover:not(:disabled),
-html .nbc-project .nbc-project-actions .nbc-export-button:hover:not(:disabled) { background: var(--ap-fill); }
-html .nbc-project .nbc-project-actions .nbc-export-button:disabled { opacity: .38; }
-.nbc-filters .nbc-expand-editor[aria-pressed='true'] { background: var(--ap-fill); }
+html .nbc-project .nbc-project-actions .btn-secondary:hover:not(:disabled) { background: var(--ap-fill); }
+html .nbc-project .nbc-project-actions .btn-secondary:disabled { opacity: .38; }
+.nbc-filters .nbc-expand-editor[aria-pressed='true'],
+.mi-toolbar.mi-toolbar .mi-expand-btn[aria-pressed='true'] { background: var(--ap-fill); }
+
+.mi-toolbar.mi-toolbar .mi-add-btn,
+.mat-toolbar.mat-toolbar .mat-add-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 14px;
+  border: 0; border-radius: 999px; background: var(--ap-blue); color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap;
+  transition: background 150ms ease, transform 120ms ease;
+}
+.mi-toolbar.mi-toolbar .mi-add-btn:hover,
+.mat-toolbar.mat-toolbar .mat-add-btn:hover { background: var(--ap-blue-hover); }
 
 /* ── Round icon buttons: expand / collapse all ── */
 html .nbc-project .nbc-filters .ibtn,
-.mat-toolbar.mat-toolbar .ibtn { width: 30px; height: 30px; min-height: 30px; border-radius: 50%; color: var(--ap-label-2); }
+.mi-toolbar.mi-toolbar .ibtn,
+.mat-toolbar.mat-toolbar .ibtn { width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ap-label-2); }
 html .nbc-project .nbc-filters .ibtn:hover,
+.mi-toolbar.mi-toolbar .ibtn:hover,
 .mat-toolbar.mat-toolbar .ibtn:hover { background: var(--ap-fill-2); color: var(--ap-label); }
 
 /* ── Handler avatar: the person's initial on their own color ── */
@@ -203,5 +249,5 @@ html .nbc-project .nbc-filters .ibtn:hover,
 .nbc-gate .btn-accent.nbc-gate-go:disabled { opacity: .38; }
 @media (max-width: 767px) { .nbc-gate h2 { font-size: 24px; } }
 @media (prefers-reduced-motion: reduce) {
-  .nbc-gate .nbc-radio, .nbc-gate .nbc-gate-list button, .nbc-filters .search-field, .mat-toolbar .search-field { transition: none; }
+  .nbc-gate .nbc-radio, .nbc-gate .nbc-gate-list button, .nbc-filters .search-field, .mi-toolbar .mi-search, .mat-toolbar .search-field { transition: none; }
 }

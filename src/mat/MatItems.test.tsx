@@ -360,6 +360,13 @@ test("the note popover lists the team's past notes", async () => {
   expect(within(past).getByText('Lead time 3 weeks')).toBeInTheDocument()
   expect(within(past).getByText('Last week')).toBeInTheDocument()
   expect(within(past).getByText('Budget checked')).toBeInTheDocument()
+  // Weeks read as seven-day windows, not a "Week of" start date: relative names keep the window beside them.
+  expect(past).toHaveTextContent('Last week · 8 – 14 Nov')
+  expect(past).toHaveTextContent('1 – 7 Nov')
+  expect(past).not.toHaveTextContent('Week of')
+  expect(within(pop).getByText('15 – 21 Nov')).toBeInTheDocument()
+  expect(within(pop).getByRole('button', { name: 'Copy Last week note' })).toBeInTheDocument()
+  expect(within(pop).getByRole('button', { name: 'Copy 1 – 7 Nov note' })).toBeInTheDocument()
   // The team comes from the column (D-78): no team switch, and Save waits for a change.
   expect(within(pop).queryByRole('group', { name: 'Team' })).toBeNull()
   expect(within(pop).getByText('Purchase notes')).toBeInTheDocument()
@@ -491,8 +498,10 @@ test('Board shows all 11 stages and changes stay connected across List, Board an
   expect(await screen.findByRole('region', { name: 'Shipping, 1' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sheet' }))
   // D-98: on the way, production is finished (100%) and nothing has arrived yet (0%).
-  expect(await screen.findByRole('button', { name: 'XX-01 Production In Progress' })).toHaveTextContent('100%')
-  expect(screen.getByRole('button', { name: 'XX-01 Shipping On The Way' })).toHaveTextContent('0%')
+  expect(await screen.findByLabelText('XX-01 Production In Progress (follows the Procurement status)')).toHaveTextContent('100%')
+  expect(screen.getByLabelText('XX-01 Shipping On The Way (follows the Procurement status)')).toHaveTextContent('0%')
+  expect(screen.queryByRole('button', { name: /Production In Progress/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Shipping On The Way/ })).toBeNull()
   // Edit status in Sheet to Not Required and verify List reflects it.
   fireEvent.click(screen.getByRole('button', { name: 'XX-01 Material Submission Status' }))
   fireEvent.change(screen.getByRole('combobox', { name: 'XX-01 Material Submission Status' }), { target: { value: 'Not Required' } })
@@ -1405,4 +1414,62 @@ test('changing an unordered item to In production, Waiting for shipment, or Ship
     expect(wire[0]).not.toHaveProperty('qty')
     expect(patch).toMatchObject({ po: 10, poActual: expect.stringMatching(/^\d{4}-/) })
   }
+})
+
+test('note week windows stay compact across a month boundary', async () => {
+  const pkg: MatPackage = {
+    ...load([section('s1', 1, 'Wall Finishing'), material('x1', 2, 'XX-01', 4)]),
+    week: '2026-11-29', now: '2026-11-29T03:00:00.000Z',
+    remarks: [
+      { itemId: 'x1', team: 'purchase', weekStart: '2026-11-15', body: 'Budget checked' },
+      { itemId: 'x1', team: 'purchase', weekStart: '2026-11-22', body: 'Lead time 3 weeks' },
+    ],
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(pkg)
+  open()
+  const x1 = await row('XX-01')
+  expect(within(x1).getByText('Lead time 3 weeks')).toHaveAttribute('title', expect.stringMatching(/^Last week · 22 – 28 Nov/))
+  fireEvent.click(within(x1).getByRole('button', { name: /^Purchase notes:/ }))
+  const pop = await screen.findByRole('dialog', { name: "This week's note" })
+  const past = within(pop).getByRole('list', { name: 'Earlier Purchase notes' })
+  expect(past).toHaveTextContent('Last week · 22 – 28 Nov')
+  expect(past).toHaveTextContent('15 – 21 Nov')
+  expect(past).not.toHaveTextContent('Week of')
+  expect(within(pop).getByText('29 Nov – 5 Dec')).toBeInTheDocument()
+  expect(within(pop).getByRole('button', { name: 'Copy 15 – 21 Nov note' })).toBeInTheDocument()
+})
+
+test('the panel Notes section shows the week window and the history windows', async () => {
+  open()
+  const x1 = await row('XX-01')
+  fireEvent.click(within(x1).getByRole('button', { name: 'Sample panel XX-01' }))
+  const panel = await screen.findByRole('complementary', { name: 'Sample panel XX-01 details' })
+  expect(within(panel).getByText('This week')).toBeInTheDocument()
+  expect(within(panel).getByText('15 – 21 Nov')).toBeInTheDocument()
+  const thread = within(panel).getByRole('list', { name: 'Earlier Purchase notes' })
+  expect(thread).toHaveTextContent('Last week · 8 – 14 Nov')
+  expect(thread).toHaveTextContent('1 – 7 Nov')
+  expect(thread).not.toHaveTextContent('Week of')
+  expect(within(thread).getByRole('button', { name: 'Copy 1 – 7 Nov note' })).toBeInTheDocument()
+})
+
+test('the List material cell shows code, location and a faint meta line of brand, spec and quantities', async () => {
+  const base = material('x1', 2, 'ST-01', 4)
+  const detailed: MatItem = {
+    ...base,
+    data: {
+      ...base.data,
+      cols: { ...base.data.cols, code: 'ST-01', description: 'Green Polished Marble', location: 'Green Stone on Furniture', brand: 'FLL Stone', spec: 'Polished 20 mm', unit: 'pcs' },
+      cells: { ...base.data.cells, total: { v: 357 }, onsite: { v: 276 } },
+    },
+  }
+  vi.mocked(fetchPackage).mockResolvedValue(load([section('s1', 1, 'Wall Finishing'), detailed, material('x2', 3, 'XX-02', 8)]))
+  open()
+  const name = await screen.findByText('Green Polished Marble')
+  const cell = name.closest('.mi-name') as HTMLElement
+  expect(cell.querySelector('.mi-sub')).toHaveTextContent('ST-01 · Green Stone on Furniture')
+  expect(cell.querySelector('.mi-meta')).toHaveTextContent('FLL Stone · Polished 20 mm · Qty 357 pcs · 276 on site')
+  // Empty parts are omitted with no stray separators.
+  const plain = screen.getByText('Sample panel XX-02').closest('.mi-name') as HTMLElement
+  expect(plain.querySelector('.mi-meta')?.textContent).toBe('Qty 10')
 })

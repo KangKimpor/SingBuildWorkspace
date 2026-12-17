@@ -2,6 +2,7 @@ import './mat.css'
 import './mat-items.css'
 import '@/styles/apple-controls.css'
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronsDown, ChevronsUp, FileDown, Maximize2, Minimize2, Plus, Search, X } from '@/components/icons'
 import { ChangedChip } from '@/components/ChangedChip'
@@ -54,7 +55,7 @@ function Skeleton() {
 }
 
 /** A project's Material List tab: signed-in staff. Anyone else sees the ordinary Not found page. */
-export default function MaterialTracker({ pkg }: { pkg: Pkg }) {
+export default function MaterialTracker({ pkg, actionsSlot }: { pkg: Pkg; actionsSlot?: HTMLElement | null }) {
   const phone = usePhone()
   const [access, setAccess] = useState<boolean | null>(() => cachedAccess())
   useEffect(() => {
@@ -66,7 +67,7 @@ export default function MaterialTracker({ pkg }: { pkg: Pkg }) {
   if (access === null) return <Skeleton/>
   if (!access) return <NotFound/>
   if (phone) return <Suspense fallback={<Skeleton/>}><PhoneMaterials pkg={pkg}/></Suspense>
-  return <MaterialList pkg={pkg}/>
+  return <MaterialList pkg={pkg} actionsSlot={actionsSlot}/>
 }
 
 /** Shows failed saves and offline-queued saves; normal saving and saved stay quiet. */
@@ -84,7 +85,7 @@ function SaveState({ status }: { status: SaveStatus }) {
   return null
 }
 
-function MaterialList({ pkg }: { pkg: Pkg }) {
+function MaterialList({ pkg, actionsSlot }: { pkg: Pkg; actionsSlot?: HTMLElement | null }) {
   const [params, setParams] = useSearchParams()
   const sheets = sheetsOf(pkg)
   const tab = sheets.find((t) => t.id === params.get('s'))?.id ?? 'id'
@@ -144,22 +145,37 @@ function MaterialList({ pkg }: { pkg: Pkg }) {
       onCell={setCell} onFields={setFields} onRemark={setRemark} onAddItem={addItem} onAddSection={addSection}/>
   }
 
+  const sheetNav = <nav className="mat-tabs" aria-label="Material list">
+    <div className="view-tabs" role="group" aria-label="Sheet">
+      {sheets.map((t) => <button key={t.id} type="button" className="view-tab" aria-current={t.id === tab ? 'page' : undefined} onClick={() => go(t.id)}>{t.label}</button>)}
+    </div>
+  </nav>
+  const viewTabs = <div className="view-tabs mat-view-tabs" role="group" aria-label="View">
+    {VIEWS.map((v) => <button key={v.id} type="button" className="view-tab" aria-pressed={v.id === view} onClick={() => setView(v.id)}>{v.label}</button>)}
+  </div>
+  const exportButton = state && workbookPackage(pkg) ? <WorkbookExport pkg={pkg} state={state} onDone={setExportNote}/> : null
+  // Inside the project frame these page-level actions live in the shared header (where Export XLSX sits on the
+  // other views); rendered on their own (tests, standalone) they keep a compact heading row.
+  const heading = actionsSlot !== undefined
+    ? (actionsSlot ? createPortal(<>
+        <h2 className="sr-only">Material list</h2>
+        <SaveState status={saveStatus}/>
+        {sheetNav}
+        {viewTabs}
+        {exportButton}
+      </>, actionsSlot) : null)
+    : <header className="mat-heading">
+        <h2 className="sr-only">Material list</h2>
+        {sheetNav}
+        <SaveState status={saveStatus}/>
+        <div className="heading-actions">
+          {viewTabs}
+          {exportButton}
+        </div>
+      </header>
+
   return <div className="mat-page" data-view={deferredView} data-expanded={expanded || undefined}>
-    <header className="mat-heading">
-      <h2 className="sr-only">Material list</h2>
-      <nav className="mat-tabs" aria-label="Material list">
-        <div className="view-tabs" role="group" aria-label="Sheet">
-          {sheets.map((t) => <button key={t.id} type="button" className="view-tab" aria-current={t.id === tab ? 'page' : undefined} onClick={() => go(t.id)}>{t.label}</button>)}
-        </div>
-      </nav>
-      <SaveState status={saveStatus}/>
-      <div className="heading-actions">
-        <div className="view-tabs mat-view-tabs" role="group" aria-label="View">
-          {VIEWS.map((v) => <button key={v.id} type="button" className="view-tab" aria-pressed={v.id === view} onClick={() => setView(v.id)}>{v.label}</button>)}
-        </div>
-        {state && workbookPackage(pkg) && <WorkbookExport pkg={pkg} state={state} onDone={setExportNote}/>}
-      </div>
-    </header>
+    {heading}
     {exportNote && <div className="mat-export-note" role="status" data-tone={exportNote.tone}>
       <span>{exportNote.text}</span>
       {exportNote.detail && <details><summary>Show which</summary><ul>{exportNote.detail.map((d) => <li key={d}>{d}</li>)}</ul></details>}

@@ -1,5 +1,6 @@
-import { colPatchValue, effective, effectiveCol, formatCol, isIsoDate, n } from './formulas'
-import type { Batch, CellKey, EditableColKey, FieldKey, FieldValue, MatItem } from './types'
+import { colPatchValue, effective, effectiveCol, effectiveMark, formatCol, isIsoDate, n } from './formulas'
+import { PCT_CELLS } from './types'
+import type { Batch, CellKey, EditableColKey, FieldKey, FieldValue, MatData, MatEdits, MatItem, Scalar } from './types'
 
 /**
  * The item-centric view of a material (D-57): one derived stage and one next step per row,
@@ -99,6 +100,59 @@ function workbookProcurement(item: MatItem): ProcStage {
   if (pctOf(item, 'waiting') > 0) return 'waiting'
   if (pctOf(item, 'production') > 0) return 'production'
   return 'ordered'
+}
+
+/** The six percentage cells the Sheet shows per material (types.ts `PCT_CELLS`). */
+export type PctCell = (typeof PCT_CELLS)[number]
+/** A row's percentages: a number, or the workbook's own text ("N/A") for an omitted material. */
+export type PctValues = Record<PctCell, Scalar>
+
+const pctCache = new WeakMap<MatData, WeakMap<MatEdits, PctValues>>()
+
+/**
+ * The percentages the Sheet shows, derived from the Procurement status and the batches rather than read from the
+ * workbook (D-98). `procurementOf` and `workbookProcurement` still read the raw `effective()` percentages, so the
+ * status is decided from the workbook and these values follow it; they never feed back into it.
+ */
+export function stagePercentages(item: MatItem): PctValues {
+  let byEdits = pctCache.get(item.data)
+  if (byEdits) {
+    const hit = byEdits.get(item.edits)
+    if (hit) return hit
+  } else {
+    byEdits = new WeakMap()
+    pctCache.set(item.data, byEdits)
+  }
+  const out = computeStagePercentages(item)
+  byEdits.set(item.edits, out)
+  return out
+}
+
+function computeStagePercentages(item: MatItem): PctValues {
+  const raw = effective(item)
+  // Omitted materials keep exactly what the workbook shows.
+  if (effectiveMark(item) === 'omit') return Object.fromEntries(PCT_CELLS.map((c) => [c, raw[c]])) as PctValues
+  const q = qtyOf(item), proc = procurementOf(item)
+  const placed = q.total > 0 ? Math.min(1, q.po / q.total) : proc === 'none' ? 0 : 1
+  const arrived = q.total > 0 ? Math.min(1, q.onsite / q.total) : proc === 'onsite' ? 1 : 0
+  const out: PctValues = { notYetPo: 1 - placed, placed, production: 0, waiting: 0, shipping: 0, arrived }
+  const stored = storedBatches(item)
+  if (stored) {
+    // Split into batches: the D-98 shares of `batchesPatch`, so the Sheet and the saved cells cannot drift.
+    Object.assign(out, batchPctShares(stored.map(batchStage)))
+  } else if (proc === 'none') {
+    Object.assign(out, { notYetPo: 1, placed: 0, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+  } else if (proc === 'waiting') {
+    Object.assign(out, { production: 1, waiting: 1, shipping: 0 })
+  } else if (proc === 'shipping') {
+    Object.assign(out, { production: 1, waiting: 0, shipping: 0 })
+  } else if (proc === 'partial') {
+    // Partly on site: everything ordered has finished production; the delivered part has shipped, the rest waits.
+    Object.assign(out, { production: 1, waiting: 1 - arrived, shipping: arrived })
+  } else if (proc === 'onsite') {
+    Object.assign(out, { notYetPo: 0, placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
+  }
+  return out
 }
 /** Whether the sample step is skipped: its approval or submission column says "N/A" or "Not required". */
 export function sampleSkipped(item: MatItem): boolean {
@@ -443,6 +497,19 @@ export function setBatchStep(b: Batch, step: BatchStep, value: string): Batch {
 const round3 = (v: number) => Math.round(v * 1000) / 1000
 const round6 = (v: number) => Math.round(v * 1e6) / 1e6
 /**
+ * D-98: each batch counts as an equal part. Production In Progress is the part that has finished production, Shipping On
+ * The Way the part on site, and Waiting For Shipment the part made and not yet shipped. Shared by `batchesPatch` and
+ * `stagePercentages` so the saved cells and the Sheet cannot drift.
+ */
+export function batchPctShares(stages: readonly BatchStage[]): { production: number; waiting: number; shipping: number } {
+  const part = (test: (s: BatchStage) => boolean) => round6(stages.filter(test).length / stages.length)
+  return {
+    production: part((s) => s === 'waiting' || s === 'shipping' || s === 'onsite'),
+    waiting: part((s) => s === 'waiting'),
+    shipping: part((s) => s === 'onsite'),
+  }
+}
+/**
  * The batches as they will be with one more (D-89). A material delivered as one becomes batch 1; when part of it is already on
  * site, that part is batch 1 (delivered) and the balance batch 2. Otherwise the new batch takes what the others leave of the
  * order, or half of the last batch when they already cover it.
@@ -530,10 +597,10 @@ export function batchesPatch(item: MatItem, next: Batch[], on: string): Patch {
   // D-98: each batch counts as an equal part (two batches: 50% each, three: 33.3%). Production In Progress is the part that has
   // finished production, Shipping On The Way the part that has arrived on site; both are 0 until their step is reached. Waiting
   // for shipment is the part made and not yet shipped (the workbook's formula is overridden where it reads otherwise).
-  const part = (test: (s: BatchStage) => boolean) => round6(st.filter(test).length / st.length)
-  setCell('production', part((s) => s === 'waiting' || s === 'shipping' || s === 'onsite'))
-  setCell('shipping', part((s) => s === 'onsite'))
-  setPct(item, 'waiting', part((s) => s === 'waiting'), patch)
+  const shares = batchPctShares(st)
+  setCell('production', shares.production)
+  setCell('shipping', shares.shipping)
+  setPct(item, 'waiting', shares.waiting, patch)
   return patch
 }
 

@@ -8,9 +8,10 @@ export function HandlerMark({ name }: { name: string }) {
   </span>}</span>
 }
 
-/** The blue dot after a handler's name when they changed something this week (D-132); the words are for screen readers. */
-export function HandlerChanged() {
-  return <span className="nbc-handler-chg"><span className="sr-only">, changed this week</span></span>
+/** The blue dot for a handler who changed something this week (D-132); the words are for screen readers.
+ *  `badge` pins the dot to the top-right corner of an avatar (the handler picker); otherwise it sits inline after a name. */
+export function HandlerChanged({ badge = false }: { badge?: boolean }) {
+  return <span className="nbc-handler-chg" data-badge={badge || undefined}><span className="sr-only">, changed this week</span></span>
 }
 
 /** The handler's initial on their own color. A shared label such as "Kheng, Sitha" shows the first handler. */

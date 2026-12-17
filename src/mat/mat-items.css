@@ -133,11 +133,11 @@
   background: var(--bg-canvas, #fff);
   box-shadow: 0 0.5px 0 var(--mi-sep);
 }
-.mi-search { display: flex; align-items: center; gap: 7px; flex: 0 1 300px; min-width: 200px; height: 32px; box-sizing: border-box; padding: 0 8px 0 10px; border-radius: 9px; background: var(--mi-fill); color: var(--mi-ink-3); }
+.mi-search { display: flex; align-items: center; gap: 8px; flex: 1 1 240px; min-width: 200px; max-width: 480px; height: 32px; box-sizing: border-box; padding: 0 10px 0 11px; border-radius: 9px; background: var(--mi-fill); color: var(--mi-ink-3); }
 .mi-search:focus-within { background: var(--mi-surface); box-shadow: 0 0 0 3px var(--mi-accent-soft), 0 0 0 1px var(--mi-accent); }
 .mi-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--mi-ink); font: inherit; font-size: 13px; }
 .mi-search input::-webkit-search-cancel-button { display: none; }
-.mi-search kbd { padding: 0 5px; border-radius: 4px; background: var(--mi-surface); box-shadow: 0 0 0 0.5px var(--mi-sep-2); font: 11px ui-monospace, SFMono-Regular, monospace; color: var(--mi-ink-3); }
+.mi-toolbar-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-inline-start: auto; flex: none; }
 .mi-menu { display: inline-flex; align-items: center; gap: 6px; height: 32px; box-sizing: border-box; padding: 0 11px; border: 0; border-radius: 9px; background: var(--mi-fill); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .mi-menu:hover, .mi-menu[aria-expanded='true'] { background: var(--mi-fill-2); }
 .mi-menu-l { color: var(--mi-ink-3); font-weight: 500; }
@@ -385,9 +385,9 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 /* The toolbar fits one line beside the narrower sidebar (D-73): below 1,300 px the search narrows and Expand shows its icon only. */
 .mi { container: mi-page / inline-size; }
 @container mi-page (max-width: 1300px) {
-  .mi-search { flex-basis: 220px; min-width: 170px; }
+  .mi-search { flex-basis: 200px; min-width: 160px; }
   .mi-tb-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .mi-menu.mi-expand-btn { width: 32px; padding: 0; justify-content: center; }
+  .mi-toolbar.mi-toolbar .mi-expand-btn { width: 32px; padding: 0; justify-content: center; }
 }
 /* Medium widths (D-73): a narrower sidebar leaves the List about 1,150 to 1,340 px. Rather than scroll sideways, the
    Submission and Procurement capsules stack in one column (the rows are tall enough for two), and the header reads
@@ -521,8 +521,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 /* Timeline popover (D-67): the panel's steps, a pending one opens to mark it reached. */
 .mi-kc-step { color: var(--mi-ink); font-weight: 600; }
 /* A plan date nobody has set is red, so it is not forgotten. */
-.mi-fold { display: inline-flex; gap: 2px; }
-.mi-menu.mi-icon { width: 32px; padding: 0; justify-content: center; }
+.mi-fold { display: inline-flex; align-items: center; gap: 4px; }
 /* Board card footer: the step and its state stacked on the right, wrapping rather than cut. */
 .mi-kc-f { align-items: flex-end; }
 .mi-kc-f > .mi-s { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; }
@@ -1234,7 +1233,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 /* ---------------- D-100: workflow smoothness — completion dates, plan highlights, clear activity, omit & add ---------------- */
 
 /* Toolbar: Reset week chip and primary Add material button. */
-.mi-toolbar .mi-add-btn { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; }
+.mi-toolbar .mi-add-btn { height: 32px; padding: 0 14px; border-radius: 999px; font-size: 13px; }
 
 /* List Timeline cell: missing plan date stands out as a clear rose pill instead of muted grey text. */
 .mi-tm-chip[data-tone='missing'] {
@@ -1835,32 +1834,32 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
   .mi .mi-stepd .mi-dp .mi-dp-face { border-color: rgb(60 60 67 / 0.6); box-shadow: none; }
 }
 
-/* Unified overview bar: four inline attention filters + Pipeline with expandable stage pills inside one rounded bar. */
+/* Unified overview bar: four equal compact attention filters + Pipeline taking the remaining width. */
 .mi .mi-overview {
   display: block;
-  margin: 2px 0 8px;
+  margin: 0 0 8px;
   border: 1px solid var(--border-subtle, rgb(60 60 67 / 0.12));
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--bg-raised, #fff);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.03), 0 4px 12px rgb(0 0 0 / 0.02);
   overflow: hidden;
 }
 .mi-ov-bar {
   display: grid;
-  grid-template-columns: minmax(96px, 0.78fr) minmax(146px, 1.15fr) minmax(142px, 1.1fr) minmax(156px, 1.25fr) minmax(300px, 2.72fr);
+  grid-template-columns: repeat(4, minmax(140px, 160px)) minmax(280px, 1fr);
   align-items: stretch;
 }
 /* Named siblings, never `* + *`: a universal sibling rule makes every row the virtualized List mounts restyle the whole page (D-123). */
 .mi-ov-bar > .mi-card + :is(.mi-card, .mi-pipe) { border-left: 1px solid rgb(60 60 67 / 0.09); }
 .mi .mi-ov-bar .mi-card {
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
   min-width: 0;
   min-height: 52px;
-  padding: 10px 16px;
+  padding: 8px 14px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1884,11 +1883,11 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi .mi-ov-bar .mi-card-k {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 16px;
   color: #3a3a3c;
   white-space: nowrap;
 }
@@ -1897,7 +1896,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
   flex: none;
   font-size: 20px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.05;
   letter-spacing: -0.025em;
   color: var(--mi-ink);
 }
@@ -2049,3 +2048,12 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
   .mi .mi-ov-bar .mi-card::before { transition: none; }
   .mi .mi-ov-bar .mi-card:active::before { scale: 1; }
 }
+
+/* Item cell details and note week windows */
+.mi-name .mi-s { flex-wrap: wrap; row-gap: 1px; }
+.mi-name .mi-s[data-tagged] { row-gap: 3px; }
+.mi-name .mi-s > .mi-sub,
+.mi-name .mi-s > .mi-meta { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mi-name .mi-s > .mi-sub { line-height: 16px; }
+.mi-name .mi-s > .mi-meta { font-size: 11.5px; line-height: 15px; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }
+.mi-wk-win { font-weight: 500; color: var(--mi-ink-3); font-variant-numeric: tabular-nums; }

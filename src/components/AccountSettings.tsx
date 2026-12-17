@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Check, Cloud, Download, LockKeyhole, RefreshCw, Trash2 } from '@/components/icons'
+import { AlertCircle, Check, ChevronRight, Cloud, Download, LockKeyhole, RefreshCw, Trash2 } from '@/components/icons'
 import { supabase } from '@/lib/supabase'
 import { useAccount } from '@/data/account'
 import { useWorkspace } from '@/data'
@@ -118,13 +118,12 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
               disabled={!!busy}
               onClick={() => void run('sync', () => import('@/data/sync').then((m) => m.syncWorkspace(true, true)))}
             >
-              <span className="account-item-icon" data-tone="gray" aria-hidden="true"><RefreshCw size={15} strokeWidth={2.25}/></span>
+              <span className="account-item-icon" data-tone="indigo" aria-hidden="true"><RefreshCw size={15} strokeWidth={2.25}/></span>
               <span className="account-item-label">{busy === 'sync' ? 'Reconnecting…' : 'Reconnect now'}</span>
+              <ChevronRight className="account-item-chevron" size={16} aria-hidden="true"/>
             </button>
           </div>
-          <p className="account-group-footer">
-            The cloud is your workspace database. Changes appear live across signed-in sessions, and pending or failed edits stay available for recovery.
-          </p>
+          <p className="account-group-footer">Changes sync live across signed-in devices. Pending edits are kept for recovery.</p>
         </section>
         <section className="account-group" aria-labelledby="account-data-heading">
           <h3 id="account-data-heading" className="account-group-label">Data</h3>
@@ -132,6 +131,7 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
             <button type="button" className="account-item account-item-action" onClick={backupWorkspace}>
               <span className="account-item-icon" data-tone="green" aria-hidden="true"><Download size={15} strokeWidth={2.25}/></span>
               <span className="account-item-label">Download workspace backup</span>
+              <ChevronRight className="account-item-chevron" size={16} aria-hidden="true"/>
             </button>
             <button
               type="button"
@@ -141,11 +141,12 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
                 setMessage(errorCount ? 'Error log downloaded.' : 'Downloaded empty error log.')
               }}
             >
-              <span className="account-item-icon" data-tone="gray" aria-hidden="true"><AlertCircle size={15} strokeWidth={2.25}/></span>
+              <span className="account-item-icon" data-tone="orange" aria-hidden="true"><AlertCircle size={15} strokeWidth={2.25}/></span>
               <span className="account-item-label">Download error log</span>
               <span className="account-item-value">
                 {errorCount === 0 ? 'None' : `${errorCount} ${errorCount === 1 ? 'error' : 'errors'}`}
               </span>
+              <ChevronRight className="account-item-chevron" size={16} aria-hidden="true"/>
             </button>
             {errorCount > 0 && (
               <button
@@ -156,28 +157,31 @@ export function AccountSettings({ standalone = false, loading = false }: { stand
                   setMessage('Cleared local error log.')
                 }}
               >
-                <span className="account-item-icon" data-tone="gray" aria-hidden="true"><Trash2 size={15} strokeWidth={2.25}/></span>
+                <span className="account-item-icon" data-tone="red" aria-hidden="true"><Trash2 size={15} strokeWidth={2.25}/></span>
                 <span className="account-item-label">Clear error log</span>
+                <ChevronRight className="account-item-chevron" size={16} aria-hidden="true"/>
               </button>
             )}
           </div>
-          <p className="account-group-footer">Saves a JSON copy of your workspace or recent client errors to this device.</p>
+          <p className="account-group-footer">Saves a JSON copy of your workspace or recent errors to this device.</p>
         </section>
-        <div className="account-list">
-          <button
-            type="button"
-            className="account-item account-item-destructive"
-            disabled={!!busy}
-            onClick={() =>
-              void run('signout', async () => {
-                const result = await supabase!.auth.signOut()
-                if (result.error) throw result.error
-              })
-            }
-          >
-            {busy === 'signout' ? 'Signing out…' : 'Sign out'}
-          </button>
-        </div>
+        <section className="account-group" aria-label="Session">
+          <div className="account-list">
+            <button
+              type="button"
+              className="account-item account-item-destructive"
+              disabled={!!busy}
+              onClick={() =>
+                void run('signout', async () => {
+                  const result = await supabase!.auth.signOut()
+                  if (result.error) throw result.error
+                })
+              }
+            >
+              {busy === 'signout' ? 'Signing out…' : 'Sign out'}
+            </button>
+          </div>
+        </section>
       </div>
     )
   }

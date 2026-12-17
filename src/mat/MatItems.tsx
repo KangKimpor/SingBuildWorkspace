@@ -73,8 +73,36 @@ function lastWeekOf(current: string): string {
   if (current !== lastWeekFor) { lastWeekFor = current; lastWeekVal = addDaysIso(current, -7) }
   return lastWeekVal
 }
+const WEEK_WINDOW_CACHE = new Map<string, string>()
+/** "13 – 19 Dec": the seven-day window starting on a material week's Sunday, compact within one month and "29 Nov – 5 Dec" across months. */
+function weekWindow(weekIso: string): string {
+  if (!realYear(weekIso)) return weekIso
+  let hit = WEEK_WINDOW_CACHE.get(weekIso)
+  if (hit === undefined) {
+    const endIso = addDaysIso(weekIso, 6)
+    hit = weekIso.slice(0, 7) === endIso.slice(0, 7) ? `${Number(weekIso.slice(8, 10))} – ${shortDate(endIso)}`
+      : weekIso.slice(0, 4) === endIso.slice(0, 4) ? `${shortDate(weekIso)} – ${shortDate(endIso)}`
+      : `${fullDate(weekIso)} – ${fullDate(endIso)}`
+    WEEK_WINDOW_CACHE.set(weekIso, hit)
+  }
+  return hit
+}
+/** "This week" or "Last week"; null for older weeks, which show their window alone. */
+const weekRelative = (week: string, current: string, lastWeek = lastWeekOf(current)) =>
+  week === current ? 'This week' : week === lastWeek ? 'Last week' : null
 const weekName = (week: string, current: string, lastWeek = lastWeekOf(current)) =>
-  week === current ? 'This week' : week === lastWeek ? 'Last week' : `Week of ${shortDate(week)}`
+  weekRelative(week, current, lastWeek) ?? weekWindow(week)
+/** "Last week · 8 – 14 Nov" or "22 – 28 Nov": the week's name with its window beside it. */
+const weekWithWindow = (week: string, current: string, lastWeek = lastWeekOf(current)) => {
+  const rel = weekRelative(week, current, lastWeek)
+  return rel ? `${rel} · ${weekWindow(week)}` : weekWindow(week)
+}
+/** A past week's heading: relative name plus its window in faint type, or just the window for older weeks. */
+function WeekLabel({ week, current, lastWeek }: { week: string; current: string; lastWeek?: string }) {
+  const rel = weekRelative(week, current, lastWeek)
+  if (!rel) return <>{weekWindow(week)}</>
+  return <>{rel}<span className="mi-wk-win"> · {weekWindow(week)}</span></>
+}
 /** "just now", "5m ago", "3h ago", "2d ago", "3w ago". */
 function ago(at: string, now = Date.now()) {
   const m = Math.round((now - Date.parse(at)) / 6e4)
@@ -629,11 +657,10 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
   return <div className="mi" data-view={view}>
     <Overview scope={scope} derived={derived} attn={attn} stage={stage} onAttn={onAttn} onStage={onStage}/>
     <div className="mi-toolbar">
-      <label className="mi-search">
+      <label className="search-field mi-search">
         <Search size={15} aria-hidden="true"/>
         <input ref={searchRef} type="search" aria-label="Search material" placeholder="Search materials" value={query}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}/>
-        <kbd aria-hidden="true">/</kbd>
       </label>
       {hasOwner && <HandlerSelect value={ownerOf(owner)} handlers={owners} items={items} byId={byId} changed={changedOnly ? changed : null} onChange={setOwner}/>}
       {view === 'list' && <MenuButton label="Group" value={GROUPS.find((g) => g[0] === group)![1]} active={pop?.type === 'group'} onOpen={(el) => openPop('group', null, el)}/>}
@@ -641,20 +668,21 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       {attn && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setAttn('')}>{ATTENTION.find((a) => a.id === attn)!.label}<X size={12} aria-label="Clear"/></button>}
       {stage && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setStage('')}>{STAGE[stage].label}<X size={12} aria-label="Clear"/></button>}
       {filtering && <button type="button" className="mi-link" onClick={clearFilters}>Clear filters</button>}
-      <span className="mi-spacer"/>
-      {view === 'list' && group !== 'none' && <span className="mi-fold" role="group" aria-label="Sections">
-        <button type="button" className="mi-menu mi-icon" title="Expand all sections" aria-label="Expand all sections" onClick={() => setCollapsed(new Set())}><ChevronsDown size={15} aria-hidden="true"/></button>
-        <button type="button" className="mi-menu mi-icon" title="Collapse all sections" aria-label="Collapse all sections" onClick={() => setCollapsed(new Set(groupKeys))}><ChevronsUp size={15} aria-hidden="true"/></button>
-      </span>}
-      <button type="button" className="mi-menu" aria-haspopup="dialog" aria-expanded={pop?.type === 'activity'} onClick={(e) => openPop('activity', null, e.currentTarget)}>
-        <Activity size={14} aria-hidden="true"/>Activity
-      </button>
-      {onAddItem && <button type="button" className="mi-btn mi-add-btn" data-primary onClick={() => setAdding(true)}>
-        <Plus size={14} strokeWidth={2.5} aria-hidden="true"/>Add material
-      </button>}
-      {onToggleExpand && <button type="button" className="mi-menu mi-expand-btn" aria-pressed={!!expanded} title={expanded ? 'Leave full screen (Esc)' : 'Full screen'} onClick={onToggleExpand}>
-        {expanded ? <Minimize2 size={14} aria-hidden="true"/> : <Maximize2 size={14} aria-hidden="true"/>}<span className="mi-tb-l">{expanded ? 'Collapse' : 'Expand'}</span>
-      </button>}
+      <div className="mi-toolbar-actions">
+        <button type="button" className="btn-secondary mi-act-btn" aria-haspopup="dialog" aria-expanded={pop?.type === 'activity'} onClick={(e) => openPop('activity', null, e.currentTarget)}>
+          <Activity size={14} aria-hidden="true"/>Activity
+        </button>
+        {onAddItem && <button type="button" className="btn-accent mi-add-btn" data-primary onClick={() => setAdding(true)}>
+          <Plus size={14} strokeWidth={2.5} aria-hidden="true"/>Add material
+        </button>}
+        {onToggleExpand && <button type="button" className="btn-secondary mi-expand-btn" aria-pressed={!!expanded} title={expanded ? 'Leave full screen (Esc)' : 'Full screen'} onClick={onToggleExpand}>
+          {expanded ? <Minimize2 size={14} aria-hidden="true"/> : <Maximize2 size={14} aria-hidden="true"/>}<span className="mi-tb-l">{expanded ? 'Collapse' : 'Expand'}</span>
+        </button>}
+        {view === 'list' && group !== 'none' && <span className="mi-fold" role="group" aria-label="Sections">
+          <button type="button" className="ibtn" title="Expand all sections" aria-label="Expand all sections" onClick={() => setCollapsed(new Set())}><ChevronsDown size={16} aria-hidden="true"/></button>
+          <button type="button" className="ibtn" title="Collapse all sections" aria-label="Collapse all sections" onClick={() => setCollapsed(new Set(groupKeys))}><ChevronsUp size={16} aria-hidden="true"/></button>
+        </span>}
+      </div>
     </div>
 
     {items.length === 0 && !hasAppSections
@@ -859,6 +887,8 @@ const Overview = memo(function Overview({ scope, derived, attn, stage, onAttn, o
 interface Derived { stage: StageId; subStage: SubStage; proc: ProcStage; stones: Stone[]; current: Stone | null; next: NextStep; qty: Qty; name: string; owner: string; sub: string; search: string; photos: number; photo: string | null; late: boolean; omitted: boolean; mark: MatItem['data']['mark']
   /** The List's photo column shows the approved sample (D-103): its first photo and how many there are. */
   code: string; location: string; sample: string | null; samples: number
+  /** The List row's faint third line: brand, specification and quantities ("Qty 357 pcs · 276 on site"), empty parts omitted. */
+  meta: string
   /** True when the material needs no sample, so a missing sample photo is not flagged. */
   sampleSkipped: boolean
   /** Precomputed timeline groups, labels, and tooltips so virtualized row mounts allocate no dates or strings (D-94). */
@@ -887,6 +917,13 @@ const DERIVED = new WeakMap<MatItem, { today: string; d: Derived }>()
 function planTargetOf(s: Stone): PlanTarget {
   const focus: StepFocus = s.planAt ? { key: s.key } : { key: s.group === 'sample' ? 'sampleSub' : 'submitted', actual: true }
   return s.group === 'submission' || s.group === 'sample' ? { type: 'sub', focus } : { type: 'proc', batchId: s.batch?.id, batchIndex: s.batch?.index, focus }
+}
+/** The list row's faint meta parts for quantities: "Qty 357 pcs · 276 on site"; empty when neither is set. */
+function qtyMeta(q: Qty): string {
+  const unit = q.unit ? ` ${q.unit}` : ''
+  const total = q.totalText ? `Qty ${q.totalText}` : q.total ? `Qty ${NUM.format(q.total)}${unit}` : ''
+  if (total) return q.onsite > 0 ? `${total} · ${NUM.format(q.onsite)} on site` : total
+  return q.onsite > 0 ? `${NUM.format(q.onsite)}${unit} on site` : ''
 }
 function derivedOf(i: MatItem, today: string): Derived {
   const hit = DERIVED.get(i)
@@ -941,11 +978,12 @@ function derivedOf(i: MatItem, today: string): Derived {
   const images = effectiveImages(i, 'image')
   const samples = effectiveImages(i, 'sample')
   const sampleStones = stones.filter((s) => s.group === 'sample')
-  const code = codeOf(i), location = text(i, 'location')
+  const code = codeOf(i), location = text(i, 'location'), qty = qtyOf(i)
+  const meta = [text(i, 'brand'), text(i, 'spec'), qtyMeta(qty)].filter(Boolean).join(' · ')
   const d: Derived = {
-    stage, subStage: sub, proc, stones, current, next, qty: qtyOf(i), name, owner: text(i, 'pic'),
+    stage, subStage: sub, proc, stones, current, next, qty, name, owner: text(i, 'pic'),
     sub: [code, location].filter(Boolean).join(' · '),
-    code, location, sample: samples[0] ?? null, samples: samples.length,
+    code, location, meta, sample: samples[0] ?? null, samples: samples.length,
     sampleSkipped: sampleStones.length > 0 && sampleStones.every((s) => s.skipped),
     search: `${codeOf(i)} ${name} ${text(i, 'brand')} ${text(i, 'location')} ${text(i, 'spec')} ${text(i, 'procRemarks')}`.toLowerCase(),
     photos: images.length + samples.length,
@@ -1360,7 +1398,7 @@ const Row = memo(function Row({ item, d, notes, week, lastWeek, changed, sel, fl
     </span>
     <span className="mi-name" role="cell" onPointerEnter={(e) => { if (e.pointerType === 'mouse') actions.hoverInfo(item.id, e.currentTarget) }}
       onPointerLeave={() => actions.hoverInfo(null)}>
-      <button type="button" className="mi-t" onClick={(e) => { e.stopPropagation(); actions.hoverInfo(null); actions.openPanel(item.id) }}>{name}</button>
+      <button type="button" className="mi-t" title={name} onClick={(e) => { e.stopPropagation(); actions.hoverInfo(null); actions.openPanel(item.id) }}>{name}</button>
       <span className="mi-s" data-tagged={(d.omitted || changed) || undefined}>
         {d.omitted && <span className="mi-omit-tag" title="Omitted: out of scope, not counted as late">Omitted</span>}
         {changed && <span className="mi-chg-tag" title="Changed in the app this week">Changed</span>}
@@ -1368,7 +1406,8 @@ const Row = memo(function Row({ item, d, notes, week, lastWeek, changed, sel, fl
           title="Reset this week's changes for this material" onClick={(e) => { e.stopPropagation(); actions.askResetItem!(item.id) }}>
           <RotateCcw size={10} aria-hidden="true"/>Reset
         </button>}
-        <span className="mi-sub">{d.code && <b>{d.code}</b>}{d.code && d.location && <span aria-hidden="true"> · </span>}{d.location}</span>
+        <span className="mi-sub" title={d.sub || undefined}>{d.code && <b>{d.code}</b>}{d.code && d.location && <span aria-hidden="true"> · </span>}{d.location}</span>
+        {d.meta && <span className="mi-meta" title={d.meta}>{d.meta}</span>}
       </span>
     </span>
     <span role="cell" className="mi-c-sub"><button type="button" className="mi-cell mi-stage-cell" aria-haspopup="dialog" aria-expanded={popType === 'sub'} aria-label={`Submission: ${stageLabel(sub)}. Change`} onClick={cell('sub')}><StagePill stage={sub}/></button></span>
@@ -1403,7 +1442,7 @@ const Row = memo(function Row({ item, d, notes, week, lastWeek, changed, sel, fl
     {(['purchase', 'pm'] as Team[]).map((team) => {
       const own = notes?.filter((n) => n.team === team) ?? []
       return <span key={team} role="cell" className="mi-c-note"><button type="button" className="mi-cell mi-note" data-empty={!own.length || undefined} aria-haspopup="dialog" aria-expanded={popType === 'note' && popKey === team}
-        aria-label={`${TEAM_LABEL[team]} notes: ${own.length ? own.map((n) => `${weekName(n.week, week, lastWeek)}, ${n.body}`).join('. ') : 'none'}. ${own.some((n) => n.week === week) ? 'Edit' : 'Add'} this week's note`}
+        aria-label={`${TEAM_LABEL[team]} notes: ${own.length ? own.map((n) => `${weekWithWindow(n.week, week, lastWeek)}, ${n.body}`).join('. ') : 'none'}. ${own.some((n) => n.week === week) ? 'Edit' : 'Add'} this week's note`}
         onClick={cell('note', { team })}>
         {/* An empty cell is a small "Add note" pill (D-73), not a full-width grey hover band. */}
         {own.length ? <LatestNote note={own[0]!} week={week} lastWeek={lastWeek}/> : <span className="mi-add"><Plus size={12} strokeWidth={2.4} aria-hidden="true"/>Add note</span>}
@@ -1541,7 +1580,7 @@ function InfoCard({ item, d, anchor, section, ownerOf, onEnter, onLeave }: {
   const q = d.qty
   const rows: [string, string][] = [
     ['Location', d.location], ['Brand', text(item, 'brand')], ['Specification', text(item, 'spec')], ['Source', text(item, 'source')],
-    ['Quantity', q.totalText ?? (q.total ? `${NUM.format(q.total)}${q.unit ? ` ${q.unit}` : ''}` : '')],
+    ['Quantity', qtyMeta(q)],
     ['Owner', ownerOf(d.owner)], ['Section', section.map((x) => x.label).join(' › ')],
   ]
   return <div ref={ref} className="mi-info" role="tooltip" style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }}
@@ -1734,12 +1773,12 @@ function PopBody(p: PopBodyProps) {
       </div>
       {earlier.length ? <ol className="mi-np-hist" aria-label={`Earlier ${TEAM_LABEL[team]} notes`}>
         {earlier.map((n) => <li key={n.week}>
-          <div className="mi-wk">{weekName(n.week, p.week)}{n.by && <span className="mi-np-by"> · {n.by}</span>}</div>
+          <div className="mi-wk"><WeekLabel week={n.week} current={p.week}/>{n.by && <span className="mi-np-by"> · {n.by}</span>}</div>
           <div className="mi-b">{n.body}</div>
           <CopyNoteButton text={n.body} label={`Copy ${weekName(n.week, p.week)} note`} onCopied={p.onCopyNote}/>
         </li>)}
       </ol> : <p className="mi-np-none">No earlier notes.</p>}
-      <div className="mi-np-now"><span>This week</span><span className="mi-np-wk">Week of {shortDate(p.week)}</span></div>
+      <div className="mi-np-now"><span>This week</span><span className="mi-np-wk">{weekWindow(p.week)}</span></div>
       <textarea className="mi-compose" aria-label={`${TEAM_LABEL[team]} note for this week`} placeholder="What happened this week?" value={body} maxLength={2000} data-autofocus
         onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() } }}/>
       <div className="mi-np-foot">
@@ -2174,7 +2213,7 @@ const QTY_LABEL: Record<QtyField, string> = { total: 'Total by BOQ', po: 'Ordere
  */
 function LatestNote({ note, week, lastWeek }: { note: Note; week: string; lastWeek: string }) {
   return <span className="mi-nl-one" data-old={note.week !== week || undefined}
-    title={`${weekName(note.week, week, lastWeek)}${note.by ? ` · ${note.by}` : ''}\n${note.body}`}>{note.body}</span>
+    title={`${weekWithWindow(note.week, week, lastWeek)}${note.by ? ` · ${note.by}` : ''}\n${note.body}`}>{note.body}</span>
 }
 /**
  * A crisp Apple date pill (D-90): shows the formatted date ("10 Jul 2026") or a quiet placeholder ("Set plan" / "Add date"),
@@ -2526,7 +2565,7 @@ const PanelNotes = memo(function PanelNotes({ itemId, week, lastWeek, remarks, i
     </span></h4>
     {/* This week's note as one composer card (D-88): the week and author on top, the text, then the keys and Save. */}
     <div className="mi-nc" data-team={team}>
-      <div className="mi-nc-top"><span className="mi-nc-wk">This week</span><span className="mi-faint">Week of {shortDate(week)}</span>
+      <div className="mi-nc-top"><span className="mi-nc-wk">This week</span><span className="mi-faint">{weekWindow(week)}</span>
         {thisWeekBy && thisWeek.trim() && <><span className="mi-spacer"/><span className="mi-faint">Written by {thisWeekBy}</span></>}</div>
       <textarea className="mi-compose" aria-label={`${TEAM_LABEL[team]} note for this week`} placeholder={`What happened this week? (${TEAM_LABEL[team]})`} value={draft} maxLength={2000}
         onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void onNote(itemId, team, draft) } }}/>
@@ -2537,7 +2576,7 @@ const PanelNotes = memo(function PanelNotes({ itemId, week, lastWeek, remarks, i
       <div className="mi-nh-t">Earlier weeks<span className="mi-faint">Kept as they were written</span></div>
       {thread.length ? <ol className="mi-nh-list" aria-label={`Earlier ${TEAM_LABEL[team]} notes`}>
         {thread.map((n) => <li key={n.week}>
-          <div className="mi-wk">{weekName(n.week, week, lastWeek)}{n.by && <span className="mi-faint"> · {n.by}</span>}</div>
+          <div className="mi-wk"><WeekLabel week={n.week} current={week} lastWeek={lastWeek}/>{n.by && <span className="mi-faint"> · {n.by}</span>}</div>
           <div className="mi-nh-body">
             <div className="mi-b">{n.body}</div>
             <CopyNoteButton text={n.body} label={`Copy ${weekName(n.week, week, lastWeek)} note`} onCopied={onCopyNote}/>

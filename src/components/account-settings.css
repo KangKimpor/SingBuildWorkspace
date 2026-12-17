@@ -144,7 +144,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 18px 20px;
+  padding: 20px;
   border-radius: 14px;
   background: var(--acct-group);
 }
@@ -152,36 +152,38 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   background: linear-gradient(180deg, #a6abb6, #858a95);
   color: #fff;
-  font-size: 26px;
+  font-size: 27px;
   font-weight: 600;
   line-height: 1;
+  letter-spacing: -0.01em;
 }
 .account-profile-text {
   min-width: 0;
 }
 .account-profile-text h3 {
   margin: 0;
-  font-size: 19px;
-  line-height: 24px;
+  font-size: 20px;
+  line-height: 25px;
   font-weight: 600;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.014em;
   overflow-wrap: anywhere;
 }
 .account-profile-text p {
   margin: 2px 0 0;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 19px;
   color: var(--acct-muted);
   overflow-wrap: anywhere;
 }
 .account-profile-text .account-profile-via {
-  font-size: 12px;
-  line-height: 16px;
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 17px;
 }
 .account-group-label {
   margin: 0 0 7px;
@@ -212,9 +214,9 @@
   align-items: center;
   gap: 4px 12px;
   width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   margin: 0;
-  padding: 8px 16px;
+  padding: 7px 16px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -244,7 +246,15 @@
   background: #8e8e93;
 }
 .account-item-icon[data-tone='blue'] { background: #007aff; }
+.account-item-icon[data-tone='indigo'] { background: #5856d6; }
 .account-item-icon[data-tone='green'] { background: #28a745; }
+.account-item-icon[data-tone='orange'] { background: #ff9500; }
+.account-item-icon[data-tone='red'] { background: #ff3b30; }
+.account-item-chevron {
+  flex: none;
+  margin: 0 -4px 0 -4px;
+  color: #b6b6bc;
+}
 .account-item-label {
   flex: 1 1 auto;
   min-width: 0;
@@ -330,7 +340,7 @@ button.account-item:disabled {
   }
   .account-item { min-height: 50px; }
   .account-profile { padding: 16px; gap: 14px; }
-  .account-avatar { width: 52px; height: 52px; font-size: 22px; }
+  .account-avatar { width: 56px; height: 56px; font-size: 24px; }
 }
 @media (hover: hover) and (pointer: fine) {
   .account-google:hover {

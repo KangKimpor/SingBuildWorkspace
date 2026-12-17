@@ -1,9 +1,15 @@
-/* Settings (D-135): the app's standard 720px reading column with one large title, then the grouped lists of
-   account-settings.css. No panel behind the groups, so nothing is nested two surfaces deep. */
+/* Settings (D-135): macOS System Settings layout: one large title and one grouped column, both on the same
+   720px reading track; the grouped lists themselves are styled in account-settings.css. */
 .settings-page {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
-.settings-page > .page-heading { margin-bottom: 24px; }
+.settings-page > .page-heading,
+.settings-page > .settings-content {
+  width: 100%;
+  max-width: var(--content-width);
+  margin-inline: auto;
+}
+.settings-page > .page-heading { margin-bottom: 20px; }
 .settings-page > .page-heading h1 {
   font-size: 34px;
   line-height: 41px;

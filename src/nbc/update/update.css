@@ -76,32 +76,71 @@ html[data-nbc-update='gate'] .canvas { padding-bottom: 0; }
 .nbc-update-gate { justify-content: center; }
 .nbc-update-gate .nbc-gate { margin-block: 0; padding-block: 24px; }
 /* Deadline and handler chips sit in the table's search row, so they inherit its height. */
-.nbc-update-controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.nbc-update-controls { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 
 /* Segmented controls and chips */
-.nbc-seg { display: inline-flex; padding: 2px; border: 0; border-radius: 8px; background: var(--status-neutral-bg); }
-.nbc-seg button { border: 0; background: transparent; padding: 0 12px; min-height: calc(var(--h-button) - 4px); border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--text-primary); transition: background .2s, box-shadow .2s; }
+.nbc-seg { display: inline-flex; padding: 2px; border: 0; border-radius: 9px; background: var(--status-neutral-bg); }
+.nbc-seg button { border: 0; background: transparent; padding: 0 12px; min-height: calc(var(--h-button) - 4px); border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--text-primary); transition: background .2s, box-shadow .2s; }
 .nbc-seg button[aria-pressed=true] { background: var(--bg-raised); box-shadow: 0 1px 3px rgb(0 0 0 / .14), 0 0 0 .5px rgb(0 0 0 / .05); font-weight: 600; }
 .nbc-seg button:disabled { opacity: .45; cursor: not-allowed; }
 .nbc-seg .nbc-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; margin: 0; }
-.nbc-deadline { display: inline-flex; align-items: center; border-radius: 7px; padding: 0 10px; min-height: var(--h-button); font-size: 12px; font-weight: 600; background: var(--status-neutral-bg); color: var(--text-secondary); }
-.nbc-deadline[data-tone=soon] { background: var(--status-warning-bg); color: color-mix(in srgb, var(--status-warning) 60%, var(--text-primary)); }
+.nbc-deadline { display: inline-flex; align-items: center; border-radius: 999px; padding: 0 12px; height: var(--h-button); min-height: var(--h-button); box-sizing: border-box; font-size: 12.5px; font-weight: 600; background: var(--ap-fill-2); color: var(--ap-label-2); }
+.nbc-deadline[data-tone=soon] { background: var(--ap-orange-fill); color: var(--ap-orange); }
 .nbc-deadline[data-tone=late] { background: var(--status-danger-bg); color: var(--danger-text); }
-.nbc-deadline[data-tone=ok] { background: var(--status-success-bg); color: var(--success-text); }
+.nbc-deadline[data-tone=ok] { background: var(--ap-green-fill); color: var(--ap-green); }
 .nbc-banner { margin: 0; padding: 10px 16px; border-radius: 14px; font-size: 13px; background: var(--status-warning-bg); }
 
-/* Handler gate */
-.nbc-gate { max-width: 640px; margin: var(--space-32) auto; text-align: center; }
-.nbc-gate h2 { margin: 4px 0 8px; font-size: 44px; line-height: 50px; font-weight: 700; letter-spacing: -.03em; }
+/* Handler gate: an Apple inset-grouped list. Base values match apple-controls.css, so load order does not matter;
+   the `.nbc-update-gate` rules below add the desktop picker's polish without touching the phone's `.ph-update-gate`. */
+.nbc-gate { max-width: 560px; margin: 24px auto 0; text-align: center; }
+.nbc-gate h2 { margin: 0 0 8px; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.028em; color: var(--ap-label); }
 .nbc-gate .nbc-eyebrow { color: var(--accent-text); font-weight: 600; }
-.nbc-gate > p { max-width: 30rem; margin: 0 auto; font-size: 15px; }
-.nbc-gate-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: var(--space-32) 0 var(--space-24); text-align: start; }
-.nbc-gate-list button { display: flex; justify-content: space-between; align-items: center; gap: var(--space-8); border: 0; background: var(--bg-raised); color: var(--text-primary); border-radius: 18px; padding: 18px 20px; box-shadow: 0 0 0 .5px var(--border-subtle), 0 2px 10px rgb(0 0 0 / .05); }
-.nbc-gate-list button:disabled { cursor: default; opacity: .65; transform: none; box-shadow: 0 0 0 .5px var(--border-subtle); }
-.nbc-gate-list button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--accent), 0 8px 24px color-mix(in srgb, var(--accent) 22%, transparent); }
-.nbc-gate-list strong { display: block; font-size: 17px; font-weight: 600; }
-.nbc-gate-list small { color: var(--text-secondary); font-size: 13px; }
-.nbc-gate-go { padding: 12px 32px; font-size: 16px; border-radius: var(--radius-pill); }
+.nbc-gate > p { max-width: 440px; margin: 0 auto 22px; font-size: 15px; color: var(--ap-label-2); }
+.nbc-gate .nbc-gate-list {
+  display: block; margin: 0 0 22px; padding: 6px 0; text-align: start; overflow: hidden;
+  border-radius: 18px; background: var(--ap-raised); box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 0 0 .5px rgb(0 0 0 / .03);
+}
+.nbc-gate .nbc-gate-list > button {
+  position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%;
+  min-height: 60px; padding: 10px 18px; border: 0; border-radius: 0; background: transparent; box-shadow: none; transform: none;
+  text-align: start; color: var(--ap-label); transition: background 120ms ease;
+}
+.nbc-gate .nbc-gate-list > button:not(:first-child)::before { content: ''; position: absolute; top: 0; left: 98px; right: 0; height: .5px; background: var(--ap-sep); }
+.nbc-gate .nbc-gate-list > button:hover:not(:disabled) { background: var(--ap-hover); }
+.nbc-gate .nbc-gate-list > button:disabled { opacity: .5; cursor: default; }
+.nbc-gate .nbc-gate-list > button[aria-pressed='true'] { box-shadow: none; }
+.nbc-gate .nbc-radio { order: 1; }
+.nbc-gate .nbc-gate-av { order: 2; position: relative; display: inline-flex; flex: none; }
+.nbc-gate .nbc-gate-name { order: 3; flex: 1; min-width: 0; }
+.nbc-gate .nbc-pill { order: 4; }
+.nbc-gate .nbc-gate-list strong { display: block; font-size: 15px; font-weight: 500; line-height: 1.3; }
+.nbc-gate .nbc-gate-list small { display: block; font-size: 12.5px; color: var(--ap-label-2); }
+.nbc-gate .nbc-radio {
+  flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ap-label-4); transition: box-shadow 200ms ease;
+}
+.nbc-gate [aria-pressed='true'] .nbc-radio { box-shadow: inset 0 0 0 6px var(--ap-blue); }
+.nbc-gate .nbc-pill {
+  height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--ap-fill-2); color: var(--ap-label-2);
+}
+.nbc-gate .nbc-pill[data-status='Updated'] { background: var(--ap-green-fill); color: var(--ap-green); }
+.nbc-gate .nbc-pill[data-status='Draft'] { background: var(--ap-blue-fill); color: var(--ap-blue-text); }
+.nbc-gate .nbc-pill[data-status='Not yet'] { background: var(--ap-orange-fill); color: var(--ap-orange); }
+.nbc-gate .nbc-gate-go { padding: 12px 32px; font-size: 16px; border-radius: var(--radius-pill); }
+.nbc-gate .btn-accent.nbc-gate-go {
+  height: 40px; min-height: 40px; padding: 0 22px; border-radius: 999px; background: var(--ap-blue); color: #fff; font-size: 14px; font-weight: 500;
+}
+.nbc-gate .btn-accent.nbc-gate-go:hover:not(:disabled) { background: var(--ap-blue-hover); }
+.nbc-gate .btn-accent.nbc-gate-go:disabled { opacity: .38; }
+
+/* Desktop picker polish: consistent 60px rows, separators inset past the avatar (18 + 20 + 12 + 36 + 12),
+   hover / pressed fills, and a clear blue wash on the chosen row. */
+.nbc-update-gate .nbc-gate .nbc-gate-list > button { min-height: 60px; padding: 10px 18px; gap: 12px; }
+.nbc-update-gate .nbc-gate .nbc-gate-list > button:not(:first-child)::before { left: 98px; }
+.nbc-update-gate .nbc-gate .nbc-gate-list > button:hover:not(:disabled) { background: var(--ap-hover); }
+.nbc-update-gate .nbc-gate .nbc-gate-list > button:active:not(:disabled) { background: rgb(0 0 0 / .055); transition: none; }
+.nbc-update-gate .nbc-gate .nbc-gate-list > button:focus-visible { outline: 2px solid var(--ap-blue); outline-offset: -2px; }
+.nbc-update-gate .nbc-gate .nbc-gate-list > button[aria-pressed='true'] { background: var(--ap-blue-fill); }
+.nbc-update-gate .nbc-gate .nbc-gate-list > button[aria-pressed='true']:hover:not(:disabled) { background: rgb(0 113 227 / .13); }
 
 /* Table inside the update screen — minimum row height (--pp-row), fixed table layout to prevent shifting on input, wrapped full descriptions, and no blue outline on updated rows */
 .nbc-update .nbc-wbs {
@@ -320,8 +359,7 @@ html[data-nbc-update='gate'] .canvas { padding-bottom: 0; }
 @media (prefers-reduced-motion: reduce) { .nbc-gate-list button, .nbc-seg button, .nbc-cell input { animation: none; transition: none; } .nbc-sheet { animation: rm-fade-in var(--duration-fast) ease; } }
 
 @media (max-width: 767px) {
-  .nbc-gate h2 { font-size: 32px; line-height: 38px; }
-  .nbc-gate-list { grid-template-columns: 1fr; }
+  .nbc-gate h2 { font-size: 24px; }
   .nbc-sheet { right: 16px; bottom: calc(var(--h-tabbar) + var(--safe-bottom) + 76px); max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--h-tabbar) - 100px); }
 }
 .nbc-chip.nbc-change-handler { background:#ffdbb5; color:#803900; }

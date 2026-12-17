@@ -146,8 +146,11 @@ function sortedByPos(list: MatItem[]): MatItem[] {
   return list
 }
 
+/** The cell values a view shows for one row; the Sheet passes its derived percentages (D-98). */
+export type ValuesOf = (item: MatItem) => Record<CellKey, Scalar>
+
 /** Single-pass sheet & section percentage averages for one sheet's rows via prefix sums + binary search. */
-export function computeSheetAverages(rows: MatItem[]): { sheet: Record<string, number | null>; byId: Map<string, Record<string, number | null>> } {
+export function computeSheetAverages(rows: MatItem[], valuesOf: ValuesOf = effective): { sheet: Record<string, number | null>; byId: Map<string, Record<string, number | null>> } {
   const items = sortedByPos(rows.filter((r) => r.kind === 'item'))
   const sections = sortedByPos(rows.filter((r) => r.kind === 'section'))
   const nItems = items.length
@@ -158,7 +161,7 @@ export function computeSheetAverages(rows: MatItem[]): { sheet: Record<string, n
   for (let i = 0; i < nItems; i++) {
     const item = items[i]!
     posArr.push(item.pos)
-    const vals = effective(item)
+    const vals = valuesOf(item)
     for (let k = 0; k < PCT_CELLS.length; k++) {
       const v = vals[PCT_CELLS[k]!]
       const numeric = typeof v === 'number'
@@ -235,7 +238,7 @@ export function computeSheetAverages(rows: MatItem[]): { sheet: Record<string, n
       let sum = 0
       let cnt = 0
       for (const item of own) {
-        const v = effective(item)[cell]
+        const v = valuesOf(item)[cell]
         if (typeof v === 'number') { sum += v; cnt++ }
       }
       for (const s of direct) {

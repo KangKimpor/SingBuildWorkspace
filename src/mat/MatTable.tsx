@@ -21,9 +21,10 @@ import { useMatImageSrc } from './images'
 import { DateTextCell, NumberCell, RemarkCell, StatusCell, TextCell } from './MatCells'
 import type { CellFailure, CellMove, OnCell, OnRemark } from './MatCells'
 import type { MatPicture } from './MatSourcePanel'
+import { stagePercentages } from './stage'
 import { remarkKey } from './store'
 import { MARK_LABELS, PCT_CELLS } from './types'
-import type { CellKey, ColKey, EditableColKey, MatItem, Team } from './types'
+import type { CellKey, ColKey, EditableColKey, MatItem, Scalar, Team } from './types'
 
 
 
@@ -112,6 +113,8 @@ const WORK_GROUPS = new Set([PM])
 const ROW_HEIGHT = 36
 const VIRTUAL_THRESHOLD = 40
 const PCT_SET: ReadonlySet<string> = new Set(PCT_CELLS)
+/** What the Sheet shows for a row: the workbook values with the percentages derived from the Procurement status (D-98). */
+const sheetValues = (item: MatItem): Record<CellKey, Scalar> => ({ ...effective(item), ...stagePercentages(item) })
 const pctTone = (key: CellKey, val: number | string | null | undefined) => {
   if (!PCT_SET.has(key) || typeof val !== 'number') return {}
   return {
@@ -119,7 +122,7 @@ const pctTone = (key: CellKey, val: number | string | null | undefined) => {
   }
 }
 
-const isEditableCol = (c: Column) => (c.type === 'col' && !!c.edit) || c.type === 'cell' || (c.type === 'remark' && c.week === 'now')
+const isEditableCol = (c: Column) => (c.type === 'col' && !!c.edit) || (c.type === 'cell' && !PCT_SET.has(c.cell)) || (c.type === 'remark' && c.week === 'now')
 
 interface ViewConfig {
   columns: readonly Column[]
@@ -300,7 +303,7 @@ const ItemRow = memo(function ItemRow({
   onClearFailCell,
   onTabCell,
 }: ItemRowProps) {
-  const values = effective(item)
+  const values = sheetValues(item)
   const code = codeOf(item)
   const { cols, cells, notes } = item.data
   return <tr ref={measureRef} data-index={dataIndex} data-item={item.id} data-mark={effectiveMark(item)}>
@@ -412,6 +415,18 @@ const ItemRow = memo(function ItemRow({
         const label = `${code} ${c.label}`
         const override = isOverride(item, c.cell)
         const calculated = !!source && 'f' in source
+        // Percentages follow the Procurement status (D-98): they are read-only in the Sheet.
+        if (PCT_SET.has(c.cell)) {
+          const tone = pctTone(c.cell, values[c.cell])
+          return <td key={c.key} className="mat-edit" data-changed={changed}>
+            <span className="mat-cell-btn mat-cell-num" data-readonly="true" {...tone}
+              aria-label={`${label} (follows the Procurement status)`}
+              title="Follows the Procurement status" style={{ cursor: 'default' }}>
+              {failure ? failure.draft : formatCell(c.cell, values[c.cell])}
+            </span>
+            {changedDot}
+          </td>
+        }
         if (isActive) {
           return <td key={c.key} className="mat-edit" data-active="true">
             <NumberCell id={item.id} cell={c.cell} label={label} value={values[c.cell]} override={override}
@@ -632,7 +647,7 @@ export const MatTable = memo(function MatTable({
     return byItem
   }, [failures])
 
-  const sums = useMemo(() => computeSheetAverages(items), [items])
+  const sums = useMemo(() => computeSheetAverages(items, sheetValues), [items])
 
   // Crosshair, as in Project Progress: hovering a material cell washes its whole column and its header, the row hover marks
   // the row, and the cell under the pointer gets both. Mutate CSSStyleSheet rules directly with solid fills (avoiding

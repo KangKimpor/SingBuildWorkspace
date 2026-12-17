@@ -45,7 +45,7 @@ function useCurrentWeek() {
   return current
 }
 
-function ProjectHeading({ project, current, tabs, view, materials, canExport, onExport }: {
+function ProjectHeading({ project, current, tabs, view, materials, canExport, onExport, actionsRef }: {
   project: ProjectSummary
   current: string
   tabs: readonly TabEntry[]
@@ -53,12 +53,14 @@ function ProjectHeading({ project, current, tabs, view, materials, canExport, on
   materials: boolean
   canExport: boolean
   onExport?: () => void
+  actionsRef?: (el: HTMLDivElement | null) => void
 }) {
   return <>
     <header className="nbc-project-header">
       <Tile name={BRAND_ICON}/>
-      <div><h1>{project.name}</h1><p className="small muted">{hasProgress(project) ? `${weekLabel(current)} · This week · Due Friday 11:59 PM` : project.description || 'Material list'}</p></div>
+      <div className="nbc-project-title"><h1>{project.name}</h1><p className="small muted">{hasProgress(project) ? `${weekLabel(current)} · This week · Due Friday 11:59 PM` : project.description || 'Material list'}</p></div>
       {!materials && <div className="nbc-project-actions"><button className="btn-secondary nbc-export-button" aria-label="Export XLSX" title="Export XLSX" disabled={!canExport} onClick={onExport}><Download size={15} aria-hidden="true"/><span>Export XLSX</span></button></div>}
+      {materials && actionsRef && <div className="nbc-project-actions" ref={actionsRef}/>}
     </header>
     <nav className="view-tabs nbc-tabs" aria-label="Project views">{tabs.map(([key, label]) => <Link className="view-tab" key={key} aria-current={key === view || key === 'activities' && view === 'issues' ? 'page' : undefined} to={`/projects-progress/${project.id}/${key}`}>{label}</Link>)}</nav>
   </>
@@ -73,10 +75,14 @@ function NbcMaterialsContent({ project, view, current, tabs, phone, pkg }: {
   phone: boolean
   pkg: Pkg
 }) {
-  const body = <Suspense fallback={<p className="quiet-empty" role="status">Opening the material list…</p>}><MaterialTracker pkg={pkg}/></Suspense>
-  // The material list fills what is left of the window and keeps its own styles, so it sits beside the project frame.
-  if (!phone) return <div className="nbc-materials">
-    <div className="workspace-surface project-page nbc-project" data-view={view}><ProjectHeading project={project} current={current} tabs={tabs} view={view} materials canExport={false}/></div>
+  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null)
+  const body = <Suspense fallback={<p className="quiet-empty" role="status">Opening the material list…</p>}>
+    <MaterialTracker pkg={pkg} actionsSlot={phone ? undefined : actionsSlot}/>
+  </Suspense>
+  // The material list shares the project frame (header, project tabs, padding) with the other views; its own
+  // page-level actions portal into the header slot so the tab bar and page frame never move between tabs.
+  if (!phone) return <div className="workspace-surface project-page nbc-project" data-view={view}>
+    <ProjectHeading project={project} current={current} tabs={tabs} view={view} materials canExport={false} actionsRef={setActionsSlot}/>
     {body}
   </div>
   return <div className="workspace-surface project-page nbc-project" data-view={view}>

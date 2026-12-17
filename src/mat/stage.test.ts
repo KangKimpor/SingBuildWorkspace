@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { batchStagePatch, batchesPatch, nextOf, nextSectionNo, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, submissionOf, submissionPatch } from './stage'
-import { effective } from './formulas'
+import { batchStagePatch, batchesPatch, nextOf, nextSectionNo, onsitePatch, stonesOf, withNewBatch, procurementOf, procurementPatch, qtyOf, sampleSkipPatch, sampleSkipped, sectionTree, snapshot, stageOf, stagePatch, stagePercentages, submissionOf, submissionPatch } from './stage'
+import { computeSheetAverages, effective } from './formulas'
 import type { MatItem } from './types'
 
 const item = (cols: MatItem['data']['cols'], qty: [number, number, number] = [10, 0, 0], edits: MatItem['edits'] = {}): MatItem => ({
@@ -360,4 +360,99 @@ test('every procurement and stage move from an unordered item produces batches a
   // Raw batches with null qty or empty string fields passed directly to batchesPatch are also cleaned.
   expectValidBatches(batchesPatch(unordered, [{ id: 'b1', qty: null, start: '2026-12-11', startPlan: '' }], '2026-12-11'))
   expectValidBatches(batchStagePatch(unordered, 'b1', 'production', '2026-12-11', true))
+})
+
+test('the Sheet percentages follow the Procurement status and batches (D-98)', () => {
+  // Not ordered.
+  expect(stagePercentages(item({}, [10, 0, 0]))).toEqual({ notYetPo: 1, placed: 0, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+
+  // Ordered and in production: nothing finished yet.
+  const ordered = item({ poActual: '2026-10-01' }, [10, 10, 0])
+  expect(stagePercentages(ordered)).toEqual({ notYetPo: 0, placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+  const production = { ...ordered, edits: { batches: [{ id: 'b1', start: 'done' }] } }
+  expect(procurementOf(production)).toBe('production')
+  expect(stagePercentages(production)).toEqual({ notYetPo: 0, placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+
+  // Waiting for shipment: production finished, not shipped yet.
+  const waiting = { ...ordered, edits: { batches: [{ id: 'b1', start: 'done', made: 'done' }] } }
+  expect(procurementOf(waiting)).toBe('waiting')
+  expect(stagePercentages(waiting)).toEqual({ notYetPo: 0, placed: 1, production: 1, waiting: 1, shipping: 0, arrived: 0 })
+
+  // Shipping: production finished and on the way, nothing on site yet.
+  const shipping = { ...ordered, edits: { batches: [{ id: 'b1', start: 'done', made: 'done', ship: 'done' }] } }
+  expect(procurementOf(shipping)).toBe('shipping')
+  expect(stagePercentages(shipping)).toEqual({ notYetPo: 0, placed: 1, production: 1, waiting: 0, shipping: 0, arrived: 0 })
+
+  // Partly on site: the delivered part shows as shipped and arrived, the balance waits.
+  const partial = item({ poActual: '2026-10-01' }, [357, 357, 276])
+  expect(procurementOf(partial)).toBe('partial')
+  const p = stagePercentages(partial)
+  expect(p.placed).toBe(1)
+  expect(p.notYetPo).toBe(0)
+  expect(p.production).toBe(1)
+  expect(p.arrived).toBeCloseTo(276 / 357)
+  expect(p.shipping).toBeCloseTo(276 / 357)
+  expect(p.waiting).toBeCloseTo(1 - 276 / 357)
+
+  // On site: everything done.
+  const onsite = item({}, [10, 10, 10])
+  expect(procurementOf(onsite)).toBe('onsite')
+  expect(stagePercentages(onsite)).toEqual({ notYetPo: 0, placed: 1, production: 1, waiting: 0, shipping: 1, arrived: 1 })
+})
+
+test('split materials share each percentage by batch count, matching batchesPatch (two and three batches)', () => {
+  const ordered = item({ poActual: '2026-10-01' }, [10, 10, 5])
+  const two = { ...ordered, edits: { batches: [{ id: 'b1', qty: 5, arr: '2026-11-10' }, { id: 'b2', qty: 5, start: 'done' }] } }
+  expect(procurementOf(two)).toBe('partial')
+  expect(stagePercentages(two)).toEqual({ notYetPo: 0, placed: 1, production: 0.5, waiting: 0, shipping: 0.5, arrived: 0.5 })
+
+  const three = {
+    ...item({ poActual: '2026-10-01' }, [10, 10, 0]),
+    edits: { batches: [{ id: 'b1', qty: null, made: '2026-11-20' }, { id: 'b2', qty: null, ship: '2026-11-21' }, { id: 'b3', qty: null }] },
+  }
+  expect(procurementOf(three)).toBe('shipping')
+  const p = stagePercentages(three)
+  expect(p.production).toBeCloseTo(2 / 3, 5)
+  expect(p.waiting).toBeCloseTo(1 / 3, 5)
+  expect(p.shipping).toBe(0)
+  expect(p.arrived).toBe(0)
+
+  // The saved summary cells and the Sheet read the same shares.
+  const base = item({}, [10, 0, 0])
+  const patch = batchesPatch(base, [{ id: 'b1', qty: 6, arr: '2026-11-20' }, { id: 'b2', qty: 4, made: '2026-11-21' }], '2026-11-25')
+  const saved: MatItem = { ...base, edits: Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)) as MatItem['edits'] }
+  expect(stagePercentages(saved)).toMatchObject({ production: patch.production, waiting: patch.waiting, shipping: patch.shipping })
+})
+
+test('a text total keeps the stage-based percentages (1/0)', () => {
+  const textCells = { total: { v: 'As per BOQ' }, po: { v: 'TBC' }, onsite: { v: null } }
+  const none: MatItem = { ...item({}, [0, 0, 0]), data: { cols: {}, cells: textCells } }
+  expect(procurementOf(none)).toBe('none')
+  expect(stagePercentages(none)).toEqual({ notYetPo: 1, placed: 0, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+  const ordered: MatItem = { ...none, data: { cols: { poActual: '2026-10-01' }, cells: textCells } }
+  expect(procurementOf(ordered)).toBe('ordered')
+  expect(stagePercentages(ordered)).toEqual({ notYetPo: 0, placed: 1, production: 0, waiting: 0, shipping: 0, arrived: 0 })
+})
+
+test('omitted materials keep the raw workbook percentages', () => {
+  const base = item({}, [10, 10, 4])
+  const omitted: MatItem = {
+    ...base, edits: { mark: 'omit' },
+    data: { cols: {}, cells: { total: { v: 10 }, po: { v: 10 }, onsite: { v: 4 }, production: { v: 0.5 }, waiting: { v: 0.2 } } },
+  }
+  expect(stagePercentages(omitted)).toEqual({ notYetPo: null, placed: null, production: 0.5, waiting: 0.2, shipping: null, arrived: null })
+})
+
+test('section and sheet averages use the derived percentages', () => {
+  const section: MatItem = { id: 's', package: 'bp03', sheet: 'id', pos: 1, kind: 'section', edits: {}, updatedAt: '', data: { cols: { no: '1' }, cells: {}, level: 0, end: 3 } }
+  const partial = { ...item({ poActual: '2026-10-01' }, [357, 357, 276]), id: 'p', pos: 2 }
+  const none = { ...item({}, [10, 0, 0]), id: 'n', pos: 3 }
+  const rows = [section, partial, none]
+  expect(computeSheetAverages(rows).sheet.shipping).toBeNull()
+  const values = (i: MatItem) => ({ ...effective(i), ...stagePercentages(i) })
+  const sums = computeSheetAverages(rows, values)
+  expect(sums.sheet.shipping).toBeCloseTo((276 / 357) / 2)
+  expect(sums.sheet.production).toBeCloseTo(0.5)
+  expect(sums.byId.get('s')!.waiting).toBeCloseTo((1 - 276 / 357) / 2)
+  expect(sums.byId.get('s')!.shipping).toBeCloseTo((276 / 357) / 2)
 })
