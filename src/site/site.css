@@ -546,22 +546,6 @@
   width: 1px;
   background: var(--site-sep);
 }
-@media (hover: hover) and (pointer: fine) {
-  .site-stage-link:hover {
-    background: rgb(0 0 0 / 0.032);
-  }
-  .site-stage-link:hover .site-stage-chevron {
-    color: var(--site-blue);
-    transform: translateX(2px);
-  }
-}
-.site-stage-link:active {
-  background: rgb(0 0 0 / 0.06);
-}
-.site-stage-link:focus-visible {
-  outline: 0;
-  box-shadow: inset 0 0 0 2px var(--site-blue);
-}
 .site-stage-pill-top {
   display: flex;
   align-items: center;
@@ -591,11 +575,6 @@
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--site-ink);
-}
-.site-stage-chevron {
-  color: var(--site-subtle);
-  flex: none;
-  transition: transform 140ms var(--ease-standard), color 140ms ease;
 }
 .site-stage-auto {
   font-size: 11px;
@@ -1613,7 +1592,6 @@
   .site-save-dot,
   .site-pill-btn,
   .site-stage-pill,
-  .site-stage-chevron,
   .site-mp-bar-fill,
   .site-cat-toggle svg,
   .site-pct-input,

@@ -283,7 +283,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                             </NavLink>
                             <NavLink to={`/projects-progress/${project.id}/activities`} end className="nav-rail-pop-link">
                               <BarChart3 {...popIc} aria-hidden="true" />
-                              <span>Site Progress</span>
+                              <span>Project Progress</span>
                             </NavLink>
                             <NavLink to={`/projects-progress/${project.id}/manpower`} end className="nav-rail-pop-link">
                               <HardHat {...popIc} aria-hidden="true" />
@@ -315,7 +315,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                       <ul className="nav-list nav-project-views" aria-label={`${project.name} views`}>
                         {progress ? (siteTracker ? <>
                           <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />
-                          <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Site Progress" onNavigate={onNavigate} />
+                          <Item to={`/projects-progress/${project.id}/activities`} icon={<BarChart3 {...ic} />} label="Project Progress" onNavigate={onNavigate} />
                           <Item to={`/projects-progress/${project.id}/manpower`} icon={<HardHat {...ic} />} label="Manpower" onNavigate={onNavigate} />
                         </> : <>
                           <Item to={`/projects-progress/${project.id}/overview`} icon={<Eye {...ic} />} label="Overview" onNavigate={onNavigate} />

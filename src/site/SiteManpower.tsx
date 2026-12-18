@@ -1,11 +1,20 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Plus, RotateCcw, Trash2, X } from '@/components/icons'
-import { weekLabel } from '@/nbc/submissions'
+import { Copy, LoaderCircle, Plus, RefreshCw, RotateCcw, Trash2, X } from '@/components/icons'
+import { addDays, weekLabel } from '@/nbc/submissions'
 import { useWorkspaceUI } from '@/shell/workspace'
-import { calcManpower, previousWeekOf } from './calc'
+import { calcManpower, formatShortDay, previousWeekOf } from './calc'
+import { applyTelegramManpower, parseManpowerMessages } from './telegramManpower'
+import { fetchTelegramManpower } from './telegramApi'
 import type { ManpowerRow, SiteWeek, SiteWeekPatch } from './types'
 import '@/nbc/export/export.css'
+import './siteTelegram.css'
+
+const dayMonthFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+function dayMonthLabel(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  return Number.isFinite(+d) ? dayMonthFmt.format(d) : iso
+}
 
 function manpowerRowsEqual(a: readonly ManpowerRow[], b: readonly ManpowerRow[]): boolean {
   if (a === b) return true
@@ -129,12 +138,24 @@ export function SiteManpower({
 }) {
   const [rows, setRows] = useState<ManpowerRow[]>(() => week.manpower)
   const [resetOpen, setResetOpen] = useState(false)
+  const [telegramLoading, setTelegramLoading] = useState(false)
   const tableRef = useRef<HTMLTableElement>(null)
+  const telegramReqRef = useRef(0)
+  const activeRef = useRef({ weekStart: week.weekStart, rows })
   const prevWeek = useMemo(() => previousWeekOf(weeks, week.weekStart), [weeks, week.weekStart])
 
   useEffect(() => {
     setRows(week.manpower)
   }, [week.manpower, week.weekStart])
+
+  useEffect(() => {
+    telegramReqRef.current += 1
+    setTelegramLoading(false)
+  }, [week.weekStart])
+
+  useLayoutEffect(() => {
+    activeRef.current = { weekStart: week.weekStart, rows }
+  })
 
   const stats = useMemo(() => calcManpower(rows, week.weekStart), [rows, week.weekStart])
   const maxDay = Math.max(1, ...stats.dailyTotals)
@@ -217,6 +238,40 @@ export function SiteManpower({
     )
   }
 
+  async function importFromTelegram() {
+    const targetWeekStart = week.weekStart
+    const requestId = ++telegramReqRef.current
+    setTelegramLoading(true)
+    try {
+      const { messages } = await fetchTelegramManpower(targetWeekStart, addDays(targetWeekStart, 6))
+      if (telegramReqRef.current !== requestId || activeRef.current.weekStart !== targetWeekStart) return
+      const reports = parseManpowerMessages(messages)
+      const currentRows = activeRef.current.rows
+      const result = reports.length > 0 ? applyTelegramManpower(currentRows, reports, targetWeekStart) : null
+      if (!result || result.applied.length === 0) {
+        useWorkspaceUI.getState().notify('Telegram: no manpower report found for this week')
+        return
+      }
+      const previousSnapshot = currentRows.map((r) => ({
+        ...r,
+        days: [...r.days] as ManpowerRow['days'],
+      }))
+      let message = `Telegram: filled ${result.applied
+        .map((entry) => `${formatShortDay(entry.date)} (${entry.total})`)
+        .join(', ')}`
+      for (const entry of result.applied) {
+        if (entry.totalMatches === false) message += ` · total mismatch on ${dayMonthLabel(entry.date)}`
+      }
+      persist(result.rows)
+      useWorkspaceUI.getState().notify(message, () => persist(previousSnapshot))
+    } catch (err) {
+      if (telegramReqRef.current !== requestId || activeRef.current.weekStart !== targetWeekStart) return
+      useWorkspaceUI.getState().notify(err instanceof Error ? err.message : 'Could not read Telegram manpower')
+    } finally {
+      if (telegramReqRef.current === requestId) setTelegramLoading(false)
+    }
+  }
+
   function confirmResetAll() {
     const previousSnapshot = rows.map((r) => ({ ...r, days: [...r.days] as ManpowerRow['days'] }))
     const cleared = rows.map((r) => ({
@@ -292,6 +347,21 @@ export function SiteManpower({
             <p>Total workers on site per day across all trades.</p>
           </div>
           <div className="site-card-actions">
+            <button
+              type="button"
+              className="site-pill-btn site-telegram-btn"
+              disabled={telegramLoading}
+              aria-busy={telegramLoading || undefined}
+              onClick={() => void importFromTelegram()}
+              title="Read the foreman's daily manpower reports from Telegram"
+            >
+              {telegramLoading ? (
+                <LoaderCircle size={13} className="site-telegram-spin" aria-hidden="true" />
+              ) : (
+                <RefreshCw size={13} aria-hidden="true" />
+              )}
+              <span aria-live="polite">{telegramLoading ? 'Reading Telegram…' : 'Telegram'}</span>
+            </button>
             {prevWeek && prevWeek.manpower.some((r) => r.days.some((d) => d > 0)) && (
               <button type="button" className="site-pill-btn" onClick={copyPreviousWeek}>
                 <Copy size={13} aria-hidden="true" />

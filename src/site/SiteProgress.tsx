@@ -221,7 +221,7 @@ export function SiteProgress({
     <section
       className="nbc-activities site-view site-progress-page"
       data-expanded={expanded || undefined}
-      aria-label="Site progress by floor"
+      aria-label="Project progress by floor"
     >
       {/* Toolbar: Floor picker row + Filter/action row (D-148 recipe) */}
       <div className="nbc-filters">

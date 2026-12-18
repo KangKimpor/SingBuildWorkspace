@@ -2,9 +2,10 @@ import './site.css'
 import '@/nbc/overview/overview.css'
 import '@/nbc/ui/ui.css'
 import '@/nbc/activities/activities.css'
+import './siteWeekGuard.css'
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { FileDown, Plus } from '@/components/icons'
+import { CalendarDays, FileDown, Plus } from '@/components/icons'
 import { GlassSelect } from '@/components/glass/GlassSelect'
 import type { ProjectSummary } from '@/data'
 import { projectTile, Tile } from '@/components/WorkspaceUI'
@@ -16,6 +17,12 @@ import { useSiteTracker } from './store'
 import { SiteOverview } from './SiteOverview'
 import { SiteProgress } from './SiteProgress'
 import { SiteManpower } from './SiteManpower'
+import {
+  FirstEditDialog,
+  SwitchWeekDialog,
+  toWeekRef,
+  useFirstEditGuard,
+} from './SiteWeekGuard'
 
 const SiteExportDialog = lazy(() =>
   import('./SiteExportDialog').then((m) => ({ default: m.SiteExportDialog })),
@@ -37,6 +44,7 @@ export default function SiteTrackerProject({
   const [params, setParams] = useSearchParams()
   const [exportOpen, setExportOpen] = useState(false)
   const [startingWeek, setStartingWeek] = useState(false)
+  const [switchTarget, setSwitchTarget] = useState<string | null>(null)
   const deferredView = useDeferredValue(view)
 
   const {
@@ -51,10 +59,20 @@ export default function SiteTrackerProject({
     startWeek,
   } = useSiteTracker(project.id)
 
+  const {
+    guardedSaveWeek,
+    markWeekConfirmed,
+    firstEditWeek,
+    confirmFirstEdit,
+    cancelFirstEdit,
+    resetNonce,
+  } = useFirstEditGuard({ projectId: project.id, saveWeek })
+
   const sortedWeeks = useMemo(() => sortWeeks(weeks), [weeks])
   const latestWeek = sortedWeeks.at(-1)
   const weekParam = params.get('week') ?? ''
   const activeWeek = sortedWeeks.find((w) => w.weekStart === weekParam) ?? latestWeek
+  const isPastWeek = Boolean(activeWeek && latestWeek && activeWeek.weekStart !== latestWeek.weekStart)
 
   // Suggest opening the current calendar reporting week if it's newer than the latest recorded week,
   // or otherwise the next Sunday after the latest recorded week.
@@ -77,11 +95,27 @@ export default function SiteTrackerProject({
     setParams(next, { replace: true })
   }
 
+  /** Switching weeks always asks first, so nobody edits last week by accident. */
+  function requestSelectWeek(weekStart: string) {
+    if (!activeWeek || weekStart === activeWeek.weekStart) return
+    setSwitchTarget(weekStart)
+  }
+
+  function confirmSwitchWeek() {
+    const target = switchTarget
+    setSwitchTarget(null)
+    if (!target) return
+    // Choosing the week here is an explicit "yes, edit this one".
+    markWeekConfirmed(target)
+    selectWeek(target)
+  }
+
   async function handleStartNextWeek() {
     if (startingWeek) return
     setStartingWeek(true)
     try {
       const created = await startWeek(nextWeekStart, true)
+      markWeekConfirmed(created.weekStart)
       selectWeek(created.weekStart)
       useWorkspaceUI.getState().notify(`Started ${created.reportNo} (${weekLabel(created.weekStart)})`)
     } catch (err) {
@@ -100,17 +134,24 @@ export default function SiteTrackerProject({
         </span>
       )}
       {sortedWeeks.length > 0 && activeWeek && (
-        <GlassSelect
-          aria-label="Select reporting week"
-          value={activeWeek.weekStart}
-          onChange={(e) => selectWeek(e.target.value)}
-        >
-          {[...sortedWeeks].reverse().map((w) => (
-            <option key={w.weekStart} value={w.weekStart}>
-              {w.reportNo} · {weekLabel(w.weekStart)}
-            </option>
-          ))}
-        </GlassSelect>
+        <div className="site-week-edit" data-past={isPastWeek ? 'true' : undefined}>
+          <span className="site-week-edit-label">
+            <CalendarDays size={12} aria-hidden="true" />
+            Editing week
+          </span>
+          <GlassSelect
+            aria-label="Select reporting week"
+            value={activeWeek.weekStart}
+            onChange={(e) => requestSelectWeek(e.target.value)}
+          >
+            {[...sortedWeeks].reverse().map((w) => (
+              <option key={w.weekStart} value={w.weekStart}>
+                {w.reportNo} · {weekLabel(w.weekStart)}
+              </option>
+            ))}
+          </GlassSelect>
+          {isPastWeek && <span className="site-week-edit-flag">Past week</span>}
+        </div>
       )}
       {tracker && (
         <button
@@ -152,28 +193,31 @@ export default function SiteTrackerProject({
       {phone && <div className="site-phone-weekbar">{weekControls}</div>}
       {deferredView === 'overview' && (
         <SiteOverview
+          key={`${activeWeek.weekStart}:${resetNonce}`}
           projectId={project.id}
           tracker={tracker}
           weeks={sortedWeeks}
           week={activeWeek}
-          onSelectWeek={selectWeek}
+          onSelectWeek={requestSelectWeek}
           onUpdateInfo={updateInfo}
-          onSaveWeek={saveWeek}
+          onSaveWeek={guardedSaveWeek}
         />
       )}
       {deferredView === 'activities' && (
         <SiteProgress
+          key={`${activeWeek.weekStart}:${resetNonce}`}
           tracker={tracker}
           weeks={sortedWeeks}
           week={activeWeek}
-          onSaveWeek={saveWeek}
+          onSaveWeek={guardedSaveWeek}
         />
       )}
       {deferredView === 'manpower' && (
         <SiteManpower
+          key={`${activeWeek.weekStart}:${resetNonce}`}
           weeks={sortedWeeks}
           week={activeWeek}
-          onSaveWeek={saveWeek}
+          onSaveWeek={guardedSaveWeek}
         />
       )}
     </>
@@ -231,6 +275,22 @@ export default function SiteTrackerProject({
           />
         </Suspense>
       )}
+
+      <SwitchWeekDialog
+        current={
+          activeWeek
+            ? { weekStart: activeWeek.weekStart, reportNo: activeWeek.reportNo }
+            : null
+        }
+        target={toWeekRef(sortedWeeks, switchTarget)}
+        onCancel={() => setSwitchTarget(null)}
+        onConfirm={confirmSwitchWeek}
+      />
+      <FirstEditDialog
+        week={toWeekRef(sortedWeeks, firstEditWeek)}
+        onCancel={cancelFirstEdit}
+        onConfirm={confirmFirstEdit}
+      />
     </div>
   )
 }

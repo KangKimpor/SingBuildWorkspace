@@ -23,14 +23,20 @@ const PROJECT: ProjectSummary = {
 
 const TABS = [
   ['overview', 'Overview'],
-  ['activities', 'Site Progress'],
+  ['activities', 'Project Progress'],
   ['manpower', 'Manpower'],
   ['materials', 'Material List'],
 ] as const
 
+/** The first change to a week in a session asks which week is being edited (SiteWeekGuard). */
+async function confirmFirstEdit() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Yes, edit WK-/ }))
+}
+
 describe('SiteTrackerProject UI', () => {
   beforeEach(() => {
     localStorage.clear()
+    sessionStorage.clear()
     resetSiteCacheForTests()
     useWorkspace.setState({ scope: 'guest', projects: [PROJECT] })
   })
@@ -58,7 +64,7 @@ describe('SiteTrackerProject UI', () => {
     expect(screen.queryByLabelText('Project Title')).not.toBeInTheDocument()
   })
 
-  test('allows direct inline percentage editing on Site Progress floors', async () => {
+  test('allows direct inline percentage editing on Project Progress floors', async () => {
     render(
       <MemoryRouter initialEntries={['/projects-progress/chamkarmon/activities?floor=ground']}>
         <SiteTrackerProject project={PROJECT} view="activities" tabs={TABS} />
@@ -68,6 +74,7 @@ describe('SiteTrackerProject UI', () => {
     const input = await screen.findByLabelText('Plastering accumulate percentage')
     fireEvent.change(input, { target: { value: '50' } })
     fireEvent.blur(input)
+    await confirmFirstEdit()
 
     // Ground Floor Masonry Work was 10% (only RC Curb 10%, Plastering blank).
     // With Plastering = 50%, Masonry avg = (10% + 50%)/2 = 30%, Ground Floor = 0.1 * 30% = 3.00%.
@@ -85,6 +92,7 @@ describe('SiteTrackerProject UI', () => {
     const cell = screen.getByLabelText(/Painter headcount Sun 06 Dec/i)
     fireEvent.change(cell, { target: { value: '4' } })
     fireEvent.blur(cell)
+    await confirmFirstEdit()
 
     await waitFor(() => expect(screen.getAllByText('166').length).toBeGreaterThanOrEqual(2))
   })
@@ -102,6 +110,7 @@ describe('SiteTrackerProject UI', () => {
     const remarkInput = screen.getByLabelText('Remark for Painter')
     fireEvent.change(remarkInput, { target: { value: 'Double shift' } })
     fireEvent.blur(remarkInput)
+    await confirmFirstEdit()
 
     const resetBtn = screen.getByRole('button', { name: 'Reset' })
     expect(resetBtn).not.toBeDisabled()
@@ -139,6 +148,7 @@ describe('SiteTrackerProject UI', () => {
 
     // Remove an existing seeded trade (Electrician: 34 man-days -> total drops 162 -> 128)
     fireEvent.click(screen.getByRole('button', { name: 'Remove Electrician' }))
+    await confirmFirstEdit()
     await waitFor(() => expect(screen.queryByDisplayValue('Electrician')).not.toBeInTheDocument())
     expect(screen.getAllByText('128').length).toBeGreaterThanOrEqual(2)
 

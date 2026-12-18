@@ -304,21 +304,20 @@ export function SiteOverview({
           <div className="site-card-head">
             <div>
               <h2>Overall site progress by floor</h2>
-              <p>Weighted 5% Design · 90% Construction · 5% Handover. Select any stage or floor to edit activities.</p>
+              <p>Weighted 5% Design · 90% Construction · 5% Handover. Select any floor to edit activities.</p>
             </div>
           </div>
           <div className="site-card-body">
             <div className="site-stage-strip">
-              <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=design`}>
+              <div className="site-stage-pill">
                 <div className="site-stage-pill-top">
                   <span>Design Stage</span>
                   <span className="site-stage-weight">{Math.round((tracker.info.stageWeights?.design ?? 0.05) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{calc.design !== null ? percent(calc.design) : 'TBC'}</span>
-                  <ChevronRight size={15} className="site-stage-chevron" aria-hidden="true" />
                 </div>
-              </Link>
+              </div>
 
               <div className="site-stage-pill">
                 <div className="site-stage-pill-top">
@@ -331,16 +330,15 @@ export function SiteOverview({
                 </div>
               </div>
 
-              <Link className="site-stage-pill site-stage-link" to={`/projects-progress/${projectId}/activities?floor=handover`}>
+              <div className="site-stage-pill">
                 <div className="site-stage-pill-top">
                   <span>Handover Stage</span>
                   <span className="site-stage-weight">{Math.round((tracker.info.stageWeights?.handover ?? 0.05) * 100)}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{percent(calc.handover)}</span>
-                  <ChevronRight size={15} className="site-stage-chevron" aria-hidden="true" />
                 </div>
-              </Link>
+              </div>
             </div>
 
             <ul className="site-floor-list">

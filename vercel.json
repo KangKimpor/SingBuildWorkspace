@@ -64,5 +64,10 @@
       "destination": "/index.html"
     }
   ],
-  "installCommand": "corepack pnpm install --frozen-lockfile"
+  "installCommand": "corepack pnpm install --frozen-lockfile",
+  "functions": {
+    "api/site-telegram.py": {
+      "maxDuration": 30
+    }
+  }
 }

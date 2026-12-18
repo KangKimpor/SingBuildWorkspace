@@ -1,0 +1,21 @@
+/* Telegram import action on the Manpower tab */
+.site-telegram-btn .site-telegram-spin {
+  transform-origin: center;
+  animation: site-telegram-spin 900ms linear infinite;
+}
+
+@keyframes site-telegram-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-telegram-btn .site-telegram-spin {
+    animation: none;
+  }
+}
+
+html[data-motion='reduced'] .site-telegram-btn .site-telegram-spin {
+  animation: none;
+}
