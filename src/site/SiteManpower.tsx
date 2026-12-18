@@ -231,6 +231,7 @@ const ManpowerTableRow = memo(function ManpowerTableRow({
       ref={setNodeRef}
       className="site-mp-row"
       data-dragging={isDragging || undefined}
+      data-in-sel={rowSelLeft >= 0 || undefined}
       style={{
         // Vertical-only translation keeps the row inside the table body while it is lifted.
         transform: transform
@@ -282,6 +283,7 @@ const ManpowerTableRow = memo(function ManpowerTableRow({
             data-day-cell
             data-today={meta?.isToday || undefined}
             data-weekend={meta?.isWeekend || undefined}
+            data-na={(!isEditing && isNa) || undefined}
             data-selected={isSelected || undefined}
             data-range={(isSelected && isMultiSelect) || undefined}
             data-active={isActive || undefined}
@@ -414,7 +416,13 @@ export function SiteManpower({
     }
   }
 
+  const syncedWeekRef = useRef(week.weekStart)
   useEffect(() => {
+    const sameWeek = syncedWeekRef.current === week.weekStart
+    syncedWeekRef.current = week.weekStart
+    // Our own save coming back (optimistic copy, then the server's echo) must not reset the grid: that would
+    // cancel a cell the user has already started typing into after pressing Enter.
+    if (sameWeek && persistedRef.current && manpowerRowsEqual(week.manpower, persistedRef.current)) return
     persistedRef.current = null
     rowsRef.current = week.manpower
     setRows(week.manpower)
@@ -1260,6 +1268,7 @@ export function SiteManpower({
                         scope="col"
                         data-day
                         data-peak={isPeak || undefined}
+                        data-in-sel={(selRect !== null && idx >= selRect.left && idx <= selRect.right) || undefined}
                         data-today={day.isToday || undefined}
                         data-weekend={day.isWeekend || undefined}
                         key={day.iso}
@@ -1315,6 +1324,7 @@ export function SiteManpower({
                   {stats.dailyTotals.map((t, i) => (
                     <td
                       key={i}
+                      data-day-total
                       data-na={naDays[i] || undefined}
                       data-today={dayMeta[i]?.isToday || undefined}
                       data-weekend={dayMeta[i]?.isWeekend || undefined}

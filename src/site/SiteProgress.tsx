@@ -1,7 +1,7 @@
 import './siteProgressUi.css'
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Check, ChevronDown, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Search, SquarePen, X } from '@/components/icons'
+import { ChevronDown, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Search, SquarePen, X } from '@/components/icons'
 import { ChangedChip } from '@/components/ChangedChip'
 import { ChangedDot } from '@/components/ChangedDot'
 import { percent } from '@/nbc/format'
@@ -10,19 +10,25 @@ import { calcOverall, formatPctInput, parseSitePercent, previousWeekOf, sortWeek
 import type { ActivityCalc } from './calc'
 import type { SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
+type PercentInputProps = {
+  activity: ActivityCalc
+  allowBlank?: boolean
+  rowIndex: number
+  onCommit: (id: string, value: number | null) => void
+  onNavigate: (nextIndex: number) => void
+}
+
+/**
+ * Spreadsheet-style percentage cell for Update Progress: the whole cell is the hit target, the value is typed
+ * straight in (focus selects it), and a hairline meter under the digits follows every keystroke.
+ */
 const PercentInput = memo(function PercentInput({
   activity,
   allowBlank = false,
   rowIndex,
   onCommit,
   onNavigate,
-}: {
-  activity: ActivityCalc
-  allowBlank?: boolean
-  rowIndex: number
-  onCommit: (id: string, value: number | null) => void
-  onNavigate: (nextIndex: number) => void
-}) {
+}: PercentInputProps) {
   const [text, setText] = useState(() => formatPctInput(activity.curr))
   const lastSentRef = useRef<number | null>(activity.curr)
 
@@ -35,12 +41,9 @@ const PercentInput = memo(function PercentInput({
     const same =
       finalVal === lastSentRef.current ||
       (finalVal !== null && lastSentRef.current !== null && Math.abs(finalVal - lastSentRef.current) < 1e-6)
-    if (same) {
-      setText(formatPctInput(finalVal))
-      return
-    }
-    lastSentRef.current = finalVal
     setText(formatPctInput(finalVal))
+    if (same) return
+    lastSentRef.current = finalVal
     onCommit(activity.id, finalVal)
   }
 
@@ -54,15 +57,27 @@ const PercentInput = memo(function PercentInput({
     commitValue(finalVal)
   }
 
+  // Live preview while typing: the meter and done tint react before the value is committed.
+  const parsed = parseSitePercent(text)
+  const invalid = parsed.value === null && Boolean(parsed.error)
+  const preview = invalid ? activity.curr : parsed.value
+  const clamped = preview === null ? 0 : Math.min(1, Math.max(0, preview))
+  const isDone = preview !== null && clamped >= 1 - 1e-9
+  const tone = preview === null || clamped <= 1e-6 ? 'empty' : isDone ? 'done' : 'progress'
+
   return (
-    <span className="site-pct-input-wrap">
+    <label className="site-pct-field" data-tone={tone} data-invalid={invalid || undefined}>
       <input
         className="site-pct-input"
         data-site-pct-idx={rowIndex}
-        data-done={activity.curr !== null && activity.curr >= 1 - 1e-9 ? 'true' : undefined}
+        data-done={isDone ? 'true' : undefined}
         type="text"
         inputMode="decimal"
+        enterKeyHint="next"
+        autoComplete="off"
+        spellCheck={false}
         aria-label={`${activity.name} accumulate percentage`}
+        aria-invalid={invalid || undefined}
         placeholder={allowBlank ? 'TBC' : '0'}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -71,22 +86,24 @@ const PercentInput = memo(function PercentInput({
         onKeyDown={(e) => {
           if (e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
             e.preventDefault()
-            const parsed = parseSitePercent(text)
+            const el = e.currentTarget
             const base = parsed.value !== null ? parsed.value : (activity.curr ?? 0)
             const step = e.key === 'ArrowUp' ? 0.05 : -0.05
             const next = Math.max(0, Math.min(1, Math.round((base + step) * 10000) / 10000))
             commitValue(next)
+            requestAnimationFrame(() => el.select())
             return
           }
           if (e.key === 'Enter' || e.key === 'ArrowDown') {
             e.preventDefault()
             commit()
-            onNavigate(rowIndex + 1)
+            onNavigate(rowIndex + (e.key === 'Enter' && e.shiftKey ? -1 : 1))
           } else if (e.key === 'ArrowUp') {
             e.preventDefault()
             commit()
             onNavigate(rowIndex - 1)
           } else if (e.key === 'Escape') {
+            e.preventDefault()
             lastSentRef.current = activity.curr
             setText(formatPctInput(activity.curr))
             e.currentTarget.blur()
@@ -94,9 +111,20 @@ const PercentInput = memo(function PercentInput({
         }}
       />
       <span className="site-pct-suffix" aria-hidden="true">%</span>
-    </span>
+      <span className="site-pct-meter" aria-hidden="true">
+        <span className="site-pct-meter-fill" style={{ transform: `scaleX(${clamped})` }} />
+      </span>
+    </label>
   )
-})
+}, (a, b) =>
+  a.activity.id === b.activity.id &&
+  a.activity.curr === b.activity.curr &&
+  a.activity.name === b.activity.name &&
+  a.allowBlank === b.allowBlank &&
+  a.rowIndex === b.rowIndex &&
+  a.onCommit === b.onCommit &&
+  a.onNavigate === b.onNavigate,
+)
 
 function AccumulateBar({
   value,
@@ -528,7 +556,7 @@ export function SiteProgress({
               <th scope="col">Work Activities</th>
               <th scope="col" data-num style={{ width: 112 }}>Last Week</th>
               <th scope="col" data-num style={{ width: 112 }}>This Week</th>
-              <th scope="col" data-num style={{ width: mode === 'update' ? 168 : 164 }}>Accumulate</th>
+              <th scope="col" data-num style={{ width: mode === 'update' ? 156 : 164 }}>Accumulate</th>
               <th scope="col" data-num style={{ width: 88 }}>Weight</th>
             </tr>
           </thead>
@@ -616,8 +644,7 @@ export function SiteProgress({
                           {subOpen && sub.activities.map((a) => {
                             const idx = runningLeafIdx++
                             const changed = Math.abs(a.delta) > 1e-6
-                            const isDone = a.curr !== null && a.curr >= 1 - 1e-9
-                            return (
+                                                        return (
                               <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
                                 <td className="site-leaf-indent-2">
                                   <span className="site-leaf-cell">{a.name}</span>
@@ -628,27 +655,12 @@ export function SiteProgress({
                                 <td data-num><DeltaPill value={a.delta} /></td>
                                 <td className="site-pct-cell" data-num>
                                   {mode === 'update' ? (
-                                    <span className="site-pct-edit-group">
-                                      <span className="site-mark-done-slot">
-                                        {!isDone && (
-                                          <button
-                                            type="button"
-                                            className="site-mark-done-btn"
-                                            aria-label={`Mark ${a.name} 100%`}
-                                            title="Mark 100%"
-                                            onClick={() => handleCommit(a.id, 1)}
-                                          >
-                                            <Check size={13} aria-hidden="true" />
-                                          </button>
-                                        )}
-                                      </span>
-                                      <PercentInput
+                                    <PercentInput
                                         activity={a}
                                         rowIndex={idx}
                                         onCommit={handleCommit}
                                         onNavigate={focusIndex}
                                       />
-                                    </span>
                                   ) : (
                                     <AccumulateBar value={a.curr} blankText="—" />
                                   )}
@@ -668,8 +680,7 @@ export function SiteProgress({
                       const idx = runningLeafIdx++
                       const changed = Math.abs(a.delta) > 1e-6
                       const allowBlank = cat.stage === 'design'
-                      const isDone = a.curr !== null && a.curr >= 1 - 1e-9
-                      return (
+                                            return (
                         <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
                           <td className="site-leaf-indent">
                             <span className="site-leaf-cell">{a.name}</span>
@@ -680,28 +691,13 @@ export function SiteProgress({
                           <td data-num><DeltaPill value={a.delta} /></td>
                           <td className="site-pct-cell" data-num>
                             {mode === 'update' ? (
-                              <span className="site-pct-edit-group">
-                                <span className="site-mark-done-slot">
-                                  {!isDone && (
-                                    <button
-                                      type="button"
-                                      className="site-mark-done-btn"
-                                      aria-label={`Mark ${a.name} 100%`}
-                                      title="Mark 100%"
-                                      onClick={() => handleCommit(a.id, 1)}
-                                    >
-                                      <Check size={13} aria-hidden="true" />
-                                    </button>
-                                  )}
-                                </span>
-                                <PercentInput
+                              <PercentInput
                                   activity={a}
                                   allowBlank={allowBlank}
                                   rowIndex={idx}
                                   onCommit={handleCommit}
                                   onNavigate={focusIndex}
                                 />
-                              </span>
                             ) : (
                               <AccumulateBar value={a.curr} blankText="TBC" />
                             )}

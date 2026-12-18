@@ -102,7 +102,7 @@ describe('SiteTrackerProject UI', () => {
     await waitFor(() => expect(screen.getByText('3.00%')).toBeInTheDocument())
   })
 
-  test('supports Shift+ArrowUp (+5%), Mark 100%, Unfinished only filter, and past-week strip in Update Progress', async () => {
+  test('supports Shift+ArrowUp (+5%), typing 100, Unfinished only filter, and past-week strip in Update Progress', async () => {
     render(
       <MemoryRouter initialEntries={['/projects-progress/chamkarmon/update?floor=ground&week=2026-11-29']}>
         <SiteTrackerProject project={PROJECT} view="update" tabs={TABS} />
@@ -126,10 +126,12 @@ describe('SiteTrackerProject UI', () => {
     fireEvent.keyDown(screen.getByLabelText('Plastering accumulate percentage'), { key: 'ArrowDown', shiftKey: true })
     await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('5'))
 
-    // Mark 100% check button completes the activity and "Unfinished only" hides it.
-    fireEvent.click(screen.getByRole('button', { name: 'Mark Plastering 100%' }))
-    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('100'))
+    // Typing 100 completes the activity (no separate tick button) and "Unfinished only" hides it.
     expect(screen.queryByRole('button', { name: 'Mark Plastering 100%' })).not.toBeInTheDocument()
+    const field = screen.getByLabelText('Plastering accumulate percentage')
+    fireEvent.change(field, { target: { value: '100' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('100'))
 
     fireEvent.click(screen.getByRole('button', { name: /Unfinished only/i }))
     await waitFor(() => expect(screen.queryByLabelText('Plastering accumulate percentage')).not.toBeInTheDocument())

@@ -340,7 +340,9 @@ export function useSiteTracker(projectId: string): SiteTrackerState {
       }
       const saved = await saveSiteWeek(cur.projectId, weekStart, serverPatch, cur.scope)
       const latest = stateRef.current
-      if (latest.tracker) {
+      // While newer edits are still in flight, this older response would roll their optimistic values back
+      // for a moment (cells flicker to the old number). Keep the local copy; the last response reconciles.
+      if (latest.tracker && inflightWrites.current <= 1) {
         const merged = sortWeeks([...latest.weeks.filter((w) => w.weekStart !== weekStart), saved])
         commitLocal(latest.tracker, merged, latest.people)
       }

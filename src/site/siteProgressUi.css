@@ -410,11 +410,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   padding: 6px 14px;
 }
 
-/* Quiet hover wash in view mode and crisp 3px Apple blue left accent bar on changed rows in update mode */
-.site-progress-page[data-mode='update'] .site-progress-table tr[data-kind='leaf'][data-changed='true'] > td:first-child {
-  box-shadow: inset 3px 0 0 0 var(--ap-blue);
-}
-
 /* ── Read-only Accumulate column: value + slim 4px capsule data bar ── */
 .site-acc-read {
   display: inline-flex;
@@ -469,59 +464,113 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   background: transparent;
 }
 
-/* ── Update mode Accumulate cell: Mark 100% check button + PercentInput ── */
-.site-pct-edit-group {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
+/* ── Update mode Accumulate cell: spreadsheet-style percentage field ──
+   The whole cell is the target; the field fills it, digits sit right-aligned before a fixed "%",
+   and a 2px meter under the digits tracks the typed value live. Feedback is instant (no transitions on
+   state changes that follow typing or focus). */
+.site-progress-page[data-mode='update'] .site-progress-table tbody td.site-pct-cell {
+  padding: 3px 8px 3px 10px;
 }
-
-.site-mark-done-slot {
-  display: inline-flex;
+.site-progress-page .site-pct-field {
+  position: relative;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex: none;
-}
-
-.site-mark-done-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
+  width: 100%;
+  height: 30px;
+  border-radius: 7px;
   background: var(--ap-fill-2);
-  color: var(--ap-label-2);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 140ms var(--ease-out), background-color 140ms ease, color 140ms ease,
-    transform 100ms var(--ease-standard), box-shadow 140ms ease;
+  box-shadow: inset 0 0 0 1px transparent;
+  cursor: text;
+  overflow: hidden;
 }
-
-.site-progress-page .site-progress-table tbody tr:hover .site-mark-done-btn,
-.site-progress-page .site-progress-table tbody tr:focus-within .site-mark-done-btn,
-.site-progress-page .site-mark-done-btn:focus-visible {
-  opacity: 1;
-}
-
 @media (hover: hover) and (pointer: fine) {
-  .site-mark-done-btn:hover {
-    background: var(--ap-green-fill);
-    color: var(--ap-green);
+  .site-progress-page .site-pct-field:hover {
+    background: var(--ap-fill);
   }
 }
-
-.site-mark-done-btn:active {
-  transform: scale(0.97);
+.site-progress-page .site-pct-field:focus-within {
+  background: var(--ap-raised);
+  box-shadow: inset 0 0 0 1px var(--ap-blue), 0 0 0 3px color-mix(in srgb, var(--ap-blue) 22%, transparent);
+}
+.site-progress-page .site-pct-field[data-tone='done']:not(:focus-within) {
+  background: var(--site-green-fill, color-mix(in srgb, var(--ap-green) 12%, transparent));
+}
+.site-progress-page .site-pct-field[data-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--danger-text, #d70015), 0 0 0 3px color-mix(in srgb, var(--danger-text, #d70015) 20%, transparent);
+}
+.site-progress-page .site-pct-field .site-pct-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0 22px 1px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pp-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: none;
+}
+.site-progress-page .site-pct-field .site-pct-input:focus {
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+}
+.site-progress-page .site-pct-field .site-pct-input::placeholder {
+  color: var(--ap-label-3);
+  font-weight: 500;
+}
+.site-progress-page .site-pct-field .site-pct-input[data-done='true'] {
+  color: var(--pp-done-ink);
+  background: transparent;
+}
+.site-progress-page .site-pct-field[data-tone='empty'] .site-pct-input {
+  color: var(--ap-label-2);
+  font-weight: 500;
+}
+.site-progress-page .site-pct-field .site-pct-suffix {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ap-label-3);
+  pointer-events: none;
+}
+.site-progress-page .site-pct-meter {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.site-progress-page .site-pct-meter-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ap-blue);
+  transform-origin: left center;
+}
+.site-progress-page .site-pct-field[data-tone='done'] .site-pct-meter-fill {
+  background: var(--ap-green);
+}
+.site-progress-page .site-pct-field[data-tone='empty'] .site-pct-meter-fill {
+  background: transparent;
 }
 
-.site-mark-done-btn:focus-visible {
-  outline: 0;
-  box-shadow: var(--ap-ring);
+/* Changed rows: blue wash on the row (site.css) plus the hoverable top-left dot showing last week's value. */
+.site-progress-page[data-mode='update'] .site-pct-cell .changed-dot {
+  top: 1px;
+  left: 1px;
 }
 
 /* ── Empty state inside table ── */
@@ -602,14 +651,11 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
 
 /* ── Touch & responsive adjustments ── */
 @media (hover: none), (pointer: coarse) {
-  .site-mark-done-btn {
-    opacity: 0.78;
-    width: 30px;
-    height: 30px;
+  .site-progress-page .site-pct-field {
+    height: 38px;
   }
-  .site-mark-done-slot {
-    width: 30px;
-    height: 30px;
+  .site-progress-page .site-pct-field .site-pct-input {
+    font-size: 16px;
   }
   .site-update-link {
     min-height: 40px;
@@ -645,14 +691,12 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   .site-update-link,
   .site-unfinished-chip,
   .site-acc-bar-fill,
-  .site-mark-done-btn,
   .site-empty-clear {
     transition: none;
   }
   html .nbc-project .site-progress-page .nbc-filters .nbc-seg button:active,
   .site-update-link:active,
   .site-unfinished-chip:active,
-  .site-mark-done-btn:active,
   .site-empty-clear:active {
     transform: none;
   }
@@ -676,7 +720,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   .site-progress-page .nbc-wbs-scroll,
   .site-update-strip,
   .site-update-link,
-  .site-mark-done-btn,
   .site-empty-clear {
     border: 1px solid var(--border-strong);
   }
@@ -691,7 +734,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   .site-progress-page .nbc-wbs-scroll,
   .site-update-strip,
   .site-update-link,
-  .site-mark-done-btn,
   .site-empty-clear,
   .site-acc-bar,
   .site-seg-track {
@@ -703,9 +745,8 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   .site-seg-fill[data-tone='done'] {
     background: Highlight;
   }
-  .site-progress-page[data-mode='update'] .site-progress-table tr[data-kind='leaf'][data-changed='true'] > td:first-child {
-    box-shadow: none;
-    border-left: 3px solid Highlight;
+  .site-progress-page .site-pct-field:focus-within {
+    outline: 2px solid Highlight;
   }
   .site-update-strip-icon {
     background: Highlight;
