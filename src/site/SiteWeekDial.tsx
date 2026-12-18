@@ -140,10 +140,10 @@ export function SiteWeekDial({
   const isPastWeek = latestIndex >= 0 && activeIndex !== latestIndex
   const activeRange = useMemo(() => weekLabel(activeWeek.weekStart), [activeWeek.weekStart])
 
-  // Capsule computes ONLY the active week's overall actual %.
+  // Capsule shows ONLY the active week's overall actual % (stored figure first).
   const activeActual = useMemo(() => {
     const prev = activeIndex > 0 ? weeks[activeIndex - 1] : undefined
-    return calcOverall(tracker.structure, tracker.info, activeWeek, prev).overall
+    return activeWeek.actualPct ?? calcOverall(tracker.structure, tracker.info, activeWeek, prev).overall
   }, [tracker.structure, tracker.info, activeWeek, activeIndex, weeks])
 
   // Per-week numbers are computed ONLY while the dial is open / mounted.
@@ -151,7 +151,8 @@ export function SiteWeekDial({
     if (!mounted) return []
     const list: DialItem[] = weeks.map((w, i) => {
       const prev = i > 0 ? weeks[i - 1] : undefined
-      const overall = calcOverall(tracker.structure, tracker.info, w, prev).overall
+      // Prefer the stored weekly actual (what S-curve/Weekly Record show); fall back to computed.
+      const overall = w.actualPct ?? calcOverall(tracker.structure, tracker.info, w, prev).overall
       const manDays = calcManpower(w.manpower, w.weekStart).totalManDays
       return {
         kind: 'week',

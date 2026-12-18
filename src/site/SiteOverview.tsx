@@ -181,16 +181,20 @@ export function SiteOverview({
     }
   }
 
-  const variance = week.plannedPct !== null ? calc.overall - week.plannedPct : null
+  // Stored weekly actuals win over the activity roll-up, so the hero agrees with the S-curve and Weekly Record.
+  const overall = week.actualPct ?? calc.overall
+  const overallPrev = calc.overallPrev
+  const delta = overall - overallPrev
+  const variance = week.plannedPct !== null ? overall - week.plannedPct : null
   const varianceTone = variance === null ? undefined : variance < -0.04 ? 'bad' : variance < -0.01 ? 'warn' : 'ok'
   const varianceStatus = variance === null ? null : variance < -0.04 ? 'Behind schedule' : variance < -0.01 ? 'Slightly behind' : 'On track'
-  const overallClamped = clamp01(calc.overall)
-  const overallText = percent(calc.overall)
+  const overallClamped = clamp01(overall)
+  const overallText = percent(overall)
   const overallComplete = overallClamped >= 1 - 1e-9
   const plannedClamped = week.plannedPct !== null ? clamp01(week.plannedPct) : null
   const elapsedClamped = dates.elapsedPct !== null ? clamp01(dates.elapsedPct) : null
   const maxDailyManpower = Math.max(1, ...mp.dailyTotals)
-  const deltaSign = calc.delta > 1e-6 ? 'up' : calc.delta < -1e-6 ? 'down' : 'flat'
+  const deltaSign = delta > 1e-6 ? 'up' : delta < -1e-6 ? 'down' : 'flat'
   const designWeightPct = Math.round((tracker.info.stageWeights?.design ?? 0.05) * 100)
   const constructionWeightPct = Math.round((tracker.info.stageWeights?.construction ?? 0.9) * 100)
   const handoverWeightPct = Math.round((tracker.info.stageWeights?.handover ?? 0.05) * 100)
@@ -234,10 +238,10 @@ export function SiteOverview({
               {prevWeek ? (
                 <>
                   <span className="site-ov-delta-badge" data-sign={deltaSign}>
-                    {calc.delta >= 0 ? '+' : '−'}{pts(calc.delta)} this week
+                    {delta >= 0 ? '+' : '−'}{pts(delta)} this week
                   </span>
                   <span className="site-ov-hero-meta">
-                    Prev {percent(calc.overallPrev)} · {calc.completedLeaves} of {calc.totalLeaves} activities complete
+                    Prev {percent(overallPrev)} · {calc.completedLeaves} of {calc.totalLeaves} activities complete
                   </span>
                 </>
               ) : (
