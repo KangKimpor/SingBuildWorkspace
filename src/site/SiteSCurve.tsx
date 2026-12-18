@@ -166,7 +166,7 @@ export function SiteSCurve({
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxVal)
 
   return (
-    <section className="nbc-panel nbc-trend">
+    <section className="nbc-panel nbc-trend site-scurve">
       <div className="row-between">
         <div>
           <h2>S-Curve & Weekly Record</h2>
@@ -246,14 +246,23 @@ export function SiteSCurve({
           >
             <defs>
               <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="var(--accent)" stopOpacity=".22" />
-                <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+                <stop offset="0" stopColor="var(--ap-blue, var(--accent))" stopOpacity=".18" />
+                <stop offset="0.55" stopColor="var(--ap-blue, var(--accent))" stopOpacity=".05" />
+                <stop offset="1" stopColor="var(--ap-blue, var(--accent))" stopOpacity="0" />
               </linearGradient>
             </defs>
 
             {yTicks.map((val) => (
               <g key={val}>
-                <line x1={LEFT} x2={LEFT + plotW} y1={yAt(val)} y2={yAt(val)} stroke="currentColor" strokeOpacity={val === 0 ? 0.18 : 0.08} />
+                <line
+                  x1={LEFT}
+                  x2={LEFT + plotW}
+                  y1={yAt(val)}
+                  y2={yAt(val)}
+                  stroke="currentColor"
+                  strokeOpacity={val === 0 ? 0.14 : 0.08}
+                  strokeDasharray={val === 0 ? undefined : '2 4'}
+                />
                 <text x={width} y={yAt(val) + 4} textAnchor="end" className="nbc-trend-axis">
                   {Math.round(val * 100)}%
                 </text>
@@ -274,9 +283,9 @@ export function SiteSCurve({
                 d={smoothPath(plannedPts)}
                 fill="none"
                 stroke="currentColor"
-                strokeOpacity=".4"
-                strokeWidth="2"
-                strokeDasharray="2 5"
+                strokeOpacity=".45"
+                strokeWidth="1.75"
+                strokeDasharray="4 4"
                 strokeLinecap="round"
               />
             )}
@@ -290,8 +299,8 @@ export function SiteSCurve({
                 <path
                   d={smoothPath(actualPts.map((p) => [p.cx, p.cy]))}
                   fill="none"
-                  stroke="var(--accent)"
-                  strokeWidth="3"
+                  stroke="var(--ap-blue, var(--accent))"
+                  strokeWidth="2.75"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -304,8 +313,8 @@ export function SiteSCurve({
                 x2={activePoint.cx}
                 y1={TOP}
                 y2={BASE}
-                stroke="var(--accent)"
-                strokeOpacity=".32"
+                stroke="var(--ap-blue, var(--accent))"
+                strokeOpacity=".28"
                 strokeWidth="1.25"
                 strokeDasharray="2 3"
               />
@@ -325,14 +334,14 @@ export function SiteSCurve({
                     onMouseEnter={() => setHovered(i)}
                     onClick={() => onSelectWeek(p.week.weekStart)}
                   />
-                  {emphasized && <circle cx={p.cx} cy={p.cy} r="10" fill="var(--accent)" fillOpacity=".15" pointerEvents="none" />}
+                  {emphasized && <circle cx={p.cx} cy={p.cy} r="9.5" fill="var(--ap-blue, var(--accent))" fillOpacity=".14" pointerEvents="none" />}
                   <circle
                     cx={p.cx}
                     cy={p.cy}
-                    r={emphasized ? 5.5 : 4}
+                    r={emphasized ? 5 : 3.75}
                     fill="var(--bg-canvas)"
-                    stroke="var(--accent)"
-                    strokeWidth={emphasized ? 3 : 2.5}
+                    stroke="var(--ap-blue, var(--accent))"
+                    strokeWidth={emphasized ? 2.75 : 2.25}
                     pointerEvents="none"
                   >
                     <title>{`${p.week.reportNo} (${weekLabel(p.week.weekStart)}): ${percent(p.actual)}`}</title>
@@ -349,7 +358,7 @@ export function SiteSCurve({
                   width="64"
                   height="22"
                   rx="11"
-                  fill="var(--text-primary)"
+                  fill="var(--ap-label, var(--text-primary))"
                 />
                 <text
                   x={Math.min(Math.max(LEFT + 32, lastPoint.cx), width - 36)}

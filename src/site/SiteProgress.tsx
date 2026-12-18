@@ -1,10 +1,12 @@
+import './siteProgressUi.css'
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { ChevronDown, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Search, X } from '@/components/icons'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Check, ChevronDown, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Search, SquarePen, X } from '@/components/icons'
 import { ChangedChip } from '@/components/ChangedChip'
 import { ChangedDot } from '@/components/ChangedDot'
 import { percent } from '@/nbc/format'
-import { calcOverall, formatPctInput, parseSitePercent, previousWeekOf } from './calc'
+import { weekLabel } from '@/nbc/submissions'
+import { calcOverall, formatPctInput, parseSitePercent, previousWeekOf, sortWeeks } from './calc'
 import type { ActivityCalc } from './calc'
 import type { SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
@@ -22,25 +24,34 @@ const PercentInput = memo(function PercentInput({
   onNavigate: (nextIndex: number) => void
 }) {
   const [text, setText] = useState(() => formatPctInput(activity.curr))
+  const lastSentRef = useRef<number | null>(activity.curr)
+
   useEffect(() => {
+    lastSentRef.current = activity.curr
     setText(formatPctInput(activity.curr))
   }, [activity.curr])
+
+  function commitValue(finalVal: number | null) {
+    const same =
+      finalVal === lastSentRef.current ||
+      (finalVal !== null && lastSentRef.current !== null && Math.abs(finalVal - lastSentRef.current) < 1e-6)
+    if (same) {
+      setText(formatPctInput(finalVal))
+      return
+    }
+    lastSentRef.current = finalVal
+    setText(formatPctInput(finalVal))
+    onCommit(activity.id, finalVal)
+  }
 
   function commit() {
     const parsed = parseSitePercent(text)
     if (parsed.error && parsed.value === null) {
-      setText(formatPctInput(activity.curr))
+      setText(formatPctInput(lastSentRef.current))
       return
     }
     const finalVal = parsed.value === null && !allowBlank ? 0 : parsed.value
-    const unchanged =
-      finalVal === activity.curr ||
-      (finalVal !== null && activity.curr !== null && Math.abs(finalVal - activity.curr) < 1e-6)
-    if (unchanged) {
-      setText(formatPctInput(activity.curr))
-      return
-    }
-    onCommit(activity.id, finalVal)
+    commitValue(finalVal)
   }
 
   return (
@@ -58,6 +69,15 @@ const PercentInput = memo(function PercentInput({
         onFocus={(e) => e.currentTarget.select()}
         onBlur={commit}
         onKeyDown={(e) => {
+          if (e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault()
+            const parsed = parseSitePercent(text)
+            const base = parsed.value !== null ? parsed.value : (activity.curr ?? 0)
+            const step = e.key === 'ArrowUp' ? 0.05 : -0.05
+            const next = Math.max(0, Math.min(1, Math.round((base + step) * 10000) / 10000))
+            commitValue(next)
+            return
+          }
           if (e.key === 'Enter' || e.key === 'ArrowDown') {
             e.preventDefault()
             commit()
@@ -67,6 +87,7 @@ const PercentInput = memo(function PercentInput({
             commit()
             onNavigate(rowIndex - 1)
           } else if (e.key === 'Escape') {
+            lastSentRef.current = activity.curr
             setText(formatPctInput(activity.curr))
             e.currentTarget.blur()
           }
@@ -76,6 +97,37 @@ const PercentInput = memo(function PercentInput({
     </span>
   )
 })
+
+function AccumulateBar({
+  value,
+  tbc = false,
+  blankText = '—',
+}: {
+  value: number | null
+  tbc?: boolean
+  blankText?: string
+}) {
+  const isBlank = tbc || value === null
+  const clamped = isBlank ? 0 : Math.min(1, Math.max(0, value))
+  const isDone = !isBlank && clamped >= 1 - 1e-9
+  const tone = isBlank || clamped <= 1e-6 ? 'empty' : isDone ? 'done' : 'progress'
+  const label = isBlank ? blankText : percent(value)
+
+  return (
+    <span className="site-acc-read" data-tone={tone}>
+      <span className="site-pct-value" data-done={isDone ? 'true' : undefined}>
+        {label}
+      </span>
+      <span className="site-acc-bar" aria-hidden="true">
+        <span
+          className="site-acc-bar-fill"
+          data-tone={tone}
+          style={{ transform: `scaleX(${clamped})` }}
+        />
+      </span>
+    </span>
+  )
+}
 
 function DeltaPill({ value }: { value: number }) {
   const sign = value > 1e-6 ? 'up' : value < -1e-6 ? 'down' : 'flat'
@@ -87,12 +139,19 @@ function DeltaPill({ value }: { value: number }) {
   )
 }
 
+/** `view` = Project Progress (read-only); `update` = Update Progress (inline percentage editing). */
+export type SiteProgressMode = 'view' | 'update'
+
 export function SiteProgress({
+  mode = 'view',
+  projectId,
   tracker,
   weeks,
   week,
   onSaveWeek,
 }: {
+  mode?: SiteProgressMode
+  projectId?: string
   tracker: SiteTracker
   weeks: readonly SiteWeek[]
   week: SiteWeek
@@ -101,18 +160,33 @@ export function SiteProgress({
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [onlyChanged, setOnlyChanged] = useState(false)
+  const [onlyUnfinished, setOnlyUnfinished] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const searchRef = useRef<HTMLInputElement>(null)
   const tableRef = useRef<HTMLTableElement>(null)
 
+  const latestWeek = useMemo(() => sortWeeks(weeks).at(-1), [weeks])
+  const isPastWeek = Boolean(latestWeek && week.weekStart !== latestWeek.weekStart)
+  const activeWeekRange = useMemo(() => weekLabel(week.weekStart), [week.weekStart])
+
   const prevWeek = useMemo(() => previousWeekOf(weeks, week.weekStart), [weeks, week.weekStart])
   const calc = useMemo(() => calcOverall(tracker.structure, tracker.info, week, prevWeek), [tracker, week, prevWeek])
 
   const floorParam = params.get('floor') ?? ''
+  const weekParam = params.get('week') ?? ''
   const deferredFloorParam = useDeferredValue(floorParam)
   const pressedFloor = calc.floors.find((f) => f.id === floorParam) ?? calc.floors[0]
   const selectedFloor = calc.floors.find((f) => f.id === deferredFloorParam) ?? calc.floors[0]
+
+  const updateHref = useMemo(() => {
+    const pid = projectId ?? tracker.projectId
+    const next = new URLSearchParams()
+    if (floorParam) next.set('floor', floorParam)
+    if (weekParam) next.set('week', weekParam)
+    const qs = next.toString()
+    return `/projects-progress/${pid}/update${qs ? `?${qs}` : ''}`
+  }, [projectId, tracker.projectId, floorParam, weekParam])
 
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -147,11 +221,25 @@ export function SiteProgress({
     })
   }
 
+  function clearFilters() {
+    setQuery('')
+    setOnlyChanged(false)
+    setOnlyUnfinished(false)
+  }
+
   const deferredQuery = useDeferredValue(query)
   const q = deferredQuery.trim().toLowerCase()
+  const filterUnfinished = mode === 'update' && onlyUnfinished
+  const hasFilters = Boolean(query || onlyChanged || filterUnfinished)
 
   const filteredCategories = useMemo(() => {
     if (!selectedFloor) return []
+    const matchesActivity = (a: ActivityCalc, parentHit: boolean) => {
+      if (onlyChanged && Math.abs(a.delta) <= 1e-6) return false
+      if (filterUnfinished && a.curr !== null && a.curr >= 1 - 1e-9) return false
+      if (!q || parentHit) return true
+      return a.name.toLowerCase().includes(q)
+    }
     return selectedFloor.categories
       .map((cat) => {
         const catHit = q !== '' && cat.name.toLowerCase().includes(q)
@@ -159,25 +247,17 @@ export function SiteProgress({
           const subgroups = cat.subgroups
             .map((sub) => {
               const subHit = catHit || (q !== '' && sub.name.toLowerCase().includes(q))
-              const activities = sub.activities.filter((a) => {
-                if (onlyChanged && Math.abs(a.delta) <= 1e-6) return false
-                if (!q || subHit) return true
-                return a.name.toLowerCase().includes(q)
-              })
+              const activities = sub.activities.filter((a) => matchesActivity(a, subHit))
               return { ...sub, activities }
             })
             .filter((s) => s.activities.length > 0)
           return { ...cat, subgroups }
         }
-        const activities = cat.activities.filter((a) => {
-          if (onlyChanged && Math.abs(a.delta) <= 1e-6) return false
-          if (!q || catHit) return true
-          return a.name.toLowerCase().includes(q)
-        })
+        const activities = cat.activities.filter((a) => matchesActivity(a, catHit))
         return { ...cat, activities }
       })
       .filter((c) => c.subgroups.length > 0 || c.activities.length > 0)
-  }, [selectedFloor, q, onlyChanged])
+  }, [selectedFloor, q, onlyChanged, filterUnfinished])
 
   const visibleLeafCount = useMemo(() => {
     let count = 0
@@ -217,34 +297,61 @@ export function SiteProgress({
 
   if (!selectedFloor) return null
 
+  const unfinishedCount = Math.max(0, selectedFloor.leafCount - selectedFloor.completedCount)
+  const emptyTitle =
+    filterUnfinished && !q && !onlyChanged
+      ? `All activities on ${selectedFloor.sheetName} are complete`
+      : onlyChanged && !q && !filterUnfinished
+        ? `No changes this week on ${selectedFloor.sheetName}`
+        : 'No matching activities'
+
   return (
     <section
       className="nbc-activities site-view site-progress-page"
+      data-mode={mode}
       data-expanded={expanded || undefined}
-      aria-label="Project progress by floor"
+      aria-label={mode === 'update' ? 'Update progress by floor' : 'Project progress by floor'}
     >
       {/* Toolbar: Floor picker row + Filter/action row (D-148 recipe) */}
       <div className="nbc-filters">
         <div className="nbc-floor-row">
-          <div className="nbc-seg" role="group" aria-label="Floor sheets">
-            {calc.floors.map((fl) => {
-              const active = fl.id === pressedFloor?.id
-              return (
-                <button
-                  key={fl.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => pickFloor(fl.id)}
-                >
-                  <span>{fl.sheetName}</span>
-                  <span className="nbc-count">{fl.tbc ? 'TBC' : percent(fl.curr, 1)}</span>
-                  {fl.changedCount > 0 && (
-                    <span className="nbc-seg-chg" title={`${fl.changedCount} changed this week`} />
-                  )}
-                </button>
-              )
-            })}
+          <div className="site-floor-seg-scroll">
+            <div className="nbc-seg" role="group" aria-label="Floor sheets">
+              {calc.floors.map((fl) => {
+                const active = fl.id === pressedFloor?.id
+                const clamped = fl.tbc ? 0 : Math.min(1, Math.max(0, fl.curr))
+                const tone = fl.tbc || clamped <= 1e-6 ? 'empty' : clamped >= 1 - 1e-9 ? 'done' : 'progress'
+                return (
+                  <button
+                    key={fl.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => pickFloor(fl.id)}
+                  >
+                    <span>{fl.sheetName}</span>
+                    <span className="nbc-count">{fl.tbc ? 'TBC' : percent(fl.curr, 1)}</span>
+                    {fl.changedCount > 0 && (
+                      <span className="nbc-seg-chg" title={`${fl.changedCount} changed this week`} />
+                    )}
+                    <span className="site-seg-track" aria-hidden="true">
+                      <span
+                        className="site-seg-fill"
+                        data-tone={tone}
+                        style={{ transform: `scaleX(${clamped})` }}
+                      />
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
+
+          {mode === 'view' && (
+            <Link to={updateHref} className="site-update-link">
+              <SquarePen size={14} aria-hidden="true" />
+              <span>Update progress</span>
+            </Link>
+          )}
         </div>
 
         <div className="nbc-filter-line">
@@ -252,6 +359,7 @@ export function SiteProgress({
             <Search size={15} aria-hidden="true" />
             <input
               ref={searchRef}
+              type="search"
               aria-label="Search activities"
               placeholder="Search activities… (/)"
               value={query}
@@ -270,8 +378,20 @@ export function SiteProgress({
             onToggle={() => setOnlyChanged((v) => !v)}
           />
 
-          {(query || onlyChanged) && (
-            <button type="button" className="text-link" onClick={() => { setQuery(''); setOnlyChanged(false) }}>
+          {mode === 'update' && (
+            <button
+              type="button"
+              className="nbc-chip site-unfinished-chip"
+              aria-pressed={onlyUnfinished}
+              onClick={() => setOnlyUnfinished((v) => !v)}
+            >
+              <span>Unfinished only</span>
+              <span className="site-chip-count" aria-hidden="true">{unfinishedCount}</span>
+            </button>
+          )}
+
+          {hasFilters && (
+            <button type="button" className="text-link" onClick={clearFilters}>
               Clear filters
             </button>
           )}
@@ -318,6 +438,7 @@ export function SiteProgress({
           </div>
           <progress
             className="site-floor-kpi-progress"
+            data-done={!selectedFloor.tbc && selectedFloor.curr >= 1 - 1e-9 ? 'true' : undefined}
             max={1}
             value={Math.min(1, Math.max(0, selectedFloor.curr))}
             aria-label={`${selectedFloor.sheetName} completion`}
@@ -351,6 +472,39 @@ export function SiteProgress({
         </div>
       </div>
 
+      {mode === 'view' && (
+        <p className="site-view-lede">
+          Read-only view. Make changes in Update Progress.
+        </p>
+      )}
+
+      {mode === 'update' && (
+        <div
+          className="site-update-strip"
+          data-tone={isPastWeek ? 'past' : 'latest'}
+          role="region"
+          aria-label="Active editing week"
+        >
+          <div className="site-update-strip-main">
+            <span className="site-update-strip-dot" aria-hidden="true" />
+            <strong className="site-update-strip-week">
+              Updating {week.reportNo} · {activeWeekRange}
+            </strong>
+            {isPastWeek && (
+              <span className="site-update-strip-flag">Past week</span>
+            )}
+          </div>
+          <div className="site-update-strip-meta">
+            <span className="site-update-strip-count">
+              {selectedFloor.changedCount} changed on {selectedFloor.sheetName}
+            </span>
+            <span className="site-update-strip-hint" aria-hidden="true">
+              Shift+↑/↓ ±5% · Enter next
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Floor activities table (shares .nbc-wbs-scroll chrome with Project Progress) */}
       <div className="nbc-wbs-scroll">
         <table ref={tableRef} className="site-progress-table">
@@ -359,15 +513,25 @@ export function SiteProgress({
               <th scope="col">Work Activities</th>
               <th scope="col" data-num style={{ width: 112 }}>Last Week</th>
               <th scope="col" data-num style={{ width: 112 }}>This Week</th>
-              <th scope="col" data-num style={{ width: 136 }}>Accumulate</th>
+              <th scope="col" data-num style={{ width: mode === 'update' ? 168 : 164 }}>Accumulate</th>
               <th scope="col" data-num style={{ width: 88 }}>Weight</th>
             </tr>
           </thead>
           <tbody>
             {filteredCategories.length === 0 ? (
               <tr>
-                <td colSpan={5} style={{ textAlign: 'center', padding: 32 }} className="muted">
-                  No activities match these filters on {selectedFloor.sheetName}.
+                <td colSpan={5} className="site-empty-cell">
+                  <div className="site-empty-state">
+                    <p className="site-empty-title">{emptyTitle}</p>
+                    <p className="site-empty-desc">
+                      No activities match these filters on {selectedFloor.sheetName}.
+                    </p>
+                    {hasFilters && (
+                      <button type="button" className="site-empty-clear" onClick={clearFilters}>
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -396,7 +560,11 @@ export function SiteProgress({
                       <td data-num data-prev>{cat.tbc && cat.prev === 0 ? 'TBC' : percent(cat.prev)}</td>
                       <td data-num><DeltaPill value={cat.delta} /></td>
                       <td data-num data-full={!cat.tbc && cat.curr >= 1 - 1e-9 ? 'true' : undefined}>
-                        {cat.tbc ? 'TBC' : percent(cat.curr)}
+                        {mode === 'view' ? (
+                          <AccumulateBar value={cat.tbc ? null : cat.curr} tbc={cat.tbc} blankText="TBC" />
+                        ) : (
+                          cat.tbc ? 'TBC' : percent(cat.curr)
+                        )}
                       </td>
                       <td data-num>{percent(cat.weight, 1)}</td>
                     </tr>
@@ -420,13 +588,20 @@ export function SiteProgress({
                             </td>
                             <td data-num data-prev>{percent(sub.prev)}</td>
                             <td data-num><DeltaPill value={sub.delta} /></td>
-                            <td data-num data-full={sub.curr >= 1 - 1e-9 ? 'true' : undefined}>{percent(sub.curr)}</td>
+                            <td data-num data-full={sub.curr >= 1 - 1e-9 ? 'true' : undefined}>
+                              {mode === 'view' ? (
+                                <AccumulateBar value={sub.curr} />
+                              ) : (
+                                percent(sub.curr)
+                              )}
+                            </td>
                             <td data-num className="muted">—</td>
                           </tr>
 
                           {subOpen && sub.activities.map((a) => {
                             const idx = runningLeafIdx++
                             const changed = Math.abs(a.delta) > 1e-6
+                            const isDone = a.curr !== null && a.curr >= 1 - 1e-9
                             return (
                               <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
                                 <td className="site-leaf-indent-2">
@@ -437,12 +612,31 @@ export function SiteProgress({
                                 </td>
                                 <td data-num><DeltaPill value={a.delta} /></td>
                                 <td className="site-pct-cell" data-num>
-                                  <PercentInput
-                                    activity={a}
-                                    rowIndex={idx}
-                                    onCommit={handleCommit}
-                                    onNavigate={focusIndex}
-                                  />
+                                  {mode === 'update' ? (
+                                    <span className="site-pct-edit-group">
+                                      <span className="site-mark-done-slot">
+                                        {!isDone && (
+                                          <button
+                                            type="button"
+                                            className="site-mark-done-btn"
+                                            aria-label={`Mark ${a.name} 100%`}
+                                            title="Mark 100%"
+                                            onClick={() => handleCommit(a.id, 1)}
+                                          >
+                                            <Check size={13} aria-hidden="true" />
+                                          </button>
+                                        )}
+                                      </span>
+                                      <PercentInput
+                                        activity={a}
+                                        rowIndex={idx}
+                                        onCommit={handleCommit}
+                                        onNavigate={focusIndex}
+                                      />
+                                    </span>
+                                  ) : (
+                                    <AccumulateBar value={a.curr} blankText="—" />
+                                  )}
                                   {changed && (
                                     <ChangedDot previous={a.prev === null ? 'Blank' : percent(a.prev)} />
                                   )}
@@ -459,6 +653,7 @@ export function SiteProgress({
                       const idx = runningLeafIdx++
                       const changed = Math.abs(a.delta) > 1e-6
                       const allowBlank = cat.stage === 'design'
+                      const isDone = a.curr !== null && a.curr >= 1 - 1e-9
                       return (
                         <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
                           <td className="site-leaf-indent">
@@ -469,13 +664,32 @@ export function SiteProgress({
                           </td>
                           <td data-num><DeltaPill value={a.delta} /></td>
                           <td className="site-pct-cell" data-num>
-                            <PercentInput
-                              activity={a}
-                              allowBlank={allowBlank}
-                              rowIndex={idx}
-                              onCommit={handleCommit}
-                              onNavigate={focusIndex}
-                            />
+                            {mode === 'update' ? (
+                              <span className="site-pct-edit-group">
+                                <span className="site-mark-done-slot">
+                                  {!isDone && (
+                                    <button
+                                      type="button"
+                                      className="site-mark-done-btn"
+                                      aria-label={`Mark ${a.name} 100%`}
+                                      title="Mark 100%"
+                                      onClick={() => handleCommit(a.id, 1)}
+                                    >
+                                      <Check size={13} aria-hidden="true" />
+                                    </button>
+                                  )}
+                                </span>
+                                <PercentInput
+                                  activity={a}
+                                  allowBlank={allowBlank}
+                                  rowIndex={idx}
+                                  onCommit={handleCommit}
+                                  onNavigate={focusIndex}
+                                />
+                              </span>
+                            ) : (
+                              <AccumulateBar value={a.curr} blankText="TBC" />
+                            )}
                             {changed && (
                               <ChangedDot previous={a.prev === null ? 'TBC' : percent(a.prev)} />
                             )}
@@ -496,6 +710,10 @@ export function SiteProgress({
       <div className="nbc-key-bar">
         <span>
           Showing {visibleLeafCount} of {selectedFloor.leafCount} activities on {selectedFloor.sheetName}
+          {' · '}
+          <span className="site-footer-stat">
+            {selectedFloor.completedCount} complete
+          </span>
         </span>
         <ul className="nbc-key">
           <li><i className="nbc-sw" data-kind="changed" aria-hidden="true" />Changed this week</li>

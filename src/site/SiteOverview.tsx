@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Check, ChevronRight, Copy, Pencil, Plus, X } from '@/components/icons'
+import './siteOverviewUi.css'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Check, ChevronRight, Copy, Pencil, Plus, SquarePen, X } from '@/components/icons'
 import { percent } from '@/nbc/format'
 import { planDate } from '@/nbc/plan'
 import { weekLabel } from '@/nbc/submissions'
@@ -16,6 +17,8 @@ import { SiteSCurve } from './SiteSCurve'
 import type { SiteInfo, SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
 const pts = (n: number) => `${Math.abs(n * 100).toFixed(2)} pts`
+const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
 function BulletEditor({
   title,
@@ -125,6 +128,10 @@ export function SiteOverview({
   onUpdateInfo: (patch: Partial<SiteInfo>) => Promise<void>
   onSaveWeek: (weekStart: string, patch: SiteWeekPatch) => Promise<void>
 }) {
+  const [searchParams] = useSearchParams()
+  const weekParam = searchParams.get('week')
+  const weekSuffix = weekParam ? `&week=${encodeURIComponent(weekParam)}` : ''
+
   const prevWeek = useMemo(() => previousWeekOf(weeks, week.weekStart), [weeks, week.weekStart])
   const calc = useMemo(() => calcOverall(tracker.structure, tracker.info, week, prevWeek), [tracker, week, prevWeek])
   const dates = useMemo(() => calcContractualDates(tracker.info, week.weekStart), [tracker.info, week.weekStart])
@@ -175,58 +182,229 @@ export function SiteOverview({
   }
 
   const variance = week.plannedPct !== null ? calc.overall - week.plannedPct : null
+  const varianceTone = variance === null ? undefined : variance < -0.04 ? 'bad' : variance < -0.01 ? 'warn' : 'ok'
+  const varianceStatus = variance === null ? null : variance < -0.04 ? 'Behind schedule' : variance < -0.01 ? 'Slightly behind' : 'On track'
+  const overallClamped = clamp01(calc.overall)
+  const overallText = percent(calc.overall)
+  const overallComplete = overallClamped >= 1 - 1e-9
+  const plannedClamped = week.plannedPct !== null ? clamp01(week.plannedPct) : null
+  const elapsedClamped = dates.elapsedPct !== null ? clamp01(dates.elapsedPct) : null
+  const maxDailyManpower = Math.max(1, ...mp.dailyTotals)
+  const deltaSign = calc.delta > 1e-6 ? 'up' : calc.delta < -1e-6 ? 'down' : 'flat'
+  const designWeightPct = Math.round((tracker.info.stageWeights?.design ?? 0.05) * 100)
+  const constructionWeightPct = Math.round((tracker.info.stageWeights?.construction ?? 0.9) * 100)
+  const handoverWeightPct = Math.round((tracker.info.stageWeights?.handover ?? 0.05) * 100)
+  const constructionFloors = useMemo(() => calc.floors.filter((fl) => !fl.stage), [calc.floors])
+  const totalFloorWeight = useMemo(
+    () => constructionFloors.reduce((sum, fl) => sum + fl.activityWeight, 0) || 169,
+    [constructionFloors],
+  )
+  const reportLabel = week.reportNo || autoReportNo
 
   return (
-    <div className="nbc-overview site-view">
-      {/* Compact 4-tile Apple KPI strip (matches D-126) */}
-      <section className="nbc-kpis" aria-label="Executive summary snapshot">
-        <div className="nbc-kpi">
-          <span className="nbc-kpi-label">Actual progress</span>
-          <strong className="nbc-kpi-value">{percent(calc.overall)}</strong>
-          <span className="nbc-kpi-note small muted">
-            {prevWeek
-              ? `${calc.delta >= 0 ? '+' : '−'}${pts(calc.delta)} this week · Prev ${percent(calc.overallPrev)}`
-              : `${calc.completedLeaves} of ${calc.totalLeaves} activities complete`}
-          </span>
-        </div>
-
-        <div className="nbc-kpi">
-          <span className="nbc-kpi-label">Versus plan</span>
-          {variance === null || week.plannedPct === null ? (
-            <>
-              <strong className="nbc-kpi-value">No baseline</strong>
-              <span className="nbc-kpi-note small muted">Planned progress TBC</span>
-            </>
-          ) : (
-            <>
-              <strong className="nbc-kpi-value" data-tone={variance < -0.04 ? 'bad' : variance < -0.01 ? 'warn' : 'ok'}>
-                {percent(Math.abs(variance))} {variance < 0 ? 'behind' : 'ahead'}
+    <div className="nbc-overview site-view site-ov">
+      {/* Hero progress card + 3 secondary KPI tiles */}
+      <section className="site-ov-summary" aria-label="Executive summary snapshot">
+        <div className="site-ov-hero">
+          <div
+            className="site-ov-ring"
+            data-complete={overallComplete ? 'true' : undefined}
+            style={{ '--ov-pct': `${(overallClamped * 100).toFixed(2)}%` } as CSSProperties}
+          >
+            <div className="site-ov-ring-inner">
+              <strong
+                className="site-ov-ring-value"
+                data-long={overallText.length >= 7 ? 'true' : undefined}
+              >
+                {overallText}
               </strong>
-              <span className="nbc-kpi-note small muted">Plan: {percent(week.plannedPct)}</span>
-            </>
-          )}
+              <span className="site-ov-ring-caption">Overall</span>
+            </div>
+          </div>
+
+          <div className="site-ov-hero-body">
+            <div className="site-ov-hero-head">
+              <span className="site-ov-hero-title">Actual progress</span>
+              <span className="site-ov-hero-period">
+                {reportLabel} · {weekLabel(week.weekStart)}
+              </span>
+            </div>
+
+            <div className="site-ov-hero-delta-row">
+              {prevWeek ? (
+                <>
+                  <span className="site-ov-delta-badge" data-sign={deltaSign}>
+                    {calc.delta >= 0 ? '+' : '−'}{pts(calc.delta)} this week
+                  </span>
+                  <span className="site-ov-hero-meta">
+                    Prev {percent(calc.overallPrev)} · {calc.completedLeaves} of {calc.totalLeaves} activities complete
+                  </span>
+                </>
+              ) : (
+                <span className="site-ov-hero-meta">
+                  {calc.completedLeaves} of {calc.totalLeaves} activities complete
+                </span>
+              )}
+            </div>
+
+            <div className="site-ov-avp">
+              <div className="site-ov-avp-head">
+                <span className="site-ov-avp-label">Actual vs plan</span>
+                {week.plannedPct !== null ? (
+                  <span className="site-ov-avp-plan">
+                    <span className="site-ov-avp-tick-swatch" aria-hidden="true" />
+                    Plan {percent(week.plannedPct)}
+                  </span>
+                ) : (
+                  <span className="site-ov-avp-plan" data-tbc="true">
+                    No plan baseline
+                  </span>
+                )}
+              </div>
+              <div
+                className="site-ov-avp-track"
+                role="img"
+                aria-label={`Actual progress ${overallText}${week.plannedPct !== null ? ` versus planned ${percent(week.plannedPct)}` : ', no planned baseline set'}`}
+              >
+                <div
+                  className="site-ov-avp-fill"
+                  data-complete={overallComplete ? 'true' : undefined}
+                  style={{
+                    width: `${(overallClamped * 100).toFixed(2)}%`,
+                    minWidth: overallClamped > 0 ? '4px' : undefined,
+                  }}
+                />
+                {plannedClamped !== null && (
+                  <span
+                    className="site-ov-avp-tick"
+                    style={{ '--ov-plan-pct': `${(plannedClamped * 100).toFixed(2)}%` } as CSSProperties}
+                    title={`Planned: ${percent(week.plannedPct!)}`}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="nbc-kpi">
-          <span className="nbc-kpi-label">Elapsed duration</span>
-          <strong className="nbc-kpi-value">
-            {dates.elapsedDuration !== null ? `${dates.elapsedDuration} days` : 'TBC'}
-          </strong>
-          <span className="nbc-kpi-note small muted">
-            {dates.projectDuration !== null && dates.elapsedPct !== null
-              ? `${dates.remainingDuration}d left · ${percent(dates.elapsedPct)} elapsed`
-              : dates.commenceDate
-                ? `Started ${planDate(dates.commenceDate)} · End TBC`
-                : 'Contract dates TBC'}
-          </span>
-        </div>
+        <div className="site-ov-tiles">
+          <div className="site-ov-tile">
+            <div className="site-ov-tile-head">
+              <span className="site-ov-tile-label">Versus plan</span>
+              {varianceStatus && (
+                <span className="site-ov-status-pill" data-tone={varianceTone}>
+                  {varianceStatus}
+                </span>
+              )}
+            </div>
+            {variance === null || week.plannedPct === null ? (
+              <>
+                <strong className="site-ov-tile-value">No baseline</strong>
+                <div className="site-ov-plan-hint">Enter planned % in Weekly Record once approved.</div>
+                <span className="site-ov-tile-note">Planned progress TBC</span>
+              </>
+            ) : (
+              <>
+                <strong className="site-ov-tile-value" data-tone={varianceTone}>
+                  {percent(Math.abs(variance))} {variance < 0 ? 'behind' : 'ahead'}
+                </strong>
+                <span className="site-ov-tile-note">Plan: {percent(week.plannedPct)}</span>
+              </>
+            )}
+          </div>
 
-        <div className="nbc-kpi">
-          <span className="nbc-kpi-label">Manpower ({week.reportNo || autoReportNo})</span>
-          <strong className="nbc-kpi-value">{mp.totalManDays} man-days</strong>
-          <span className="nbc-kpi-note small muted">
-            Avg {mp.averageDaily.toFixed(1)}/day · Peak {mp.peak.count}
-          </span>
+          <div className="site-ov-tile">
+            <div className="site-ov-tile-head">
+              <span className="site-ov-tile-label">Elapsed duration</span>
+            </div>
+            <strong className="site-ov-tile-value">
+              {dates.elapsedDuration !== null ? `${dates.elapsedDuration} days` : 'TBC'}
+            </strong>
+            <div
+              className="site-ov-tw"
+              role="img"
+              aria-label={`Time elapsed ${dates.elapsedPct !== null ? percent(dates.elapsedPct) : 'TBC'} versus work complete ${overallText}`}
+            >
+              <div className="site-ov-tw-row">
+                <span className="site-ov-tw-key">Time</span>
+                <div className="site-ov-tw-track">
+                  <div
+                    className="site-ov-tw-fill"
+                    data-kind="time"
+                    style={{
+                      width: elapsedClamped !== null ? `${(elapsedClamped * 100).toFixed(2)}%` : '0%',
+                      minWidth: elapsedClamped !== null && elapsedClamped > 0 ? '3px' : undefined,
+                    }}
+                  />
+                </div>
+                <span className="site-ov-tw-val" data-tbc={dates.elapsedPct === null ? 'true' : undefined}>
+                  {dates.elapsedPct !== null ? percent(dates.elapsedPct) : 'TBC'}
+                </span>
+              </div>
+              <div className="site-ov-tw-row">
+                <span className="site-ov-tw-key">Work</span>
+                <div className="site-ov-tw-track">
+                  <div
+                    className="site-ov-tw-fill"
+                    data-kind="work"
+                    data-complete={overallComplete ? 'true' : undefined}
+                    style={{
+                      width: `${(overallClamped * 100).toFixed(2)}%`,
+                      minWidth: overallClamped > 0 ? '3px' : undefined,
+                    }}
+                  />
+                </div>
+                <span className="site-ov-tw-val">{overallText}</span>
+              </div>
+            </div>
+            <span className="site-ov-tile-note">
+              {dates.projectDuration !== null && dates.elapsedPct !== null
+                ? `${dates.remainingDuration}d left · ${percent(dates.elapsedPct)} elapsed`
+                : dates.commenceDate
+                  ? `Started ${planDate(dates.commenceDate)} · End TBC`
+                  : 'Contract dates TBC'}
+            </span>
+          </div>
+
+          <div className="site-ov-tile" data-wide-tablet="true">
+            <div className="site-ov-tile-head">
+              <span className="site-ov-tile-label">Manpower ({reportLabel})</span>
+            </div>
+            <strong className="site-ov-tile-value">{mp.totalManDays} man-days</strong>
+            <div
+              className="site-ov-mp-mini"
+              role="img"
+              aria-label={`Daily manpower Sun to Sat: ${mp.dailyTotals.map((c, i) => `${mp.dayLabels[i]} ${c}`).join(', ')}`}
+            >
+              {mp.dailyTotals.map((count, i) => {
+                const isPeak = count > 0 && count === mp.peak.count
+                const isZero = count === 0
+                const scale = isZero ? 0.08 : Math.max(0.16, count / maxDailyManpower)
+                return (
+                  <div
+                    className="site-ov-mp-col"
+                    key={mp.dates[i] ?? i}
+                    title={`${mp.dayLabels[i]}: ${count}`}
+                  >
+                    <div className="site-ov-mp-track">
+                      <span
+                        className="site-ov-mp-bar"
+                        data-peak={isPeak ? 'true' : undefined}
+                        data-zero={isZero ? 'true' : undefined}
+                        style={{ transform: `scaleY(${scale.toFixed(3)})` }}
+                      />
+                    </div>
+                    <span className="site-ov-mp-day" data-peak={isPeak ? 'true' : undefined}>
+                      {DAY_INITIALS[i]}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+            <span className="site-ov-tile-note">
+              Avg {mp.averageDaily.toFixed(1)}/day · Peak {mp.peak.count}
+            </span>
+          </div>
         </div>
       </section>
 
@@ -304,7 +482,7 @@ export function SiteOverview({
           <div className="site-card-head">
             <div>
               <h2>Overall site progress by floor</h2>
-              <p>Weighted 5% Design · 90% Construction · 5% Handover. Select any floor to edit activities.</p>
+              <p>Weighted {designWeightPct}% Design · {constructionWeightPct}% Construction · {handoverWeightPct}% Handover. Select a floor to see its activities.</p>
             </div>
           </div>
           <div className="site-card-body">
@@ -312,58 +490,107 @@ export function SiteOverview({
               <div className="site-stage-pill">
                 <div className="site-stage-pill-top">
                   <span>Design Stage</span>
-                  <span className="site-stage-weight">{Math.round((tracker.info.stageWeights?.design ?? 0.05) * 100)}%</span>
+                  <span className="site-stage-weight">{designWeightPct}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{calc.design !== null ? percent(calc.design) : 'TBC'}</span>
+                </div>
+                <div className="site-ov-stage-bar" aria-hidden="true">
+                  <span
+                    className="site-ov-stage-bar-fill"
+                    data-tbc={calc.design === null ? 'true' : undefined}
+                    data-complete={calc.design !== null && calc.design >= 1 - 1e-9 ? 'true' : undefined}
+                    style={{ width: calc.design !== null ? `${(clamp01(calc.design) * 100).toFixed(2)}%` : '0%' }}
+                  />
                 </div>
               </div>
 
               <div className="site-stage-pill">
                 <div className="site-stage-pill-top">
                   <span>Construction</span>
-                  <span className="site-stage-weight">{Math.round((tracker.info.stageWeights?.construction ?? 0.9) * 100)}%</span>
+                  <span className="site-stage-weight">{constructionWeightPct}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{percent(calc.construction)}</span>
                   <span className="site-stage-auto">Auto</span>
+                </div>
+                <div className="site-ov-stage-bar" aria-hidden="true">
+                  <span
+                    className="site-ov-stage-bar-fill"
+                    data-complete={calc.construction >= 1 - 1e-9 ? 'true' : undefined}
+                    style={{
+                      width: `${(clamp01(calc.construction) * 100).toFixed(2)}%`,
+                      minWidth: calc.construction > 0 ? '3px' : undefined,
+                    }}
+                  />
                 </div>
               </div>
 
               <div className="site-stage-pill">
                 <div className="site-stage-pill-top">
                   <span>Handover Stage</span>
-                  <span className="site-stage-weight">{Math.round((tracker.info.stageWeights?.handover ?? 0.05) * 100)}%</span>
+                  <span className="site-stage-weight">{handoverWeightPct}%</span>
                 </div>
                 <div className="site-stage-pill-val">
                   <span>{percent(calc.handover)}</span>
+                </div>
+                <div className="site-ov-stage-bar" aria-hidden="true">
+                  <span
+                    className="site-ov-stage-bar-fill"
+                    data-complete={calc.handover >= 1 - 1e-9 ? 'true' : undefined}
+                    style={{
+                      width: `${(clamp01(calc.handover) * 100).toFixed(2)}%`,
+                      minWidth: calc.handover > 0 ? '3px' : undefined,
+                    }}
+                  />
                 </div>
               </div>
             </div>
 
             <ul className="site-floor-list">
-              {calc.floors.filter((fl) => !fl.stage).map((fl) => (
-                <li key={fl.id}>
-                  <Link to={`/projects-progress/${projectId}/activities?floor=${fl.id}`}>
-                    <div className="nbc-breakdown-label">
-                      <span className="nbc-breakdown-name">{fl.sheetName}</span>
-                      <span className="nbc-breakdown-end">
-                        <strong className="nbc-progress-value">{percent(fl.curr)}</strong>
-                        <ChevronRight size={14} className="nbc-breakdown-chevron" aria-hidden="true" />
-                      </span>
-                    </div>
-                    <progress max={1} value={Math.min(1, Math.max(0, fl.curr))} aria-label={`${fl.sheetName} progress`} />
-                    <span className="site-floor-note">
-                      <span>{fl.leafCount} activities · Share {fl.activityWeight}/169</span>
-                      {Math.abs(fl.delta) > 1e-6 && (
-                        <span className="site-delta-pill" data-sign={fl.delta > 0 ? 'up' : 'down'}>
-                          {fl.delta > 0 ? '+' : ''}{percent(fl.delta)} this week
+              {constructionFloors.map((fl) => {
+                const flVal = clamp01(fl.curr)
+                const flComplete = flVal >= 1 - 1e-9
+                return (
+                  <li className="site-ov-floor-row" key={fl.id}>
+                    <Link
+                      className="site-ov-floor-main"
+                      to={`/projects-progress/${projectId}/activities?floor=${fl.id}${weekSuffix}`}
+                    >
+                      <div className="nbc-breakdown-label">
+                        <span className="nbc-breakdown-name">{fl.sheetName}</span>
+                        <span className="nbc-breakdown-end">
+                          <strong className="nbc-progress-value">{percent(fl.curr)}</strong>
+                          <ChevronRight size={14} className="nbc-breakdown-chevron" aria-hidden="true" />
                         </span>
-                      )}
-                    </span>
-                  </Link>
-                </li>
-              ))}
+                      </div>
+                      <progress
+                        max={1}
+                        value={flVal}
+                        data-complete={flComplete ? 'true' : undefined}
+                        aria-label={`${fl.sheetName} progress`}
+                      />
+                      <span className="site-floor-note">
+                        <span>{fl.leafCount} activities · Share {fl.activityWeight}/{totalFloorWeight}</span>
+                        {Math.abs(fl.delta) > 1e-6 && (
+                          <span className="site-delta-pill" data-sign={fl.delta > 0 ? 'up' : 'down'}>
+                            {fl.delta > 0 ? '+' : ''}{percent(fl.delta)} this week
+                          </span>
+                        )}
+                      </span>
+                    </Link>
+                    <Link
+                      className="site-ov-floor-update"
+                      to={`/projects-progress/${projectId}/update?floor=${fl.id}${weekSuffix}`}
+                      aria-label={`Update ${fl.sheetName}`}
+                      title={`Update ${fl.sheetName}`}
+                    >
+                      <SquarePen size={13} aria-hidden="true" />
+                      <span>Update</span>
+                    </Link>
+                  </li>
+                )
+              })}
             </ul>
           </div>
         </section>
@@ -551,7 +778,7 @@ export function SiteOverview({
                 <div className="site-info-section">
                   <h3 className="site-group-label">Project</h3>
                   <dl className="site-kv-list">
-                    <div className="site-kv-row" data-stack="true">
+                    <div className="site-kv-row" data-stack="true" data-primary="true">
                       <dt>Project Title</dt>
                       <dd>{tracker.info.projectTitle || '—'}</dd>
                     </div>

@@ -17,6 +17,24 @@
         "value": "inter",
         "createdAt": "2026-11-25T10:43:26.008Z",
         "reason": "Claude triage: Inter is the project's established --font-sans, a declared dependency (@fontsource-variable/inter) since 7938d91; changing the typeface is outside this motion task"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "docs/prototypes/chamkarmon-week-dial-liquid-glass.html"
+        ],
+        "createdAt": "2026-12-18T04:28:45.290Z",
+        "reason": "Opus design lead: page background is #fff (not dark); tinted offset contact shadow is the Liquid Glass material the user requested"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/site/siteProgressUi.css"
+        ],
+        "createdAt": "2026-12-18T04:40:01.964Z",
+        "reason": "Opus design lead (D-161 spec): changed-row marker on the first cell of square table rows in Update Progress, not a rounded box; second hit is its forced-colors fallback"
       }
     ]
   }

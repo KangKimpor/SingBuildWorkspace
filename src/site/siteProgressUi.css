@@ -1,0 +1,663 @@
+/* D-161 Chamkarmon Project Progress (read-only) & Update Progress — Apple flat polish.
+   Scoped strictly to .site-progress-page so site.css, glass.css and NBC views stay untouched. */
+
+.site-progress-page {
+  gap: 12px;
+}
+
+/* ── Top toolbar: floor segmented control + top-right "Update progress" tinted pill link ── */
+.site-progress-page .nbc-floor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  flex-wrap: wrap;
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+}
+
+.site-floor-seg-scroll {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 2px 0;
+  margin: -2px 0;
+  scrollbar-width: none;
+}
+.site-floor-seg-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Floor segmented control: name, tabular %, thin progress underline */
+html .nbc-project .site-progress-page .nbc-filters .nbc-seg {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--ap-fill-2);
+}
+
+html .nbc-project .site-progress-page .nbc-filters .nbc-seg button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 13px 3px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ap-label-2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out), transform 100ms var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html .nbc-project .site-progress-page .nbc-filters .nbc-seg button:hover:not(:disabled):not([aria-pressed='true']) {
+    background: rgb(120 120 128 / 0.08);
+    color: var(--ap-label);
+  }
+}
+
+html .nbc-project .site-progress-page .nbc-filters .nbc-seg button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed='true'] {
+  background: var(--ap-raised);
+  color: var(--ap-label);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.05);
+}
+
+html .nbc-project .site-progress-page .nbc-filters .nbc-seg button:focus-visible {
+  outline: 0;
+  box-shadow: var(--ap-ring);
+  z-index: 1;
+}
+
+html .nbc-project .site-progress-page .nbc-filters .nbc-seg .nbc-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ap-label-3);
+  font-variant-numeric: tabular-nums;
+}
+
+html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed='true'] .nbc-count {
+  color: var(--ap-label-2);
+}
+
+.site-seg-track {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgb(120 120 128 / 0.16);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.site-seg-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ap-blue);
+  transform-origin: left center;
+  transition: transform 280ms var(--ease-out);
+}
+.site-seg-fill[data-tone='done'] {
+  background: var(--ap-green);
+}
+.site-seg-fill[data-tone='empty'] {
+  background: transparent;
+}
+
+/* Tinted pill CTA link in Project Progress (mode='view') */
+.site-update-link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ap-blue-fill);
+  color: var(--ap-blue-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 150ms var(--ease-out), transform 100ms var(--ease-standard), box-shadow 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-update-link:hover {
+    background: color-mix(in srgb, var(--ap-blue) 15%, transparent);
+    color: var(--ap-blue-text);
+  }
+}
+
+.site-update-link:active {
+  transform: scale(0.97);
+}
+
+.site-update-link:focus-visible {
+  outline: 0;
+  box-shadow: var(--ap-ring);
+}
+
+/* Hide native WebKit search clear icon so our custom X button stays clean */
+.site-progress-page .search-field input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Filter chips ("Unfinished only") */
+.site-unfinished-chip {
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 100ms var(--ease-standard);
+}
+.site-unfinished-chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.site-chip-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-label-3);
+}
+.site-unfinished-chip[aria-pressed='true'] .site-chip-count {
+  color: rgb(255 255 255 / 0.85);
+}
+
+/* ── Floor KPI strip polish ── */
+.site-progress-page .site-floor-kpis {
+  grid-template-columns: minmax(210px, 1.55fr) repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--ap-sep);
+  border-radius: 14px;
+  background: var(--ap-raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
+}
+
+.site-progress-page .site-floor-kpi {
+  padding: 11px 16px;
+  gap: 3px;
+}
+
+.site-progress-page .site-floor-kpi + .site-floor-kpi::before {
+  top: 12px;
+  bottom: 12px;
+  background: var(--ap-sep);
+}
+
+.site-progress-page .site-floor-kpi-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ap-label-2);
+}
+
+.site-progress-page .site-floor-kpi-val {
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-progress-page .site-floor-kpi:first-child .site-floor-kpi-val {
+  font-size: 18px;
+  letter-spacing: -0.022em;
+}
+
+.site-progress-page .site-floor-kpi-progress {
+  height: 4px;
+  margin-top: 5px;
+  background: var(--ap-fill-2);
+}
+.site-progress-page .site-floor-kpi-progress::-webkit-progress-bar {
+  background: var(--ap-fill-2);
+}
+.site-progress-page .site-floor-kpi-progress[data-done='true']::-webkit-progress-value {
+  background: var(--ap-green);
+}
+.site-progress-page .site-floor-kpi-progress[data-done='true']::-moz-progress-bar {
+  background: var(--ap-green);
+}
+
+/* Read-only lede directly beneath the KPI strip in Project Progress */
+.site-view-lede {
+  margin: -4px 0 0;
+  padding: 0 4px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ap-label-2);
+}
+
+/* ── Sticky "Updating WK-NN · range" context strip (Update Progress only) ── */
+.site-update-strip {
+  position: sticky;
+  top: calc(var(--h-topbar, 44px) + 36px + var(--safe-top, 0px));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid rgb(0 113 227 / 0.18);
+  background: #eff6ff;
+  color: #004a99;
+  font-size: 13px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-progress-page[data-expanded='true'] .site-update-strip {
+  position: static;
+}
+
+.site-update-strip[data-tone='past'] {
+  border-color: rgb(178 80 0 / 0.24);
+  background: #fff6e5;
+  color: #7a3600;
+}
+
+.site-update-strip-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.site-update-strip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ap-blue);
+  flex: none;
+}
+
+.site-update-strip[data-tone='past'] .site-update-strip-dot {
+  background: #d9730d;
+}
+
+.site-update-strip-week {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.site-update-strip-flag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgb(255 149 0 / 0.18);
+  color: #8f3f00;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.site-update-strip-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.site-update-strip-count {
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.8);
+  color: inherit;
+}
+
+.site-update-strip-hint {
+  color: color-mix(in srgb, currentColor 72%, transparent);
+  font-weight: 500;
+}
+
+/* ── Table container & sticky solid-white header (no blur) ── */
+.site-progress-page .nbc-wbs-scroll {
+  border: 1px solid var(--ap-sep);
+  border-radius: 14px;
+  background: var(--ap-raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.025);
+}
+
+.site-progress-page .site-progress-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 38px;
+  padding: 0 14px;
+  background: #ffffff;
+  backdrop-filter: none;
+  color: var(--ap-label-2);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--ap-sep-2);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.03);
+}
+
+.site-progress-page .site-progress-table tbody td {
+  padding: 6px 14px;
+}
+
+/* Quiet hover wash in view mode and crisp 3px Apple blue left accent bar on changed rows in update mode */
+.site-progress-page[data-mode='update'] .site-progress-table tr[data-kind='leaf'][data-changed='true'] > td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--ap-blue);
+}
+
+/* ── Read-only Accumulate column: value + slim 4px capsule data bar ── */
+.site-acc-read {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  min-width: 112px;
+}
+
+.site-pct-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--pp-ink);
+}
+
+.site-pct-value[data-done='true'] {
+  color: var(--pp-done-ink);
+  font-weight: 600;
+}
+
+.site-acc-read[data-tone='empty'] .site-pct-value {
+  color: var(--ap-label-3);
+  font-weight: 400;
+}
+
+.site-acc-bar {
+  position: relative;
+  display: inline-block;
+  width: 52px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ap-fill);
+  overflow: hidden;
+  flex: none;
+}
+
+.site-acc-bar-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ap-blue);
+  transform-origin: left center;
+  transition: transform 240ms var(--ease-out);
+}
+
+.site-acc-bar-fill[data-tone='done'] {
+  background: var(--ap-green);
+}
+
+.site-acc-bar-fill[data-tone='empty'] {
+  background: transparent;
+}
+
+/* ── Update mode Accumulate cell: Mark 100% check button + PercentInput ── */
+.site-pct-edit-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.site-mark-done-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.site-mark-done-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ap-fill-2);
+  color: var(--ap-label-2);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 140ms var(--ease-out), background-color 140ms ease, color 140ms ease,
+    transform 100ms var(--ease-standard), box-shadow 140ms ease;
+}
+
+.site-progress-page .site-progress-table tbody tr:hover .site-mark-done-btn,
+.site-progress-page .site-progress-table tbody tr:focus-within .site-mark-done-btn,
+.site-progress-page .site-mark-done-btn:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-mark-done-btn:hover {
+    background: var(--ap-green-fill);
+    color: var(--ap-green);
+  }
+}
+
+.site-mark-done-btn:active {
+  transform: scale(0.97);
+}
+
+.site-mark-done-btn:focus-visible {
+  outline: 0;
+  box-shadow: var(--ap-ring);
+}
+
+/* ── Empty state inside table ── */
+.site-progress-table td.site-empty-cell {
+  padding: 40px 20px;
+  text-align: center;
+  background: var(--ap-raised);
+  border-bottom: 0;
+}
+
+.site-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: 380px;
+  margin: 0 auto;
+}
+
+.site-empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ap-label);
+}
+
+.site-empty-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ap-label-2);
+}
+
+.site-empty-clear {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ap-blue-fill);
+  color: var(--ap-blue-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 100ms var(--ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-empty-clear:hover {
+    background: color-mix(in srgb, var(--ap-blue) 16%, transparent);
+  }
+}
+
+.site-empty-clear:active {
+  transform: scale(0.97);
+}
+
+.site-empty-clear:focus-visible {
+  outline: 0;
+  box-shadow: var(--ap-ring);
+}
+
+/* ── Footer polish ── */
+.site-progress-page .nbc-key-bar {
+  padding: 2px 4px 0;
+  font-size: 12px;
+  color: var(--ap-label-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-footer-stat {
+  color: var(--ap-label-3);
+}
+
+/* ── Touch & responsive adjustments ── */
+@media (hover: none), (pointer: coarse) {
+  .site-mark-done-btn {
+    opacity: 0.78;
+    width: 30px;
+    height: 30px;
+  }
+  .site-mark-done-slot {
+    width: 30px;
+    height: 30px;
+  }
+  .site-update-link {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 767px) {
+  .site-update-strip {
+    position: static;
+    padding: 9px 12px;
+  }
+  .site-update-strip-hint {
+    display: none;
+  }
+  .site-acc-bar {
+    width: 38px;
+  }
+  .site-acc-read {
+    min-width: 92px;
+    gap: 6px;
+  }
+}
+
+/* ── Accessibility media queries (Global rules) ── */
+@media (prefers-reduced-motion: reduce) {
+  html .nbc-project .site-progress-page .nbc-filters .nbc-seg button,
+  .site-seg-fill,
+  .site-update-link,
+  .site-unfinished-chip,
+  .site-acc-bar-fill,
+  .site-mark-done-btn,
+  .site-empty-clear {
+    transition: none;
+  }
+  html .nbc-project .site-progress-page .nbc-filters .nbc-seg button:active,
+  .site-update-link:active,
+  .site-unfinished-chip:active,
+  .site-mark-done-btn:active,
+  .site-empty-clear:active {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .site-progress-page .site-progress-table thead th,
+  .site-progress-page .site-floor-kpis,
+  .site-progress-page .nbc-wbs-scroll {
+    background: #ffffff;
+    backdrop-filter: none;
+  }
+  .site-update-strip-count {
+    background: #ffffff;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .site-progress-page .site-floor-kpis,
+  .site-progress-page .nbc-wbs-scroll,
+  .site-update-strip,
+  .site-update-link,
+  .site-mark-done-btn,
+  .site-empty-clear {
+    border: 1px solid var(--border-strong);
+  }
+  .site-acc-bar,
+  .site-seg-track {
+    background: rgb(0 0 0 / 0.22);
+  }
+}
+
+@media (forced-colors: active) {
+  .site-progress-page .site-floor-kpis,
+  .site-progress-page .nbc-wbs-scroll,
+  .site-update-strip,
+  .site-update-link,
+  .site-mark-done-btn,
+  .site-empty-clear,
+  .site-acc-bar,
+  .site-seg-track {
+    border: 1px solid CanvasText;
+  }
+  .site-acc-bar-fill[data-tone='progress'],
+  .site-acc-bar-fill[data-tone='done'],
+  .site-seg-fill[data-tone='progress'],
+  .site-seg-fill[data-tone='done'] {
+    background: Highlight;
+  }
+  .site-progress-page[data-mode='update'] .site-progress-table tr[data-kind='leaf'][data-changed='true'] > td:first-child {
+    box-shadow: none;
+    border-left: 3px solid Highlight;
+  }
+  .site-update-strip-dot {
+    background: Highlight;
+  }
+}

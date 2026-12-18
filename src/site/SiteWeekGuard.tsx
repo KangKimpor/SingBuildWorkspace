@@ -1,8 +1,10 @@
 import '@/nbc/export/export.css'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { AlertTriangle, ArrowRight, CalendarDays, X } from '@/components/icons'
 import { weekLabel } from '@/nbc/submissions'
+import { prefersReducedMotion } from './liquidSpring'
 import type { SiteWeek, SiteWeekPatch } from './types'
 
 /** A week as the dialogs need to talk about it: a report number and its Sun–Sat range. */
@@ -23,28 +25,63 @@ export function toWeekRef(weeks: readonly SiteWeek[], weekStart: string | null |
   return { weekStart, reportNo: week?.reportNo ?? '' }
 }
 
+function useGlassPointerGlow() {
+  const rafRef = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), [])
+  return useCallback((e: ReactPointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse' || prefersReducedMotion()) return
+    const el = e.currentTarget
+    const clientX = e.clientX
+    const clientY = e.clientY
+    cancelAnimationFrame(rafRef.current)
+    rafRef.current = requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) return
+      const x = clientX - r.left
+      const y = clientY - r.top
+      el.style.setProperty('--mx', `${x}px`)
+      el.style.setProperty('--my', `${y}px`)
+      el.style.setProperty('--mx-ax', `${40 + (x / r.width) * 40}%`)
+      el.style.setProperty('--mx-ay', `${40 + (y / r.height) * 40}%`)
+    })
+  }, [])
+}
+
 /* ── Switch week confirmation ───────────────────────────────────────────────── */
 
 export function SwitchWeekDialog({
   current,
   target,
+  currentIsPast = false,
+  targetIsPast,
   onCancel,
   onConfirm,
 }: {
   current: WeekRef | null
   target: WeekRef | null
+  currentIsPast?: boolean
+  targetIsPast?: boolean
   onCancel: () => void
   onConfirm: () => void
 }) {
   const open = Boolean(current && target && current.weekStart !== target.weekStart)
+  const resolvedTargetPast =
+    targetIsPast ?? Boolean(current && target && target.weekStart < current.weekStart)
+  const onGlassMove = useGlassPointerGlow()
+
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onCancel() }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="scrim" />
+        <Dialog.Overlay className="scrim swg-scrim" />
         <Dialog.Content
-          className="event-editor project-editor glass report-sheet site-confirm-sheet site-week-dialog"
-          data-material="thick"
+          className="event-editor project-editor report-sheet site-confirm-sheet site-week-dialog swg-lg"
+          data-tone={resolvedTargetPast ? 'past' : undefined}
+          onPointerMove={onGlassMove}
         >
+          <span className="swg-aurora-clip" aria-hidden="true">
+            <span className="swg-aurora" />
+          </span>
+
           <header className="report-sheet-head">
             <div className="report-sheet-heading">
               <Dialog.Title className="report-sheet-title">
@@ -55,7 +92,7 @@ export function SwitchWeekDialog({
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <button type="button" className="report-sheet-close" aria-label="Close">
+              <button type="button" className="report-sheet-close swg-close" aria-label="Close">
                 <X size={16} aria-hidden="true" />
               </button>
             </Dialog.Close>
@@ -63,14 +100,22 @@ export function SwitchWeekDialog({
 
           {current && target && (
             <div className="site-week-compare">
-              <div className="site-week-compare-row">
+              <div
+                className="site-week-compare-row swg-card"
+                data-tone={currentIsPast ? 'past' : undefined}
+              >
+                <span className="swg-card-aurora" aria-hidden="true" />
                 <span className="site-week-compare-label">Editing now</span>
                 <span className="site-week-compare-value">{weekTitle(current)}</span>
               </div>
               <span className="site-week-compare-arrow" aria-hidden="true">
                 <ArrowRight size={14} />
               </span>
-              <div className="site-week-compare-row" data-tone="target">
+              <div
+                className="site-week-compare-row swg-card swg-card-target"
+                data-tone={resolvedTargetPast ? 'past' : 'target'}
+              >
+                <span className="swg-card-aurora" aria-hidden="true" />
                 <span className="site-week-compare-label">After switch</span>
                 <span className="site-week-compare-value">{weekTitle(target)}</span>
               </div>
@@ -83,10 +128,10 @@ export function SwitchWeekDialog({
           </p>
 
           <footer className="report-actions">
-            <button type="button" className="report-cancel" onClick={onCancel}>
+            <button type="button" className="report-cancel swg-cancel" onClick={onCancel}>
               Cancel
             </button>
-            <button type="button" className="report-primary" onClick={onConfirm}>
+            <button type="button" className="report-primary swg-primary" onClick={onConfirm}>
               {target ? `Switch to ${target.reportNo || weekLabel(target.weekStart)}` : 'Switch week'}
             </button>
           </footer>
@@ -100,21 +145,30 @@ export function SwitchWeekDialog({
 
 export function FirstEditDialog({
   week,
+  isPast = false,
   onCancel,
   onConfirm,
 }: {
   week: WeekRef | null
+  isPast?: boolean
   onCancel: () => void
   onConfirm: () => void
 }) {
+  const onGlassMove = useGlassPointerGlow()
+
   return (
     <Dialog.Root open={Boolean(week)} onOpenChange={(next) => { if (!next) onCancel() }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="scrim" />
+        <Dialog.Overlay className="scrim swg-scrim" />
         <Dialog.Content
-          className="event-editor project-editor glass report-sheet site-confirm-sheet site-week-dialog"
-          data-material="thick"
+          className="event-editor project-editor report-sheet site-confirm-sheet site-week-dialog swg-lg"
+          data-tone={isPast ? 'past' : undefined}
+          onPointerMove={onGlassMove}
         >
+          <span className="swg-aurora-clip" aria-hidden="true">
+            <span className="swg-aurora" />
+          </span>
+
           <header className="report-sheet-head">
             <div className="report-sheet-heading">
               <Dialog.Title className="report-sheet-title">
@@ -125,24 +179,25 @@ export function FirstEditDialog({
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <button type="button" className="report-sheet-close" aria-label="Close">
+              <button type="button" className="report-sheet-close swg-close" aria-label="Close">
                 <X size={16} aria-hidden="true" />
               </button>
             </Dialog.Close>
           </header>
 
           {week && (
-            <p className="site-week-target">
+            <p className="site-week-target swg-card swg-card-target" data-tone={isPast ? 'past' : 'target'}>
+              <span className="swg-card-aurora" aria-hidden="true" />
               <CalendarDays size={15} aria-hidden="true" />
               <span>{weekTitle(week)}</span>
             </p>
           )}
 
           <footer className="report-actions">
-            <button type="button" className="report-cancel" onClick={onCancel}>
+            <button type="button" className="report-cancel swg-cancel" onClick={onCancel}>
               Change week
             </button>
-            <button type="button" className="report-primary" onClick={onConfirm}>
+            <button type="button" className="report-primary swg-primary" onClick={onConfirm}>
               {week ? `Yes, edit ${week.reportNo || weekLabel(week.weekStart)}` : 'Yes, edit this week'}
             </button>
           </footer>

@@ -37,7 +37,7 @@ function renderProject(view: 'overview' | 'manpower' | 'activities') {
 
 async function openWeekMenu() {
   const trigger = screen.getByRole('combobox', { name: 'Select reporting week' })
-  fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+  fireEvent.click(trigger)
   return trigger
 }
 
@@ -67,7 +67,7 @@ describe('SiteWeekGuard', () => {
 
     // Choosing a week in the menu did not switch yet — the dialog is the gate.
     // The rest of the page is aria-hidden by the modal, so inspect the trigger directly.
-    const modalTrigger = screen.getByText('Editing week').closest('.site-week-edit')!.querySelector('button[role="combobox"]')
+    const modalTrigger = screen.getByText('Editing week').closest('button[role="combobox"]')
     expect(modalTrigger).toHaveTextContent('WK-02 · 6 Dec – 12 Dec')
     expect(modalTrigger).not.toHaveTextContent('WK-01')
 
@@ -96,6 +96,23 @@ describe('SiteWeekGuard', () => {
     expect(screen.getByText('Past week')).toBeInTheDocument()
     // The selector advertises itself as the week being edited.
     expect(screen.getByText('Editing week')).toBeInTheDocument()
+  })
+
+  test('keyboard navigation opens the dial with ArrowDown and chooses with ArrowLeft + Enter', async () => {
+    renderProject('overview')
+    const trigger = await screen.findByRole('combobox', { name: 'Select reporting week' })
+    await waitFor(() => expect(trigger).toHaveTextContent('WK-02 · 6 Dec – 12 Dec'))
+
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const listbox = await screen.findByRole('listbox', { name: 'Reporting weeks' })
+
+    fireEvent.keyDown(listbox, { key: 'ArrowLeft' })
+    fireEvent.keyDown(listbox, { key: 'Enter' })
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Switch to WK-01 · 29 Nov – 5 Dec?')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Switch to WK-01' })).toBeInTheDocument()
   })
 
   test('first edit asks once, confirming saves, and later edits save without asking', async () => {

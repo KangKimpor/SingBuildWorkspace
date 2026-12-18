@@ -1,193 +1,323 @@
-/* Prominent "Editing week" control and the week-guard confirmation dialogs.
-   Scoped to .site-week-* so site.css, export.css and the rest of the shell stay untouched. */
+/* Liquid Glass styling for SwitchWeekDialog and FirstEditDialog (D-161).
+   Scoped to .site-week-dialog / .swg-* so glass.css, site.css and export.css stay untouched. */
 
-/* ── Editing week control (header actions + phone week bar) ── */
-.site-week-edit {
-  --site-week-tone: var(--ap-blue-text, #0066cc);
-  --site-week-fill: var(--ap-blue-fill, rgb(0 113 227 / 0.09));
-  --site-week-border: rgb(0 113 227 / 0.24);
-  --site-week-chip: rgb(0 113 227 / 0.14);
-  display: inline-grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'label flag'
-    'select select';
-  align-items: center;
-  gap: 2px 10px;
-  max-width: 100%;
-  padding: 5px 7px 6px;
-  border: 1px solid var(--site-week-border);
-  border-radius: 14px;
-  background: var(--site-week-fill);
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease;
+html .swg-scrim.scrim {
+  background: rgb(15 18 28 / 0.28);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
-/* Any week other than the newest recorded one: amber, so nobody edits history by accident. */
-.site-week-edit[data-past='true'] {
-  --site-week-tone: #8a4b00;
-  --site-week-fill: rgb(255 149 0 / 0.13);
-  --site-week-border: rgb(255 149 0 / 0.36);
-  --site-week-chip: rgb(255 149 0 / 0.2);
+/* ── Liquid Glass modal surface (5-layer material, wins over html[data-nbc] [role=dialog]) ── */
+html .site-week-dialog.swg-lg[role='dialog'] {
+  --swg-t1: #0a84ff;
+  --swg-t2: #5e5ce6;
+  --swg-t3: #64d2ff;
+  --swg-t-text: #0058c7;
+  --swg-t-rgb: 10 132 255;
+  --swg-ink: var(--ap-label, #1d1d1f);
+  --swg-ink-2: rgb(29 29 31 / 0.62);
+
+  isolation: isolate;
+  width: min(468px, calc(100% - 32px));
+  padding: 22px 22px 20px;
+  border-radius: 28px;
+  border: 0;
+  color: var(--swg-ink);
+  background: linear-gradient(165deg, rgb(255 255 255 / 0.78), rgb(248 249 255 / 0.56));
+  -webkit-backdrop-filter: blur(34px) saturate(190%);
+  backdrop-filter: blur(34px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.96),
+    inset 0 -1px 1.5px rgb(var(--swg-t-rgb) / 0.22),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.55),
+    0 24px 64px -16px rgb(var(--swg-t-rgb) / 0.32),
+    0 12px 32px rgb(0 0 0 / 0.14);
+  -webkit-font-smoothing: antialiased;
 }
 
-.site-week-edit-label {
-  grid-area: label;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  padding-left: 4px;
-  font-size: 10px;
-  line-height: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--site-week-tone);
-  white-space: nowrap;
-}
-.site-week-edit-label svg {
-  flex: none;
+html .site-week-dialog.swg-lg[data-tone='past'][role='dialog'] {
+  --swg-t1: #ff9f0a;
+  --swg-t2: #ff6b3d;
+  --swg-t3: #ffd60a;
+  --swg-t-text: #8a4b00;
+  --swg-t-rgb: 255 159 10;
 }
 
-.site-week-edit-flag {
-  grid-area: flag;
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--site-week-chip);
-  color: var(--site-week-tone);
-  font-size: 11px;
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: -0.002em;
-  white-space: nowrap;
+/* 1 · clipped aurora behind the modal body */
+.site-week-dialog .swg-aurora-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
 }
 
-/* The week value itself: larger and bolder than the other header pills. */
-.nbc-project .site-head-controls .site-week-edit .glass-select {
-  grid-area: select;
-  width: 100%;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 26px 0 8px;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--site-week-tone);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: -0.012em;
+.site-week-dialog .swg-aurora {
+  position: absolute;
+  inset: -40%;
+  background:
+    radial-gradient(40% 48% at var(--mx-ax, 30%) var(--mx-ay, 28%), rgb(var(--swg-t-rgb) / 0.45), transparent 70%),
+    radial-gradient(42% 50% at 80% 74%, color-mix(in srgb, var(--swg-t2) 38%, transparent), transparent 70%),
+    radial-gradient(32% 42% at 18% 88%, color-mix(in srgb, var(--swg-t3) 42%, transparent), transparent 70%);
+  filter: blur(16px);
+  opacity: 0.44;
 }
+
+/* 3 · specular rim ring via mask-composite */
+html .site-week-dialog.swg-lg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    150deg,
+    rgb(255 255 255 / 1),
+    rgb(255 255 255 / 0.16) 38%,
+    rgb(255 255 255 / 0.05) 60%,
+    rgb(255 255 255 / 0.72)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* 5 · pointer sheen (fine pointers only) */
+html .site-week-dialog.swg-lg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, -30%),
+    rgb(255 255 255 / 0.48),
+    transparent 64%
+  );
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .nbc-project .site-head-controls .site-week-edit .glass-select:hover,
-  .nbc-project .site-head-controls .site-week-edit .glass-select[aria-expanded='true'] {
-    background: rgb(255 255 255 / 0.62);
+  html .site-week-dialog.swg-lg:hover::after {
+    opacity: 1;
   }
 }
-.nbc-project .site-head-controls .site-week-edit .glass-select::after {
-  right: 8px;
-  background: var(--site-week-tone);
-}
-.nbc-project .site-head-controls .site-week-edit .glass-select:focus-visible {
-  outline: 0;
-  box-shadow: var(--ap-ring);
+
+/* Header & close button */
+.site-week-dialog .report-sheet-title {
+  font-size: 20px;
+  line-height: 25px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--swg-ink);
 }
 
-.site-phone-weekbar .site-week-edit {
-  width: 100%;
+.site-week-dialog .report-sheet-lede {
+  color: var(--swg-ink-2);
 }
 
-/* ── Week guard dialogs (extend the Reset sheet from site.css/export.css) ── */
+html .site-week-dialog .swg-close {
+  background: rgb(255 255 255 / 0.62);
+  color: var(--swg-ink-2);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  transition: background-color 140ms ease, transform 100ms ease-out;
+}
+
+html .site-week-dialog .swg-close:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html .site-week-dialog .swg-close:hover {
+    background: rgb(255 255 255 / 0.88);
+    color: var(--swg-ink);
+  }
+}
+
+/* ── Two Liquid Glass week cards (Editing now -> After switch) ── */
 .site-week-dialog .site-week-compare {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
   margin-top: 16px;
-  padding: 11px 13px;
-  border-radius: 14px;
-  background: #f2f2f7;
 }
 
-.site-week-compare-row {
+.site-week-dialog .swg-card {
+  --card-t1: #0a84ff;
+  --card-t2: #5e5ce6;
+  --card-t-text: #0058c7;
+  --card-rgb: 10 132 255;
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: grid;
-  gap: 1px;
+  gap: 3px;
   min-width: 0;
+  padding: 11px 13px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.44));
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.92),
+    inset 0 -1px 1px rgb(0 0 0 / 0.05),
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.07),
+    0 4px 14px -6px rgb(0 0 0 / 0.08);
+}
+
+.site-week-dialog .swg-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    150deg,
+    rgb(255 255 255 / 0.95),
+    rgb(255 255 255 / 0.14) 45%,
+    rgb(255 255 255 / 0.6)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.site-week-dialog .swg-card[data-tone='past'] {
+  --card-t1: #ff9f0a;
+  --card-t2: #ff6b3d;
+  --card-t-text: #8a4b00;
+  --card-rgb: 255 159 10;
+}
+
+.site-week-dialog .swg-card-aurora {
+  position: absolute;
+  inset: -35%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(50% 58% at 24% 24%, rgb(var(--card-rgb) / 0.42), transparent 72%),
+    radial-gradient(48% 54% at 84% 80%, color-mix(in srgb, var(--card-t2) 32%, transparent), transparent 72%);
+  filter: blur(12px);
+}
+
+.site-week-dialog .swg-card-target {
+  background: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 0.72),
+    rgb(var(--card-rgb) / 0.14)
+  );
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.95),
+    inset 0 -1px 1.5px rgb(var(--card-rgb) / 0.24),
+    inset 0 0 0 0.75px rgb(var(--card-rgb) / 0.26),
+    0 10px 24px -10px rgb(var(--card-rgb) / 0.45);
+}
+
+.site-week-dialog .swg-card-target .swg-card-aurora {
+  opacity: 0.6;
 }
 
 .site-week-compare-label {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 13px;
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: #8e8e93;
+  color: rgb(29 29 31 / 0.5);
+}
+
+.site-week-dialog .swg-card-target .site-week-compare-label {
+  color: var(--card-t-text);
 }
 
 .site-week-compare-value {
-  font-size: 14px;
-  line-height: 19px;
+  font-size: 13.5px;
+  line-height: 18px;
   font-weight: 600;
-  color: #1d1d1f;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--swg-ink);
   overflow-wrap: anywhere;
 }
 
-.site-week-compare-row[data-tone='target'] .site-week-compare-value {
-  color: var(--ap-blue-text, #0066cc);
+.site-week-dialog .swg-card-target .site-week-compare-value {
+  color: var(--card-t-text);
   font-weight: 700;
 }
 
 .site-week-compare-arrow {
   display: inline-grid;
   place-items: center;
-  justify-self: start;
-  width: 22px;
-  height: 22px;
-  margin-left: 2px;
+  width: 26px;
+  height: 26px;
+  flex: none;
   border-radius: 50%;
-  background: rgb(120 120 128 / 0.12);
-  color: #636368;
-  transform: rotate(90deg);
+  background: rgb(255 255 255 / 0.7);
+  color: var(--swg-t-text);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 3px 10px -4px rgb(var(--swg-t-rgb) / 0.35);
 }
 
 .site-week-dialog .site-week-warning {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: 8px;
   margin: 12px 0 0;
-  padding: 9px 11px;
-  border-radius: 12px;
-  background: rgb(255 149 0 / 0.12);
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgb(255 159 10 / 0.14);
+  box-shadow: inset 0 0 0 0.5px rgb(255 159 10 / 0.24);
   color: #7a4200;
   font-size: 12px;
   line-height: 17px;
   font-weight: 500;
 }
+
 .site-week-dialog .site-week-warning svg {
   flex: none;
   margin-top: 1px;
   color: #c76a00;
 }
 
-.site-week-dialog .site-week-target {
+/* ── FirstEditDialog glass week card ── */
+.site-week-dialog .site-week-target.swg-card {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   margin: 16px 0 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--ap-blue-fill, rgb(0 113 227 / 0.09));
-  color: var(--ap-blue-text, #0066cc);
-  font-size: 14px;
-  line-height: 19px;
+  padding: 12px 14px;
+  color: var(--card-t-text);
+  font-size: 14.5px;
+  line-height: 20px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.012em;
   overflow-wrap: anywhere;
 }
+
 .site-week-dialog .site-week-target svg {
   flex: none;
+}
+
+/* ── Footer actions ── */
+.site-week-dialog .report-actions {
+  margin-top: 18px;
 }
 
 .site-week-dialog .report-actions > button {
@@ -195,12 +325,135 @@
   min-width: 0;
 }
 
-@media (max-width: 420px) {
+html .site-week-dialog .swg-cancel {
+  background: rgb(255 255 255 / 0.62);
+  color: var(--swg-ink);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.09);
+  transition: background-color 140ms ease, transform 100ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html .site-week-dialog .swg-cancel:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.85);
+  }
+}
+
+html .site-week-dialog .swg-cancel:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+html .site-week-dialog .swg-primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--swg-t1) 88%, #fff), var(--swg-t1));
+  color: #fff;
+  font-weight: 650;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 8px 18px -6px rgb(var(--swg-t-rgb) / 0.65);
+  transition: filter 140ms ease, transform 100ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html .site-week-dialog .swg-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--swg-t1) 84%, #fff), var(--swg-t1));
+    filter: brightness(1.04);
+  }
+}
+
+html .site-week-dialog .swg-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+html .site-week-dialog .swg-primary:focus-visible,
+html .site-week-dialog .swg-cancel:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--swg-t-rgb) / 0.35);
+}
+
+@media (max-width: 440px) {
+  .site-week-dialog .site-week-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .site-week-compare-arrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
   .site-week-dialog .report-actions {
     flex-direction: column-reverse;
     align-items: stretch;
   }
   .site-week-dialog .report-actions > button {
     width: 100%;
+  }
+}
+
+/* ── Accessibility & OS preferences ── */
+@media (prefers-reduced-motion: reduce) {
+  html .site-week-dialog.swg-lg::after,
+  html .site-week-dialog .swg-close,
+  html .site-week-dialog .swg-cancel,
+  html .site-week-dialog .swg-primary {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html .swg-scrim.scrim {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html .site-week-dialog.swg-lg[role='dialog'],
+  .site-week-dialog .swg-card {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: #fff !important;
+  }
+  .site-week-dialog .swg-aurora,
+  .site-week-dialog .swg-card-aurora {
+    display: none !important;
+  }
+  .site-week-dialog .swg-card-target {
+    background: color-mix(in srgb, var(--card-t1) 10%, #fff) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  html .site-week-dialog.swg-lg[role='dialog'] {
+    box-shadow: 0 0 0 1.5px var(--swg-t-text);
+  }
+  .site-week-dialog .swg-card {
+    box-shadow: 0 0 0 1.5px var(--card-t-text);
+  }
+}
+
+@media (forced-colors: active) {
+  html .site-week-dialog.swg-lg[role='dialog'],
+  .site-week-dialog .swg-card,
+  .site-week-dialog .site-week-warning,
+  .site-week-compare-arrow,
+  html .site-week-dialog .swg-cancel,
+  html .site-week-dialog .swg-close {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: Canvas !important;
+    color: CanvasText !important;
+    box-shadow: none !important;
+    border: 1px solid ButtonBorder !important;
+  }
+  .site-week-dialog .swg-aurora,
+  .site-week-dialog .swg-card-aurora,
+  html .site-week-dialog.swg-lg::before,
+  html .site-week-dialog.swg-lg::after,
+  .site-week-dialog .swg-card::before {
+    display: none !important;
+  }
+  html .site-week-dialog .swg-primary {
+    background: Highlight !important;
+    color: HighlightText !important;
+    box-shadow: none !important;
+    border: 1px solid Highlight !important;
   }
 }

@@ -5,8 +5,7 @@ import '@/nbc/activities/activities.css'
 import './siteWeekGuard.css'
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarDays, FileDown, Plus } from '@/components/icons'
-import { GlassSelect } from '@/components/glass/GlassSelect'
+import { FileDown, Plus } from '@/components/icons'
 import type { ProjectSummary } from '@/data'
 import { projectTile, Tile } from '@/components/WorkspaceUI'
 import { addDays, openWeek, weekLabel } from '@/nbc/submissions'
@@ -23,6 +22,7 @@ import {
   toWeekRef,
   useFirstEditGuard,
 } from './SiteWeekGuard'
+import { SiteWeekDial } from './SiteWeekDial'
 
 const SiteExportDialog = lazy(() =>
   import('./SiteExportDialog').then((m) => ({ default: m.SiteExportDialog })),
@@ -77,10 +77,17 @@ export default function SiteTrackerProject({
   // Suggest opening the current calendar reporting week if it's newer than the latest recorded week,
   // or otherwise the next Sunday after the latest recorded week.
   const currentCalWeek = openWeek(new Date())
+  const hasNewerCalendarWeek = Boolean(latestWeek && currentCalWeek > latestWeek.weekStart)
   const nextWeekStart = latestWeek
     ? (currentCalWeek > latestWeek.weekStart ? currentCalWeek : addDays(latestWeek.weekStart, 7))
     : currentCalWeek
   const nextWeekNo = (sortedWeeks.reduce((m, w) => Math.max(m, w.weekNo), 0) || 0) + 1
+  const isSwitchTargetPast = Boolean(
+    switchTarget && latestWeek && switchTarget !== latestWeek.weekStart,
+  )
+  const isFirstEditPast = Boolean(
+    firstEditWeek && latestWeek && firstEditWeek !== latestWeek.weekStart,
+  )
 
   useEffect(() => {
     if (saveState.kind === 'error') {
@@ -133,25 +140,19 @@ export default function SiteTrackerProject({
           {saveState.kind === 'saving' ? 'Saving…' : saveState.kind === 'saved' ? 'Saved' : 'Save failed'}
         </span>
       )}
-      {sortedWeeks.length > 0 && activeWeek && (
-        <div className="site-week-edit" data-past={isPastWeek ? 'true' : undefined}>
-          <span className="site-week-edit-label">
-            <CalendarDays size={12} aria-hidden="true" />
-            Editing week
-          </span>
-          <GlassSelect
-            aria-label="Select reporting week"
-            value={activeWeek.weekStart}
-            onChange={(e) => requestSelectWeek(e.target.value)}
-          >
-            {[...sortedWeeks].reverse().map((w) => (
-              <option key={w.weekStart} value={w.weekStart}>
-                {w.reportNo} · {weekLabel(w.weekStart)}
-              </option>
-            ))}
-          </GlassSelect>
-          {isPastWeek && <span className="site-week-edit-flag">Past week</span>}
-        </div>
+      {tracker && sortedWeeks.length > 0 && activeWeek && (
+        <SiteWeekDial
+          tracker={tracker}
+          weeks={sortedWeeks}
+          activeWeek={activeWeek}
+          nextWeekStart={nextWeekStart}
+          nextWeekNo={nextWeekNo}
+          startingWeek={startingWeek}
+          hasNewerCalendarWeek={hasNewerCalendarWeek}
+          phone={phone}
+          onChoose={requestSelectWeek}
+          onStartNextWeek={() => void handleStartNextWeek()}
+        />
       )}
       {tracker && (
         <button
@@ -203,9 +204,11 @@ export default function SiteTrackerProject({
           onSaveWeek={guardedSaveWeek}
         />
       )}
-      {deferredView === 'activities' && (
+      {(deferredView === 'activities' || deferredView === 'update') && (
         <SiteProgress
-          key={`${activeWeek.weekStart}:${resetNonce}`}
+          key={`${deferredView}:${activeWeek.weekStart}:${resetNonce}`}
+          mode={deferredView === 'update' ? 'update' : 'view'}
+          projectId={project.id}
           tracker={tracker}
           weeks={sortedWeeks}
           week={activeWeek}
@@ -283,11 +286,14 @@ export default function SiteTrackerProject({
             : null
         }
         target={toWeekRef(sortedWeeks, switchTarget)}
+        currentIsPast={isPastWeek}
+        targetIsPast={isSwitchTargetPast}
         onCancel={() => setSwitchTarget(null)}
         onConfirm={confirmSwitchWeek}
       />
       <FirstEditDialog
         week={toWeekRef(sortedWeeks, firstEditWeek)}
+        isPast={isFirstEditPast}
         onCancel={cancelFirstEdit}
         onConfirm={confirmFirstEdit}
       />

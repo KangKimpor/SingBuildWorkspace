@@ -16,6 +16,7 @@ const progressTabs = [
 const siteTrackerTabs = [
   { view: 'overview', label: 'Overview', icon: <Eye {...ic} /> },
   { view: 'activities', label: 'Progress', icon: <ChartNoAxesColumn {...ic} /> },
+  { view: 'update', label: 'Update', icon: <SquarePen {...ic} /> },
   { view: 'manpower', label: 'Manpower', icon: <HardHat {...ic} /> },
 ] as const
 const materialsTab = { view: 'materials', label: 'Materials', icon: <SwatchBook {...ic} /> } as const

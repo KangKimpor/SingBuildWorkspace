@@ -25,7 +25,7 @@ import { hasProgress, isSiteTracker } from './companyProject'
 
 const EMPTY_ACTIVITIES: NbcActivity[] = [], EMPTY_SUBMISSIONS: NbcSubmission[] = [], EMPTY_SUMMARIES: NbcWeekSummary[] = []
 const views = [['overview', 'Overview'], ['activities', 'Project Progress'], ['update', 'Update Progress']] as const
-const siteTrackerViews = [['overview', 'Overview'], ['activities', 'Project Progress'], ['manpower', 'Manpower']] as const
+const siteTrackerViews = [['overview', 'Overview'], ['activities', 'Project Progress'], ['update', 'Update Progress'], ['manpower', 'Manpower']] as const
 const ExportWorkbook = lazy(() => import('./export/ExportWorkbook'))
 const PhoneProject = lazy(() => import('./mobile/PhoneProject'))
 const PhoneProgress = lazy(() => import('./mobile/PhoneProgress'))

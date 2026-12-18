@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, test } from 'vitest'
 import type { ProjectSummary } from '@/data'
@@ -24,6 +24,7 @@ const PROJECT: ProjectSummary = {
 const TABS = [
   ['overview', 'Overview'],
   ['activities', 'Project Progress'],
+  ['update', 'Update Progress'],
   ['manpower', 'Manpower'],
   ['materials', 'Material List'],
 ] as const
@@ -64,12 +65,32 @@ describe('SiteTrackerProject UI', () => {
     expect(screen.queryByLabelText('Project Title')).not.toBeInTheDocument()
   })
 
-  test('allows direct inline percentage editing on Project Progress floors', async () => {
+  test('renders Project Progress strictly read-only with Update progress link preserving query params', async () => {
     render(
-      <MemoryRouter initialEntries={['/projects-progress/chamkarmon/activities?floor=ground']}>
+      <MemoryRouter initialEntries={['/projects-progress/chamkarmon/activities?floor=ground&week=2026-11-29']}>
         <SiteTrackerProject project={PROJECT} view="activities" tabs={TABS} />
       </MemoryRouter>,
     )
+
+    await waitFor(() => expect(screen.getByText('Plastering')).toBeInTheDocument())
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0)
+    expect(screen.queryByLabelText(/accumulate percentage/i)).not.toBeInTheDocument()
+    expect(screen.getByText('Read-only view. Make changes in Update Progress.')).toBeInTheDocument()
+
+    const updateLink = screen.getByRole('link', { name: 'Update progress' })
+    expect(updateLink).toHaveAttribute('href', '/projects-progress/chamkarmon/update?floor=ground&week=2026-11-29')
+  })
+
+  test('allows direct inline percentage editing on Update Progress floors', async () => {
+    render(
+      <MemoryRouter initialEntries={['/projects-progress/chamkarmon/update?floor=ground']}>
+        <SiteTrackerProject project={PROJECT} view="update" tabs={TABS} />
+      </MemoryRouter>,
+    )
+
+    const strip = await screen.findByRole('region', { name: 'Active editing week' })
+    expect(within(strip).getByText(/Updating WK-02 · 6 Dec – 12 Dec/)).toBeInTheDocument()
+    expect(within(strip).queryByText('Past week')).not.toBeInTheDocument()
 
     const input = await screen.findByLabelText('Plastering accumulate percentage')
     fireEvent.change(input, { target: { value: '50' } })
@@ -79,6 +100,39 @@ describe('SiteTrackerProject UI', () => {
     // Ground Floor Masonry Work was 10% (only RC Curb 10%, Plastering blank).
     // With Plastering = 50%, Masonry avg = (10% + 50%)/2 = 30%, Ground Floor = 0.1 * 30% = 3.00%.
     await waitFor(() => expect(screen.getByText('3.00%')).toBeInTheDocument())
+  })
+
+  test('supports Shift+ArrowUp (+5%), Mark 100%, Unfinished only filter, and past-week strip in Update Progress', async () => {
+    render(
+      <MemoryRouter initialEntries={['/projects-progress/chamkarmon/update?floor=ground&week=2026-11-29']}>
+        <SiteTrackerProject project={PROJECT} view="update" tabs={TABS} />
+      </MemoryRouter>,
+    )
+
+    const strip = await screen.findByRole('region', { name: 'Active editing week' })
+    expect(within(strip).getByText(/Updating WK-01 · 29 Nov – 5 Dec/)).toBeInTheDocument()
+    expect(within(strip).getByText('Past week')).toBeInTheDocument()
+
+    const plastering = await screen.findByLabelText('Plastering accumulate percentage')
+    fireEvent.keyDown(plastering, { key: 'ArrowUp', shiftKey: true })
+    await confirmFirstEdit()
+    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('5'))
+
+    // Second Shift+ArrowUp adds another 5% without re-prompting.
+    fireEvent.keyDown(screen.getByLabelText('Plastering accumulate percentage'), { key: 'ArrowUp', shiftKey: true })
+    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('10'))
+
+    // Shift+ArrowDown subtracts 5%.
+    fireEvent.keyDown(screen.getByLabelText('Plastering accumulate percentage'), { key: 'ArrowDown', shiftKey: true })
+    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('5'))
+
+    // Mark 100% check button completes the activity and "Unfinished only" hides it.
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Plastering 100%' }))
+    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('100'))
+    expect(screen.queryByRole('button', { name: 'Mark Plastering 100%' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Unfinished only/i }))
+    await waitFor(() => expect(screen.queryByLabelText('Plastering accumulate percentage')).not.toBeInTheDocument())
   })
 
   test('allows direct headcount editing on Manpower sheet and updates totals', async () => {

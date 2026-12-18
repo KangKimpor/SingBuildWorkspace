@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chamkarmon · Liquid Glass Week Dial (prototype)</title>
+<!--
+  Design reference for the Chamkarmon "Week Dial" (D-161). Opus design lead → ported to React by the workers.
+  Everything here is the visual + motion bar: materials, spring constants, lens, momentum, keyboard, a11y roles.
+-->
+<style>
+  :root {
+    --font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Roboto, sans-serif;
+    --ink: #1d1d1f;
+    --ink-2: rgb(29 29 31 / 0.62);
+    --ink-3: rgb(29 29 31 / 0.4);
+    /* Tone: blue = latest week, amber = a past week (history). Every glass layer reads these. */
+    --t1: #0a84ff; --t2: #5e5ce6; --t3: #64d2ff; --t-text: #0058c7; --t-rgb: 10 132 255;
+  }
+  [data-tone='past'] { --t1: #ff9f0a; --t2: #ff6b3d; --t3: #ffd60a; --t-text: #8a4b00; --t-rgb: 255 159 10; }
+
+  * { box-sizing: border-box; }
+  [hidden]:not(.dial) { display: none !important; }
+  body { margin: 0; font: 14px/1.45 var(--font); color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
+
+  /* ── Fake page so the glass has something to refract ── */
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 32px 80px; }
+  .head { display: flex; align-items: center; gap: 16px; }
+  .tile { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #2f7cf6, #5e5ce6); }
+  .head h1 { margin: 0; font-size: 22px; line-height: 1.15; letter-spacing: -0.02em; }
+  .head p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; }
+  .head .actions { margin-left: auto; display: flex; gap: 10px; align-items: center; position: relative; }
+  .tabs { display: flex; gap: 4px; margin: 20px 0 18px; padding: 3px; background: #f2f2f7; border-radius: 10px; width: max-content; }
+  .tabs a { padding: 6px 14px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: 13px; }
+  .tabs a[aria-current] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+  .filler { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .filler div { height: 92px; border-radius: 14px; background: #f5f5f7; }
+  .filler .c1 { background: linear-gradient(135deg, #e8f1ff, #f4ecff); }
+  .rows { margin-top: 14px; border-radius: 14px; overflow: hidden; border: 1px solid #ececf0; }
+  .rows div { height: 40px; border-top: 1px solid #f0f0f3; display: flex; align-items: center; padding: 0 16px; gap: 12px; }
+  .rows div:nth-child(3n) { background: #1f3b73; color: #fff; font-weight: 600; }
+  .rows i { flex: none; width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #34c759 var(--p), #e9e9ee 0); }
+
+  .btn { height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #f2f2f7; font: 600 13px var(--font); color: var(--ink); }
+
+  /* ════════════════════ Liquid Glass material ════════════════════
+     Five stacked layers. On a white page glass refracts nothing, so each surface carries its own
+     aurora (layer 1) — the thing the material bends and tints. */
+  .lg {
+    position: relative; isolation: isolate; overflow: hidden;
+    border-radius: var(--r, 20px);
+    /* 2 · body: milky, slightly tinted, strongly blurred + saturated */
+    background: linear-gradient(160deg, rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.32));
+    -webkit-backdrop-filter: blur(var(--blur, 22px)) saturate(190%);
+            backdrop-filter: blur(var(--blur, 22px)) saturate(190%);
+    /* 4 · thickness: bright top inner edge, tinted bottom inner edge, coloured contact shadow */
+    box-shadow:
+      inset 0 1px 0.5px rgb(255 255 255 / 0.95),
+      inset 0 -1px 1.5px rgb(var(--t-rgb) / 0.22),
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.5),
+      0 10px 30px -10px rgb(var(--t-rgb) / 0.45),
+      0 2px 6px rgb(0 0 0 / 0.06);
+  }
+  /* 1 · aurora (behind the body, clipped by it) — follows the pointer, never loops on its own */
+  .lg > .aurora {
+    position: absolute; inset: -40%; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(38% 46% at calc(var(--ax, 30%)) calc(var(--ay, 30%)), rgb(var(--t-rgb) / 0.55), transparent 70%),
+      radial-gradient(40% 50% at 78% 72%, color-mix(in srgb, var(--t2) 45%, transparent), transparent 70%),
+      radial-gradient(30% 40% at 18% 86%, color-mix(in srgb, var(--t3) 50%, transparent), transparent 70%);
+    filter: blur(14px);
+    opacity: var(--aurora, 0.55);
+    transition: opacity 300ms ease;
+  }
+  /* 3 · specular rim: a 1.25px gradient ring — bright where light hits (top-left), faint below */
+  .lg::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.25px; pointer-events: none; z-index: 2;
+    background: linear-gradient(150deg, rgb(255 255 255 / 1), rgb(255 255 255 / 0.15) 38%, rgb(255 255 255 / 0.05) 60%, rgb(255 255 255 / 0.7));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+  }
+  /* 5 · pointer sheen: light catching the material where the cursor is (fine pointers only) */
+  .lg::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+    background: radial-gradient(160px circle at var(--mx, 50%) var(--my, -40%), rgb(255 255 255 / 0.55), transparent 62%);
+    mix-blend-mode: soft-light; opacity: 0; transition: opacity 220ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) { .lg:hover::after { opacity: 1; } }
+
+  /* ════════════════════ Trigger: the Week Capsule ════════════════════ */
+  .capsule {
+    --r: 18px; --aurora: 0.5;
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
+    min-width: 270px; padding: 7px 12px 7px 8px; border: 0; cursor: pointer; text-align: left;
+    font: inherit; color: var(--ink);
+    transform-origin: 100% 50%;
+    transition: transform 120ms ease-out;
+  }
+  .capsule:active { transform: scale(0.97); transition-duration: 60ms; }   /* respond on press (§1) */
+  .capsule:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(var(--t-rgb) / 0.35), 0 10px 30px -10px rgb(var(--t-rgb) / .45); }
+  .capsule[aria-expanded='true'] { --aurora: 0.8; }
+  .capsule .eyebrow { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--t-text); }
+  .capsule .flag { height: 17px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 11px; letter-spacing: 0.02em; background: rgb(var(--t-rgb) / 0.18); }
+  .capsule .value { display: block; font-size: 16px; line-height: 21px; font-weight: 650; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .capsule .value .sep { color: var(--ink-3); padding: 0 2px; }
+  .capsule .value .range { font-weight: 500; color: var(--ink-2); }
+  .capsule .chev { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / 0.6); color: var(--t-text); transition: transform 380ms cubic-bezier(.2,.9,.25,1); }
+  .capsule[aria-expanded='true'] .chev { transform: rotate(180deg); }
+  .new-dot { width: 7px; height: 7px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 2px #fff; }
+
+  /* Progress ring (used on capsule + beads) */
+  .ring { --p: 0; --size: 36px; --w: 3.5px; width: var(--size); height: var(--size); border-radius: 50%; flex: none; position: relative;
+    background: conic-gradient(var(--t1) calc(var(--p) * 1%), rgb(var(--t-rgb) / 0.14) 0);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--w) - 0.5px), #000 calc(100% - var(--w)));
+            mask: radial-gradient(farthest-side, transparent calc(100% - var(--w) - 0.5px), #000 calc(100% - var(--w))); }
+  .ring-wrap { position: relative; display: grid; place-items: center; }
+  .ring-wrap b { position: absolute; font-size: 11px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--t-text); }
+
+  /* ════════════════════ The Dial (popover) ════════════════════ */
+  .dial {
+    --r: 28px; --blur: 34px; --aurora: 0.42;
+    position: absolute; top: calc(100% + 12px); right: 0; z-index: 50;
+    width: min(760px, calc(100vw - 32px)); padding: 18px 0 16px;
+    transform-origin: calc(100% - 140px) -12px;  /* anchored to the capsule (§7) */
+    color: var(--ink);
+    background: linear-gradient(165deg, rgb(255 255 255 / 0.72), rgb(248 249 255 / 0.5));
+  }
+  .dial[hidden] { display: block; visibility: hidden; pointer-events: none; }
+  .dial-head { display: flex; align-items: flex-end; gap: 14px; padding: 0 22px 12px; }
+  .dial-head h2 { margin: 0; font-size: 19px; line-height: 1.15; letter-spacing: -0.022em; font-weight: 700; }
+  .dial-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-2); }
+  .legend { margin-left: auto; display: flex; gap: 12px; font-size: 11.5px; color: var(--ink-2); font-weight: 500; }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+
+  /* Rail: beads translate under a fixed centre lens (picker model). Native scroll is off; we own the physics. */
+  .rail-wrap { position: relative; height: 176px; overflow: hidden; touch-action: pan-y; cursor: grab;
+    -webkit-mask: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+            mask: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
+  .rail-wrap.dragging { cursor: grabbing; }
+  .rail:focus { outline: none; }
+  .rail-wrap:has(.rail:focus-visible) .lens { outline: 2.5px solid rgb(var(--t-rgb) / 0.55); outline-offset: 3px; }
+  .rail { position: absolute; top: 22px; left: 0; display: flex; gap: var(--gap); will-change: transform; }
+  .bead {
+    --r: 22px; --blur: 14px; --aurora: 0.28;
+    width: var(--bw); height: 128px; flex: none; padding: 12px 10px 10px; border: 0; font: inherit; color: var(--ink); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+    transform: scale(var(--s, 0.9)); opacity: var(--o, 0.72);
+    transform-origin: 50% 60%;
+  }
+  .bead .wk { font-size: 19px; line-height: 1; font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .bead .dates { font-size: 11.5px; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+  .bead .tag { margin-top: auto; height: 18px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.01em; display: inline-flex; align-items: center; background: rgb(var(--t-rgb) / 0.14); color: var(--t-text); }
+  .bead[aria-selected='true'] .tag { background: var(--t1); color: #fff; }
+  .bead.ghost { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1.5px dashed rgb(52 199 89 / 0.55); color: #1e7d38; justify-content: center; }
+  .bead.ghost::before, .bead.ghost::after, .bead.ghost .aurora { display: none; }
+  .bead.ghost .plus { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgb(52 199 89 / 0.14); font-size: 22px; line-height: 1; }
+  .bead.ghost .wk { font-size: 14px; color: #1e7d38; }
+
+  /* Lens: a droplet of thicker glass sitting over the rail centre. It refracts (Chromium: SVG displacement in
+     backdrop-filter), magnifies, and stretches along the direction of travel (§11 motion stretch). */
+  .lens {
+    --r: 28px; position: absolute; top: 2px; left: 50%; width: calc(var(--bw) + 22px); height: 172px; z-index: 3; pointer-events: none;
+    margin-left: calc((var(--bw) + 22px) / -2);
+    border-radius: var(--r);
+    -webkit-backdrop-filter: saturate(170%) brightness(1.04) contrast(1.04);
+            backdrop-filter: saturate(170%) brightness(1.04) contrast(1.04);
+    box-shadow:
+      inset 0 1.5px 1px rgb(255 255 255 / 0.95),
+      inset 0 -2px 3px rgb(var(--t-rgb) / 0.28),
+      inset 0 0 18px rgb(255 255 255 / 0.35),
+      inset 0 0 0 1px rgb(255 255 255 / 0.55),
+      0 14px 34px -12px rgb(var(--t-rgb) / 0.55),
+      0 0 0 0.5px rgb(0 0 0 / 0.08);
+    transform: scaleX(var(--sx, 1)) scaleY(var(--sy, 1));
+  }
+  .refract .lens { -webkit-backdrop-filter: url(#lg-lens) saturate(170%) brightness(1.04); backdrop-filter: url(#lg-lens) saturate(170%) brightness(1.04); }
+  .lens::before { /* caustic: a light pool at the bottom of the droplet, like real glass focusing light */
+    content: ''; position: absolute; inset: 0; border-radius: inherit;
+    background: radial-gradient(70% 30% at 50% 100%, rgb(255 255 255 / 0.55), transparent 70%),
+                radial-gradient(60% 22% at 50% 0%, rgb(255 255 255 / 0.65), transparent 70%);
+    mix-blend-mode: soft-light;
+  }
+
+  /* Scrubber: one tick per week; drag along it to move the rail 1:1 (fast for long projects) */
+  .scrub { position: relative; height: 30px; margin: 4px 22px 0; cursor: pointer; touch-action: none; }
+  .scrub .track { position: absolute; left: 0; right: 0; top: 14px; height: 2px; border-radius: 2px; background: rgb(0 0 0 / 0.08); }
+  .scrub .fill { position: absolute; left: 0; top: 14px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--t3), var(--t1)); }
+  .scrub .tick { position: absolute; top: 10px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: rgb(0 0 0 / 0.16); }
+  .scrub .knob { position: absolute; top: 6px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #fff;
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 3px 8px rgb(var(--t-rgb) / 0.45), inset 0 -1px 2px rgb(var(--t-rgb) / 0.3); }
+
+  /* Focus strip: what the lens is over, and the one commit button */
+  .focus { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; margin: 10px 16px 0; padding: 12px 14px 12px 16px; border-radius: 18px; background: rgb(255 255 255 / 0.55); box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.06); }
+  .focus h3 { margin: 0; font-size: 15px; letter-spacing: -0.015em; }
+  .focus .stats { display: flex; gap: 18px; margin-top: 4px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .focus .stats b { color: var(--ink); font-weight: 650; }
+  .go { height: 38px; padding: 0 18px; border-radius: 999px; border: 0; font: 650 13.5px var(--font); color: #fff; cursor: pointer;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--t1) 88%, #fff), var(--t1));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 6px 16px -6px rgb(var(--t-rgb) / 0.7); transition: transform 100ms ease-out; }
+  .go:active { transform: scale(0.96); }
+  .go[disabled] { background: rgb(0 0 0 / 0.06); color: var(--ink-3); box-shadow: none; cursor: default; }
+  .hint { padding: 10px 22px 0; font-size: 11.5px; color: var(--ink-3); display: flex; gap: 14px; }
+  kbd { font: 600 11px var(--font); padding: 1px 5px; border-radius: 4px; background: rgb(0 0 0 / 0.06); color: var(--ink-2); }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .lg, .dial, .lens { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: #fff; }
+    .lg > .aurora { display: none; }
+  }
+  @media (prefers-contrast: more) { .lg { box-shadow: 0 0 0 1.5px var(--t-text); } }
+</style>
+</head>
+<body>
+<!-- Lens refraction map is generated at runtime into #lg-lens-map (convex droplet: edges bend inward). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="lg-lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feImage id="lg-lens-map" result="map" preserveAspectRatio="none" />
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="38" xChannelSelector="R" yChannelSelector="G" />
+  </filter>
+</svg>
+
+<div class="page">
+  <header class="head">
+    <div class="tile"></div>
+    <div>
+      <h1>Chamkarmon – Mixed Use Building</h1>
+      <p id="subtitle">WK-12 · 14 Feb – 20 Feb · Direct editing</p>
+    </div>
+    <div class="actions">
+      <button class="btn">Export to workbook</button>
+      <button id="capsule" class="lg capsule" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="dial-rail" aria-label="Select reporting week">
+        <span class="aurora" aria-hidden="true"></span>
+        <span class="ring-wrap" aria-hidden="true"><span class="ring" id="cap-ring" style="--size:34px"></span><b id="cap-pct"></b></span>
+        <span>
+          <span class="eyebrow">Editing week <span class="flag" id="cap-flag" hidden>Past week</span><span class="new-dot" id="cap-new" title="A newer calendar week can be started" hidden></span></span>
+          <span class="value" id="cap-value"></span>
+        </span>
+        <span class="chev" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </button>
+
+      <section id="dial" class="lg dial" hidden aria-label="Choose reporting week">
+        <span class="aurora" aria-hidden="true"></span>
+        <div class="dial-head">
+          <div>
+            <h2>Reporting weeks</h2>
+            <p>Every change you make saves to the week you choose here.</p>
+          </div>
+          <div class="legend" aria-hidden="true">
+            <span><i style="background:#0a84ff"></i>Latest</span>
+            <span><i style="background:#ff9f0a"></i>Past</span>
+            <span><i style="background:#34c759"></i>Start next</span>
+          </div>
+        </div>
+        <div class="rail-wrap" id="rail-wrap">
+          <div class="rail" id="dial-rail" role="listbox" aria-label="Reporting weeks" tabindex="0"></div>
+          <div class="lens" id="lens" aria-hidden="true"></div>
+        </div>
+        <div class="scrub" id="scrub" aria-hidden="true"><div class="track"></div><div class="fill" id="scrub-fill"></div><div class="knob" id="knob"></div></div>
+        <div class="focus" aria-live="polite">
+          <div>
+            <h3 id="focus-title"></h3>
+            <div class="stats" id="focus-stats"></div>
+          </div>
+          <button class="go" id="go" type="button"></button>
+        </div>
+        <div class="hint" aria-hidden="true"><span><kbd>←</kbd> <kbd>→</kbd> move</span><span><kbd>Enter</kbd> choose</span><span><kbd>Esc</kbd> close</span><span>Drag or flick the rail</span></div>
+      </section>
+    </div>
+  </header>
+
+  <nav class="tabs"><a href="#" aria-current="page">Overview</a><a href="#">Project Progress</a><a href="#">Update Progress</a><a href="#">Manpower</a><a href="#">Material List</a></nav>
+  <div class="filler"><div class="c1"></div><div></div><div></div><div></div></div>
+  <div class="rows">
+    <div><i style="--p:62%"></i>Ground Floor · Brick wall</div><div><i style="--p:30%"></i>Ceiling framing</div><div>FIRST FLOOR</div>
+    <div><i style="--p:12%"></i>Conduit</div><div><i style="--p:80%"></i>Screed</div><div>SECOND FLOOR</div><div><i style="--p:5%"></i>Tiling</div>
+  </div>
+</div>
+
+<script>
+/* ───────── Data (real app: sortWeeks(weeks) + calcOverall per week) ───────── */
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+const start0 = new Date(2026, 10, 29)
+const weeks = Array.from({ length: 12 }, (_, i) => {
+  const s = new Date(start0); s.setDate(s.getDate() + i * 7)
+  const e = new Date(s); e.setDate(e.getDate() + 6)
+  const f = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}`
+  const actual = Math.min(1, 0.012 * (i + 1) ** 1.35)
+  return { id: s.toISOString().slice(0, 10), no: i + 1, reportNo: `WK-${String(i + 1).padStart(2, '0')}`, range: `${f(s)} – ${f(e)}`,
+           actual, planned: actual + (i % 3 === 0 ? 0.008 : -0.004), manDays: 120 + ((i * 37) % 60) }
+})
+const NEXT = { id: 'next', reportNo: 'WK-13', range: '21 Feb – 27 Feb', ghost: true }
+const items = [...weeks, NEXT]
+let active = weeks.length - 1              // the week edits save to
+const latest = weeks.length - 1
+const pct = (v) => `${(v * 100).toFixed(2)}%`
+
+/* ───────── Springs: Apple's damping + response (§4). Interruptible; always start from the live value. ───────── */
+class Spring {
+  constructor(value, { damping = 1, response = 0.4 } = {}) { this.x = value; this.v = 0; this.target = value; this.set(damping, response) }
+  set(damping, response) { this.k = (2 * Math.PI / response) ** 2; this.c = 4 * Math.PI * damping / response }
+  step(dt) { // semi-implicit Euler, sub-stepped for stability
+    const n = Math.ceil(dt / (1 / 240)); const h = dt / n
+    for (let i = 0; i < n; i++) { const a = -this.k * (this.x - this.target) - this.c * this.v; this.v += a * h; this.x += this.v * h }
+  }
+  get settled() { return Math.abs(this.x - this.target) < 0.05 && Math.abs(this.v) < 0.5 }
+}
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const project = (v, d = 0.998) => (v / 1000) * d / (1 - d)                                     // §6 Apple projection
+const rubber = (o, dim, c = 0.55) => (o * dim * c) / (dim + c * Math.abs(o))                    // §9
+
+/* ───────── Build DOM ───────── */
+const $ = (id) => document.getElementById(id)
+const capsule = $('capsule'), dial = $('dial'), rail = $('dial-rail'), wrap = $('rail-wrap'), lens = $('lens')
+const BW = 104, GAP = 14, PITCH = BW + GAP
+dial.style.setProperty('--bw', BW + 'px'); dial.style.setProperty('--gap', GAP + 'px')
+
+rail.innerHTML = items.map((w, i) => w.ghost
+  ? `<button class="bead ghost" role="option" id="opt-${i}" aria-selected="false" data-i="${i}" type="button">
+       <span class="plus" aria-hidden="true">+</span><span class="wk">Start ${w.reportNo}</span><span class="dates">${w.range}</span></button>`
+  : `<button class="lg bead" role="option" id="opt-${i}" data-i="${i}" type="button" data-tone="${i === latest ? '' : 'past'}" aria-selected="${i === active}" aria-label="${w.reportNo} · ${w.range} · ${pct(w.actual)} actual">
+       <span class="aurora" aria-hidden="true"></span>
+       <span class="wk">${w.reportNo}</span><span class="dates">${w.range}</span>
+       <span class="ring-wrap"><span class="ring" style="--p:${(w.actual * 100).toFixed(1)}"></span><b>${(w.actual * 100).toFixed(1)}</b></span>
+       <span class="tag">${i === active ? 'Editing' : i === latest ? 'Latest' : 'Past'}</span></button>`).join('')
+const beads = [...rail.children]
+
+function paintCapsule() {
+  const w = weeks[active]
+  capsule.dataset.tone = active === latest ? '' : 'past'
+  $('cap-value').innerHTML = `${w.reportNo}<span class="sep"> · </span><span class="range">${w.range}</span>`
+  $('cap-flag').hidden = active === latest
+  $('cap-new').hidden = false // demo: a newer calendar week exists
+  $('cap-ring').style.setProperty('--p', (w.actual * 100).toFixed(1)); $('cap-pct').textContent = Math.round(w.actual * 100)
+  $('subtitle').textContent = `${w.reportNo} · ${w.range} · Direct editing`
+  beads.forEach((b, i) => { if (!items[i].ghost) { b.setAttribute('aria-selected', i === active); b.querySelector('.tag').textContent = i === active ? 'Editing' : i === latest ? 'Latest' : 'Past' } })
+}
+
+/* ───────── Rail physics ───────── */
+const railX = new Spring(0, { damping: 1, response: 0.38 })
+const lensSX = new Spring(1, { damping: 0.7, response: 0.25 })
+const center = () => wrap.clientWidth / 2
+const xFor = (i) => center() - (i * PITCH + BW / 2)
+const minX = () => xFor(items.length - 1), maxX = () => xFor(0)
+const indexAt = (x) => Math.max(0, Math.min(items.length - 1, Math.round((center() - BW / 2 - x) / PITCH)))
+let focusIdx = active, dragging = false, raf = 0, last = 0
+
+function render() {
+  const x = railX.x
+  rail.style.transform = `translate3d(${x}px,0,0)`
+  const c = center()
+  beads.forEach((b, i) => { // proximity to the lens drives scale/opacity continuously (no discrete jumps)
+    const d = Math.abs(i * PITCH + BW / 2 + x - c) / PITCH
+    const t = Math.max(0, 1 - d)
+    b.style.setProperty('--s', (0.86 + 0.2 * t).toFixed(4))
+    b.style.setProperty('--o', (0.55 + 0.45 * Math.max(t, 1 - Math.min(d, 2) / 2)).toFixed(3))
+  })
+  const stretch = Math.min(Math.abs(railX.v) / 5000, 0.14)                     // motion stretch encodes speed
+  lensSX.target = 1 + stretch
+  lens.style.setProperty('--sx', lensSX.x.toFixed(4)); lens.style.setProperty('--sy', (1 - (lensSX.x - 1) * 0.45).toFixed(4))
+  lens.dataset.tone = items[indexAt(x)]?.ghost ? '' : indexAt(x) === latest ? '' : 'past'
+  dial.dataset.tone = lens.dataset.tone
+  // scrubber
+  const n = items.length - 1, f = Math.max(0, Math.min(1, (maxX() - x) / (maxX() - minX())))
+  $('knob').style.left = (f * 100) + '%'; $('scrub-fill').style.width = (f * 100) + '%'
+  const idx = indexAt(x); if (idx !== focusIdx) { focusIdx = idx; paintFocus() }
+}
+function loop(t) {
+  const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t
+  if (!dragging) railX.step(dt)
+  lensSX.step(dt)
+  render()
+  if (dragging || !railX.settled || !lensSX.settled) raf = requestAnimationFrame(loop)
+  else { raf = 0; last = 0 }
+}
+const kick = () => { if (!raf) raf = requestAnimationFrame(loop) }
+function glideTo(i, velocity = railX.v) {
+  i = Math.max(0, Math.min(items.length - 1, i))
+  railX.target = xFor(i); railX.v = velocity                                  // velocity handoff (§5)
+  if (reduced) { railX.x = railX.target; railX.v = 0 }
+  kick()
+}
+
+/* Ticks */
+$('scrub').insertAdjacentHTML('beforeend', items.map((_, i) => `<span class="tick" style="left:${(i / (items.length - 1)) * 100}%"></span>`).join(''))
+
+/* ───────── Focus strip ───────── */
+function paintFocus() {
+  const w = items[focusIdx]
+  rail.setAttribute('aria-activedescendant', `opt-${focusIdx}`)
+  if (w.ghost) {
+    $('focus-title').textContent = `Start ${w.reportNo} · ${w.range}`
+    $('focus-stats').innerHTML = `<span>Carries forward every percentage from <b>${weeks[latest].reportNo}</b></span>`
+    $('go').textContent = `Start ${w.reportNo}`; $('go').disabled = false
+  } else {
+    $('focus-title').textContent = `${w.reportNo} · ${w.range}`
+    $('focus-stats').innerHTML = `<span>Actual <b>${pct(w.actual)}</b></span><span>Plan <b>${pct(w.planned)}</b></span><span>Manpower <b>${w.manDays}</b> man-days</span>`
+    $('go').textContent = focusIdx === active ? 'Editing this week' : `Edit ${w.reportNo}`; $('go').disabled = focusIdx === active
+  }
+  if (navigator.vibrate && dragging) navigator.vibrate(4)
+}
+
+/* ───────── Drag + flick with momentum projection ───────── */
+let hist = [], grabX = 0, startX = 0, moved = false
+wrap.addEventListener('pointerdown', (e) => {
+  wrap.setPointerCapture(e.pointerId); dragging = true; moved = false
+  grabX = e.clientX; startX = railX.x; railX.v = 0; hist = [{ x: e.clientX, t: e.timeStamp }]
+  wrap.classList.add('dragging'); kick()
+})
+wrap.addEventListener('pointermove', (e) => {
+  if (!dragging) return
+  const dx = e.clientX - grabX; if (Math.abs(dx) > 6) moved = true          // hysteresis before committing to a drag
+  let x = startX + dx
+  if (x > maxX()) x = maxX() + rubber(x - maxX(), wrap.clientWidth)          // soft edges
+  if (x < minX()) x = minX() - rubber(minX() - x, wrap.clientWidth)
+  railX.x = x; railX.target = x
+  hist.push({ x: e.clientX, t: e.timeStamp }); if (hist.length > 6) hist.shift()
+  const a = hist[0], b = hist.at(-1); railX.v = b.t > a.t ? ((b.x - a.x) / (b.t - a.t)) * 1000 : 0
+})
+function release(e) {
+  if (!dragging) return
+  dragging = false; wrap.classList.remove('dragging')
+  if (!moved) { const b = e.target.closest('.bead'); if (b) choose(+b.dataset.i); else glideTo(indexAt(railX.x), 0); return }
+  const v = railX.v
+  glideTo(indexAt(railX.x + project(v)), v)                                   // land where the flick was going
+}
+wrap.addEventListener('pointerup', release); wrap.addEventListener('pointercancel', release)
+
+/* Scrubber: 1:1 */
+const scrub = $('scrub')
+scrub.addEventListener('pointerdown', (e) => { scrub.setPointerCapture(e.pointerId); scrubTo(e) ; scrub.onpointermove = scrubTo })
+scrub.addEventListener('pointerup', () => { scrub.onpointermove = null; glideTo(indexAt(railX.x), 0) })
+function scrubTo(e) {
+  const r = scrub.getBoundingClientRect(); const f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
+  railX.target = maxX() - f * (maxX() - minX()); railX.v = 0; kick()
+}
+
+/* ───────── Open / close: materialize (blur + scale + opacity together, §12) ───────── */
+const openS = new Spring(0, { damping: 1, response: 0.34 })
+let openRaf = 0, isOpen = false
+function animateOpen(to) {
+  openS.target = to; if (reduced) { openS.x = to; openS.v = 0 }
+  dial.hidden = false
+  let lt = 0
+  cancelAnimationFrame(openRaf)
+  const tick = (t) => {
+    const dt = Math.min(0.05, (t - (lt || t)) / 1000); lt = t
+    openS.step(dt)
+    const p = Math.max(0, Math.min(1.02, openS.x))
+    dial.style.opacity = Math.min(1, p * 1.4)
+    dial.style.transform = reduced ? '' : `translateY(${(1 - p) * -10}px) scale(${0.92 + 0.08 * p})`
+    dial.style.filter = reduced ? '' : `blur(${(1 - Math.min(1, p)) * 8}px)`
+    if (!openS.settled) openRaf = requestAnimationFrame(tick)
+    else { dial.style.filter = ''; if (to === 0) dial.hidden = true }
+  }
+  openRaf = requestAnimationFrame(tick)
+}
+function open() {
+  if (isOpen) return; isOpen = true
+  capsule.setAttribute('aria-expanded', 'true')
+  railX.x = railX.target = xFor(active); railX.v = 0; focusIdx = -1
+  animateOpen(1); render(); kick(); rail.focus({ preventScroll: true })
+}
+function close(refocus = true) {
+  if (!isOpen) return; isOpen = false
+  capsule.setAttribute('aria-expanded', 'false'); animateOpen(0)
+  if (refocus) capsule.focus({ preventScroll: true })
+}
+capsule.addEventListener('click', () => (isOpen ? close() : open()))
+document.addEventListener('pointerdown', (e) => { if (isOpen && !dial.contains(e.target) && !capsule.contains(e.target)) close(false) })
+
+/* Choosing = commit. In the app this opens the existing SwitchWeekDialog safeguard. */
+function choose(i) {
+  glideTo(i, railX.v)
+  const w = items[i]
+  if (w.ghost) { alert(`Start ${w.reportNo} (app: startWeek(nextWeekStart))`); return }
+  if (i === active) { close(); return }
+  setTimeout(() => {                                                          // let the lens land first (prototype only)
+    close()
+    if (confirm(`Switch to ${w.reportNo} · ${w.range}?\n\nAll edits will apply to the selected week — not to today's date.`)) { active = i; paintCapsule() }
+  }, reduced ? 0 : 220)
+}
+$('go').addEventListener('click', () => choose(focusIdx))
+
+/* Keyboard (listbox semantics) */
+rail.addEventListener('keydown', (e) => {
+  const k = e.key
+  if (k === 'ArrowRight' || k === 'ArrowDown') { e.preventDefault(); glideTo(focusIdx + 1, 0) }
+  else if (k === 'ArrowLeft' || k === 'ArrowUp') { e.preventDefault(); glideTo(focusIdx - 1, 0) }
+  else if (k === 'Home') { e.preventDefault(); glideTo(0, 0) }
+  else if (k === 'End') { e.preventDefault(); glideTo(items.length - 1, 0) }
+  else if (k === 'Enter' || k === ' ') { e.preventDefault(); choose(focusIdx) }
+  else if (k === 'Escape') { e.preventDefault(); close() }
+})
+capsule.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !isOpen) { e.preventDefault(); open() } })
+
+/* Pointer-reactive aurora + sheen (fine pointers; rAF-throttled) */
+document.querySelectorAll('.lg').forEach((el) => {
+  let f = 0
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return
+    cancelAnimationFrame(f); f = requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
+      el.style.setProperty('--mx', x + 'px'); el.style.setProperty('--my', y + 'px')
+      el.style.setProperty('--ax', 40 + (x / r.width) * 40 + '%'); el.style.setProperty('--ay', 40 + (y / r.height) * 40 + '%')
+    })
+  })
+})
+
+/* ───────── Lens refraction map (Chromium only; elsewhere the lens magnifies via bead scale) ───────── */
+;(function buildLensMap() {
+  const chromium = !!navigator.userAgentData?.brands?.some((b) => /Chromium/.test(b.brand))
+  if (!chromium || reduced) return
+  const w = BW + 22, h = 172, c = document.createElement('canvas'); c.width = w; c.height = h
+  const ctx = c.getContext('2d'), img = ctx.createImageData(w, h), R = 28
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    // distance to the rounded-rect edge → bend strength rises steeply only in the outer rim (squircle bezel)
+    const qx = Math.max(Math.abs(x - w / 2) - (w / 2 - R), 0), qy = Math.max(Math.abs(y - h / 2) - (h / 2 - R), 0)
+    const inside = Math.min(w / 2 - Math.abs(x - w / 2), h / 2 - Math.abs(y - h / 2))
+    const edge = Math.max(0, 1 - Math.min(inside, R - Math.hypot(qx, qy) + R) / 16)
+    const k = edge ** 2.2
+    const nx = (x - w / 2) / (w / 2), ny = (y - h / 2) / (h / 2)
+    const i = (y * w + x) * 4
+    img.data[i] = 128 - nx * k * 127; img.data[i + 1] = 128 - ny * k * 127; img.data[i + 2] = 128; img.data[i + 3] = 255
+  }
+  ctx.putImageData(img, 0, 0)
+  const m = document.getElementById('lg-lens-map')
+  m.setAttribute('href', c.toDataURL()); m.setAttribute('width', w); m.setAttribute('height', h)
+  document.documentElement.classList.add('refract')
+})()
+
+paintCapsule()
+if (location.hash === '#open') open()
+addEventListener('resize', () => { if (isOpen) glideTo(focusIdx, 0) })
+</script>
+</body>
+</html>
