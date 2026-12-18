@@ -101,35 +101,55 @@ if (flag('e2e') || only?.includes('e2e')) {
     cmd: `corepack pnpm exec playwright test --project=chromium --workers=1 ${specs}`.trim(),
     env: { PLAYWRIGHT_SKIP_BUILD: '1' },
     needs: 'build',
+    // Once, a run exited after 1 s without printing anything; no test ran, so a second try is safe.
+    retryIf: (out) => !out.trim(),
     summarize: (out) => {
       const counts = ['passed', 'failed', 'flaky', 'skipped', 'did not run']
         .map((k) => { const n = pick(out, new RegExp(`\\n\\s+(\\d+) ${k}`)); return n ? `${n} ${k}` : null })
         .filter(Boolean)
       const failed = [...out.matchAll(/^\s*(?:✘|x)\s+\d+\s+(.+?)(?:\s+\(\d|\n)/gm)].map((m) => m[1].trim())
-      let line = counts.join(' · ') || 'see log'
+      let line = counts.join(' · ') || pick(out, /^\s*(Error: .+)$/m) || 'see log'
       if (failed.length) line += `\n  failing: ${[...new Set(failed)].slice(0, 10).join('\n           ')}`
       return line
     },
   })
 }
 
-function run(step) {
+function exec(step) {
   return new Promise((resolve) => {
-    step.before?.()
-    const started = Date.now()
     const child = spawn(step.cmd, { shell: true, env: { ...process.env, FORCE_COLOR: '0', ...step.env } })
     let out = ''
+    let spawnError = ''
     child.stdout.on('data', (d) => { out += d })
     child.stderr.on('data', (d) => { out += d })
-    child.on('close', (code) => {
-      const text = stripAnsi(out)
-      writeFileSync(join(OUT, `${step.id}.log`), text)
-      let detail
-      let ok = code === 0
-      try { detail = step.summarize(text) } catch (err) { ok = false; detail = String(err.message ?? err) }
-      resolve({ id: step.id, label: step.label, ok, code, seconds: (Date.now() - started) / 1000, detail })
-    })
+    child.on('error', (err) => { spawnError = String(err.message ?? err) })
+    child.on('close', (code, signal) => resolve({ text: stripAnsi(out), code, signal, spawnError }))
   })
+}
+
+/** How the process ended, for the log footer and for a step that printed nothing. */
+const ending = ({ code, signal, spawnError }) =>
+  [spawnError && `spawn error: ${spawnError}`, `exit code ${code ?? 'none'}`, signal && `signal ${signal}`].filter(Boolean).join(', ')
+
+async function run(step) {
+  step.before?.()
+  const started = Date.now()
+  let r = await exec(step)
+  const log = [`$ ${step.cmd}`, '']
+  let retried = ''
+  if (r.code !== 0 && step.retryIf?.(r.text)) {
+    retried = `retried once: first attempt printed nothing (${ending(r)})`
+    log.push(r.text, `[verify] ${retried}`, '')
+    r = await exec(step)
+  }
+  log.push(r.text, `[verify] ${ending(r)}`)
+  writeFileSync(join(OUT, `${step.id}.log`), log.join('\n'))
+  let detail
+  let ok = r.code === 0 && !r.spawnError
+  try { detail = step.summarize(r.text) } catch (err) { ok = false; detail = String(err.message ?? err) }
+  if (!ok && !r.text.trim()) detail = `printed nothing (${ending(r)})`
+  if (retried) detail += `\n  ${retried}`
+  return { id: step.id, label: step.label, ok, code: r.code, signal: r.signal ?? undefined, retried: Boolean(retried), seconds: (Date.now() - started) / 1000, detail }
 }
 
 const results = []
