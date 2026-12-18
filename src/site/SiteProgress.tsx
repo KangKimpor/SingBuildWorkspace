@@ -485,21 +485,36 @@ export function SiteProgress({
           role="region"
           aria-label="Active editing week"
         >
+          <span className="site-update-strip-icon" aria-hidden="true">
+            <SquarePen size={15} strokeWidth={2.1} />
+          </span>
           <div className="site-update-strip-main">
-            <span className="site-update-strip-dot" aria-hidden="true" />
-            <strong className="site-update-strip-week">
-              Updating {week.reportNo} · {activeWeekRange}
-            </strong>
-            {isPastWeek && (
-              <span className="site-update-strip-flag">Past week</span>
-            )}
-          </div>
-          <div className="site-update-strip-meta">
-            <span className="site-update-strip-count">
-              {selectedFloor.changedCount} changed on {selectedFloor.sheetName}
+            <div className="site-update-strip-title">
+              <strong className="site-update-strip-week">
+                Updating {week.reportNo} · {activeWeekRange}
+              </strong>
+              {isPastWeek && (
+                <span className="site-update-strip-flag">Past week</span>
+              )}
+            </div>
+            <span className="site-update-strip-sub">
+              {isPastWeek
+                ? 'Edits save to this past week, not the latest one.'
+                : 'Every edit on this page saves to this week.'}
             </span>
-            <span className="site-update-strip-hint" aria-hidden="true">
-              Shift+↑/↓ ±5% · Enter next
+          </div>
+          <div className="site-update-strip-stat" aria-label={`${selectedFloor.changedCount} changed on ${selectedFloor.sheetName}`}>
+            <strong>{selectedFloor.changedCount}</strong>
+            <span>changed on {selectedFloor.sheetName}</span>
+          </div>
+          <div className="site-update-strip-keys" aria-hidden="true">
+            <span className="site-update-key-group">
+              <kbd>⇧</kbd><kbd>↑</kbd><kbd>↓</kbd>
+              <span>±5%</span>
+            </span>
+            <span className="site-update-key-group">
+              <kbd>↵</kbd>
+              <span>Next</span>
             </span>
           </div>
         </div>

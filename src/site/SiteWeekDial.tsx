@@ -1,6 +1,7 @@
 import './siteWeekDial.css'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { Trash2 } from '@/components/icons'
 import { percent } from '@/nbc/format'
 import { weekLabel } from '@/nbc/submissions'
 import { calcManpower, calcOverall } from './calc'
@@ -108,6 +109,7 @@ export interface SiteWeekDialProps {
   phone: boolean
   onChoose: (weekStart: string) => void
   onStartNextWeek: () => void
+  onDelete: (weekStart: string) => void
 }
 
 export function SiteWeekDial({
@@ -121,6 +123,7 @@ export function SiteWeekDial({
   phone,
   onChoose,
   onStartNextWeek,
+  onDelete,
 }: SiteWeekDialProps) {
   const uid = useId()
   const listboxId = `swd-rail-${uid}`
@@ -713,7 +716,7 @@ export function SiteWeekDial({
 
   const focusedItem = items[focusIdx] ?? items[activeIndex] ?? items[0]
   const latestReportNo = weeks[latestIndex]?.reportNo ?? activeWeek.reportNo
-  const capsulePct = Math.round(activeActual * 100)
+  const canDeleteWeek = weeks.length > 1
   const dialTone = focusedItem && focusedItem.kind === 'week' && !focusedItem.isLatest ? 'past' : undefined
 
   return (
@@ -728,7 +731,7 @@ export function SiteWeekDial({
         </svg>
       )}
 
-      {/* Trigger: Liquid Glass Week Capsule */}
+      {/* Trigger: single-line Liquid Glass Week Capsule */}
       <button
         ref={capsuleRef}
         type="button"
@@ -739,39 +742,37 @@ export function SiteWeekDial({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
+        title={`${activeWeek.reportNo} · ${activeRange} · ${percent(activeActual)} actual`}
         onClick={() => (open ? closeDial(true) : openDial())}
         onKeyDown={handleCapsuleKeyDown}
         onPointerMove={handleGlassPointerMove}
       >
         <span className="swd-aurora" aria-hidden="true" />
+        <span className="sr-only">Editing week</span>
         <span className="swd-ring-wrap" aria-hidden="true">
           <span
             className="swd-ring"
-            style={{ '--p': (activeActual * 100).toFixed(1), '--size': '34px' } as CSSProperties}
+            style={{ '--p': (activeActual * 100).toFixed(1), '--size': '22px', '--w': '2.5px' } as CSSProperties}
           />
-          <b>{capsulePct}</b>
         </span>
-        <span className="swd-capsule-body">
-          <span className="swd-eyebrow">
-            <span>Editing week</span>
-            {isPastWeek && <span className="swd-flag">Past week</span>}
-            {hasNewerCalendarWeek && (
-              <span className="swd-new-dot" title="A newer calendar week can be started" />
-            )}
-          </span>
-          <span className="swd-value">
-            {activeWeek.reportNo}
+        <span className="swd-value">
+          <span className="swd-wk-code">{activeWeek.reportNo}</span>
+          <span className="swd-range">
             <span className="swd-sep"> · </span>
-            <span className="swd-range">{activeRange}</span>
+            {activeRange}
           </span>
         </span>
+        {isPastWeek && <span className="swd-flag">Past week</span>}
+        {hasNewerCalendarWeek && (
+          <span className="swd-new-dot" title="A newer calendar week can be started" />
+        )}
         <span className="swd-chev" aria-hidden="true">
-          <svg width="12" height="12" viewBox="0 0 12 12">
+          <svg width="16" height="16" viewBox="0 0 16 16">
             <path
-              d="M2.5 4.5 6 8l3.5-3.5"
+              d="M4 6l4 4 4-4"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.8"
+              strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -951,18 +952,35 @@ export function SiteWeekDial({
                   )}
                 </div>
               </div>
-              <button
-                type="button"
-                className="swd-go"
-                disabled={focusedItem.kind === 'ghost' ? startingWeek : focusedItem.isActive}
-                onClick={() => chooseItem(focusIdx)}
-              >
-                {focusedItem.kind === 'ghost'
-                  ? `Start ${focusedItem.reportNo}`
-                  : focusedItem.isActive
-                    ? 'Editing this week'
-                    : `Edit ${focusedItem.reportNo}`}
-              </button>
+              <div className="swd-focus-actions">
+                {focusedItem.kind === 'week' && (
+                  <button
+                    type="button"
+                    className="swd-del"
+                    disabled={!canDeleteWeek}
+                    title={canDeleteWeek ? undefined : 'At least one reporting week must remain'}
+                    onClick={() => {
+                      closeDial(true)
+                      onDelete(focusedItem.weekStart)
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    Delete {focusedItem.reportNo}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="swd-go"
+                  disabled={focusedItem.kind === 'ghost' ? startingWeek : focusedItem.isActive}
+                  onClick={() => chooseItem(focusIdx)}
+                >
+                  {focusedItem.kind === 'ghost'
+                    ? `Start ${focusedItem.reportNo}`
+                    : focusedItem.isActive
+                      ? 'Editing this week'
+                      : `Edit ${focusedItem.reportNo}`}
+                </button>
+              </div>
             </div>
           )}
 

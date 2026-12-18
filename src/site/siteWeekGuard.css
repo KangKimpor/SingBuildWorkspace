@@ -43,6 +43,14 @@ html .site-week-dialog.swg-lg[data-tone='past'][role='dialog'] {
   --swg-t-rgb: 255 159 10;
 }
 
+html .site-week-dialog.swg-lg[data-tone='danger'][role='dialog'] {
+  --swg-t1: #ff3b30;
+  --swg-t2: #ff2d55;
+  --swg-t3: #ff6961;
+  --swg-t-text: #c21822;
+  --swg-t-rgb: 255 59 48;
+}
+
 /* 1 · clipped aurora behind the modal body */
 .site-week-dialog .swg-aurora-clip {
   position: absolute;
@@ -315,6 +323,57 @@ html .site-week-dialog .swg-close:active {
   flex: none;
 }
 
+/* ── DeleteWeekDialog typed confirmation input ── */
+.site-week-dialog .swg-confirm-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.site-week-dialog .swg-confirm-label {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--swg-ink-2);
+}
+
+.site-week-dialog .swg-confirm-label strong {
+  display: inline;
+  color: var(--swg-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+html .site-week-dialog .swg-confirm-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgb(0 0 0 / 0.14);
+  background: rgb(255 255 255 / 0.78);
+  color: var(--swg-ink);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.04);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+html .site-week-dialog .swg-confirm-input::placeholder {
+  color: rgb(29 29 31 / 0.36);
+  font-weight: 500;
+}
+
+html .site-week-dialog .swg-confirm-input:focus {
+  outline: none;
+  border-color: var(--swg-t1);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(var(--swg-t-rgb) / 0.28);
+}
+
 /* ── Footer actions ── */
 .site-week-dialog .report-actions {
   margin-top: 18px;
@@ -366,6 +425,13 @@ html .site-week-dialog .swg-primary:active:not(:disabled) {
   transform: scale(0.97);
 }
 
+html .site-week-dialog .swg-primary:disabled {
+  background: rgb(0 0 0 / 0.08);
+  color: rgb(29 29 31 / 0.36);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 html .site-week-dialog .swg-primary:focus-visible,
 html .site-week-dialog .swg-cancel:focus-visible {
   outline: none;
@@ -394,7 +460,8 @@ html .site-week-dialog .swg-cancel:focus-visible {
   html .site-week-dialog.swg-lg::after,
   html .site-week-dialog .swg-close,
   html .site-week-dialog .swg-cancel,
-  html .site-week-dialog .swg-primary {
+  html .site-week-dialog .swg-primary,
+  html .site-week-dialog .swg-confirm-input {
     transition: none !important;
     transform: none !important;
   }
@@ -406,7 +473,8 @@ html .site-week-dialog .swg-cancel:focus-visible {
     backdrop-filter: none !important;
   }
   html .site-week-dialog.swg-lg[role='dialog'],
-  .site-week-dialog .swg-card {
+  .site-week-dialog .swg-card,
+  html .site-week-dialog .swg-confirm-input {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: #fff !important;
@@ -435,7 +503,8 @@ html .site-week-dialog .swg-cancel:focus-visible {
   .site-week-dialog .site-week-warning,
   .site-week-compare-arrow,
   html .site-week-dialog .swg-cancel,
-  html .site-week-dialog .swg-close {
+  html .site-week-dialog .swg-close,
+  html .site-week-dialog .swg-confirm-input {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: Canvas !important;
@@ -450,10 +519,16 @@ html .site-week-dialog .swg-cancel:focus-visible {
   .site-week-dialog .swg-card::before {
     display: none !important;
   }
-  html .site-week-dialog .swg-primary {
+  html .site-week-dialog .swg-primary:not(:disabled) {
     background: Highlight !important;
     color: HighlightText !important;
     box-shadow: none !important;
     border: 1px solid Highlight !important;
+  }
+  html .site-week-dialog .swg-primary:disabled {
+    background: Canvas !important;
+    color: GrayText !important;
+    box-shadow: none !important;
+    border: 1px solid GrayText !important;
   }
 }

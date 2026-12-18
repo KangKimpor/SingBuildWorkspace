@@ -1,6 +1,7 @@
-/* Manpower sheet refinements: sortable trade rows, chip-style day cells, today/weekend column tints,
-   sticky first columns on narrow screens. Loaded after siteTelegram.css so these rules refine
-   site.css without editing it. Scoped to .site-mp-* inside the Manpower view. */
+/* Manpower sheet refinements: Excel-style day grid selection, sortable trade rows,
+   chip-style day cells, today/weekend column tints, sticky first columns on narrow screens.
+   Loaded after siteTelegram.css so these rules refine site.css without editing it.
+   Scoped to .site-mp-* inside the Manpower view. */
 
 /* ── Sticky first columns (drag handle + trade) ── */
 .site-mp-table th.site-mp-handle-cell,
@@ -80,14 +81,75 @@
   box-shadow: 0 14px 30px -16px rgb(0 0 0 / 0.4), 0 1px 0 rgb(0 0 0 / 0.04);
 }
 
+/* ── Excel-style spreadsheet day cells & selection range ── */
+.site-mp-table tbody td[data-day-cell] {
+  position: relative;
+  padding: 3px 4px;
+  text-align: center;
+  user-select: none;
+  cursor: cell;
+}
+
+/* Selected cell & multi-cell range fill */
+.site-mp-table tbody td[data-day-cell][data-selected='true'] {
+  background-color: color-mix(in srgb, var(--site-blue) 11%, var(--pp-l3));
+}
+.site-mp-table tbody td[data-day-cell][data-today='true'][data-selected='true'] {
+  background-color: color-mix(in srgb, var(--site-blue) 15%, var(--pp-l3));
+}
+.site-mp-table tbody td[data-day-cell][data-weekend='true'][data-selected='true'] {
+  background-color: color-mix(in srgb, var(--site-blue) 12%, color-mix(in srgb, #8e8e93 5%, var(--pp-l3)));
+}
+
+/* Crisp outer perimeter outline for the active cell or rectangular selection range */
+.site-mp-table tbody td[data-day-cell][data-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  border-style: solid;
+  border-color: var(--site-blue);
+  border-width: 0;
+}
+.site-mp-table tbody td[data-day-cell][data-edge-top='true']::after {
+  border-top-width: 2px;
+}
+.site-mp-table tbody td[data-day-cell][data-edge-bottom='true']::after {
+  border-bottom-width: 2px;
+}
+.site-mp-table tbody td[data-day-cell][data-edge-left='true']::after {
+  border-left-width: 2px;
+}
+.site-mp-table tbody td[data-day-cell][data-edge-right='true']::after {
+  border-right-width: 2px;
+}
+.site-mp-table tbody td[data-day-cell][data-edge-top='true'][data-edge-left='true']::after {
+  border-top-left-radius: 6px;
+}
+.site-mp-table tbody td[data-day-cell][data-edge-top='true'][data-edge-right='true']::after {
+  border-top-right-radius: 6px;
+}
+.site-mp-table tbody td[data-day-cell][data-edge-bottom='true'][data-edge-left='true']::after {
+  border-bottom-left-radius: 6px;
+}
+.site-mp-table tbody td[data-day-cell][data-edge-bottom='true'][data-edge-right='true']::after {
+  border-bottom-right-radius: 6px;
+}
+.site-mp-table tbody td[data-day-cell][data-active='true']:focus-within::after {
+  box-shadow: 0 0 0 2px rgb(0 113 227 / 0.18);
+}
+
 /* ── Day chips ── */
 .site-mp-table .site-mp-day-input {
+  position: relative;
+  z-index: 1;
   box-sizing: border-box;
-  width: 44px;
-  height: 36px;
+  width: 48px;
+  height: 34px;
   padding: 0 4px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: #f2f2f7;
   color: var(--site-ink);
   font: inherit;
@@ -95,7 +157,10 @@
   font-weight: 600;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  transition: background-color 140ms ease, box-shadow 140ms ease, color 140ms ease;
+  cursor: cell;
+  caret-color: transparent;
+  user-select: none;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 .site-mp-table .site-mp-day-input[data-zero='true'] {
   background: transparent;
@@ -108,14 +173,28 @@
     color: var(--site-ink);
   }
 }
+/* Active single cell or anchor inside a multi-cell range stays bright and legible */
+.site-mp-table tbody td[data-day-cell][data-active='true'] .site-mp-day-input {
+  background: var(--ap-raised);
+  color: var(--site-ink);
+}
+.site-mp-table tbody td[data-day-cell][data-range='true']:not([data-active='true']) .site-mp-day-input {
+  background: transparent;
+}
 .site-mp-table .site-mp-day-input:focus {
   outline: none;
+  box-shadow: none;
+}
+/* Editing in-place state: crisp caret, text selection enabled */
+.site-mp-table .site-mp-day-input[data-editing='true'] {
+  cursor: text;
+  caret-color: var(--site-blue);
+  user-select: text;
   background: var(--ap-raised);
   color: var(--site-ink);
   font-weight: 600;
-  box-shadow: var(--ap-ring);
 }
-/* N/A: dashed hairline chip with a muted small-caps label until a digit is typed. */
+/* N/A: dashed hairline chip with a muted uppercase label (>= 11px) until a digit is typed. */
 .site-mp-table .site-mp-day-input[data-na='true'] {
   border: 1px dashed var(--site-sep);
   background: transparent;
@@ -125,17 +204,15 @@
 .site-mp-table .site-mp-day-input[data-na='true']::placeholder {
   color: var(--ap-label-4);
   opacity: 1;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   font-style: italic;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.site-mp-table .site-mp-day-input[data-na='true']:focus {
-  border-style: solid;
+.site-mp-table tbody td[data-day-cell][data-active='true'] .site-mp-day-input[data-na='true'],
+.site-mp-table .site-mp-day-input[data-editing='true'] {
   border-color: transparent;
-  background: var(--ap-raised);
-  box-shadow: var(--ap-ring);
 }
 
 /* ── Today / weekend column tints ── */
@@ -233,6 +310,21 @@
   font-size: 11.5px;
   line-height: 1.4;
   color: var(--site-subtle);
+}
+
+@media (prefers-contrast: more) {
+  .site-mp-table tbody td[data-day-cell][data-selected='true']::after {
+    border-color: #004799;
+  }
+  .site-mp-table .site-mp-day-input[data-na='true'] {
+    border-color: #555;
+  }
+}
+
+@media (forced-colors: active) {
+  .site-mp-table tbody td[data-day-cell][data-selected='true']::after {
+    border-color: Highlight;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

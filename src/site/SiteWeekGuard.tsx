@@ -1,6 +1,6 @@
 import '@/nbc/export/export.css'
 import * as Dialog from '@radix-ui/react-dialog'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { AlertTriangle, ArrowRight, CalendarDays, X } from '@/components/icons'
 import { weekLabel } from '@/nbc/submissions'
@@ -201,6 +201,119 @@ export function FirstEditDialog({
               {week ? `Yes, edit ${week.reportNo || weekLabel(week.weekStart)}` : 'Yes, edit this week'}
             </button>
           </footer>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+/* ── Delete week confirmation ───────────────────────────────────────────────── */
+
+function DeleteWeekForm({
+  week,
+  onCancel,
+  onConfirm,
+}: {
+  week: WeekRef
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const inputId = useId()
+  const [typed, setTyped] = useState('')
+  const expected = week.reportNo || weekLabel(week.weekStart)
+  const matches = typed.trim() === expected
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (matches) onConfirm()
+      }}
+    >
+      <div className="swg-confirm-field">
+        <label htmlFor={inputId} className="swg-confirm-label">
+          Type <strong>{expected}</strong> to confirm
+        </label>
+        <input
+          id={inputId}
+          type="text"
+          className="swg-confirm-input"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          placeholder={expected}
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </div>
+
+      <footer className="report-actions">
+        <button type="button" className="report-cancel swg-cancel" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="report-primary swg-primary" disabled={!matches}>
+          {`Delete ${expected}`}
+        </button>
+      </footer>
+    </form>
+  )
+}
+
+export function DeleteWeekDialog({
+  week,
+  onCancel,
+  onConfirm,
+}: {
+  week: WeekRef | null
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const onGlassMove = useGlassPointerGlow()
+
+  return (
+    <Dialog.Root open={Boolean(week)} onOpenChange={(next) => { if (!next) onCancel() }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="scrim swg-scrim" />
+        <Dialog.Content
+          className="event-editor project-editor report-sheet site-confirm-sheet site-week-dialog swg-lg"
+          data-tone="danger"
+          onPointerMove={onGlassMove}
+          onOpenAutoFocus={(e) => {
+            // Land in the confirmation field, not on the close button, so typing works straight away.
+            const input = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>('.swg-confirm-input')
+            if (input) {
+              e.preventDefault()
+              input.focus()
+            }
+          }}
+        >
+          <span className="swg-aurora-clip" aria-hidden="true">
+            <span className="swg-aurora" />
+          </span>
+
+          <header className="report-sheet-head">
+            <div className="report-sheet-heading">
+              <Dialog.Title className="report-sheet-title">
+                {week ? `Delete ${weekTitle(week)}?` : 'Delete reporting week?'}
+              </Dialog.Title>
+              <Dialog.Description className="report-sheet-lede">
+                This permanently removes the week&apos;s progress, manpower, key works and next-week plan. This can&apos;t be undone.
+              </Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
+              <button type="button" className="report-sheet-close swg-close" aria-label="Close">
+                <X size={16} aria-hidden="true" />
+              </button>
+            </Dialog.Close>
+          </header>
+
+          {week && (
+            <DeleteWeekForm
+              key={week.weekStart}
+              week={week}
+              onCancel={onCancel}
+              onConfirm={onConfirm}
+            />
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

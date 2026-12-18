@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, test } from 'vitest'
 import type { ProjectSummary } from '@/data'
 import { useWorkspace } from '@/data'
+import { useWorkspaceUI } from '@/shell/workspace'
 import SiteTrackerProject from './SiteTrackerProject'
 import { resetSiteCacheForTests } from './store'
 
@@ -170,7 +171,8 @@ describe('SiteWeekGuard', () => {
     renderProject('manpower')
     await waitFor(() => expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start WK-03' }))
+    await openWeekMenu()
+    fireEvent.click(await screen.findByRole('option', { name: /^Start WK-03/ }))
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: 'Select reporting week' })).toHaveTextContent('WK-03'),
     )
@@ -182,5 +184,91 @@ describe('SiteWeekGuard', () => {
 
     await waitFor(() => expect(screen.getAllByText('3').length).toBeGreaterThanOrEqual(2))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('header omits the Start WK-NN button and save status badge', async () => {
+    renderProject('manpower')
+    await waitFor(() => expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2))
+
+    const trigger = screen.getByRole('combobox', { name: 'Select reporting week' })
+    expect(trigger).toHaveAttribute('title', expect.stringContaining('4.08%'))
+    expect(screen.queryByRole('button', { name: /Start WK-/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/^(Saving…|Saved|Save failed)$/)).not.toBeInTheDocument()
+
+    // Trigger a save and confirm it does not render a Saved badge in the header.
+    const cell = screen.getByLabelText(/Painter headcount Sun 06 Dec/i)
+    fireEvent.change(cell, { target: { value: '4' } })
+    fireEvent.blur(cell)
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, edit WK-02' }))
+    await waitFor(() => expect(screen.getAllByText('166').length).toBeGreaterThanOrEqual(2))
+
+    expect(screen.queryByText(/^(Saving…|Saved|Save failed)$/)).not.toBeInTheDocument()
+  })
+
+  test('deleting a week asks for the typed report number, Cancel keeps it, and confirming removes it', async () => {
+    renderProject('overview')
+    const trigger = await screen.findByRole('combobox', { name: 'Select reporting week' })
+    await waitFor(() => expect(trigger).toHaveTextContent('WK-02 · 6 Dec – 12 Dec'))
+
+    await openWeekMenu()
+    const listbox = await screen.findByRole('listbox', { name: 'Reporting weeks' })
+
+    // Ghost "Start" bead hides the delete button.
+    fireEvent.keyDown(listbox, { key: 'ArrowRight' })
+    expect(screen.queryByRole('button', { name: /^Delete WK-/ })).not.toBeInTheDocument()
+
+    // Moving back to WK-02 shows the delete button.
+    fireEvent.keyDown(listbox, { key: 'ArrowLeft' })
+    const deleteBtn = screen.getByRole('button', { name: 'Delete WK-02' })
+    expect(deleteBtn).not.toBeDisabled()
+    fireEvent.click(deleteBtn)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Delete WK-02 · 6 Dec – 12 Dec?')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        "This permanently removes the week's progress, manpower, key works and next-week plan. This can't be undone.",
+      ),
+    ).toBeInTheDocument()
+
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Delete WK-02' })
+    const input = within(dialog).getByRole('textbox')
+    expect(confirmBtn).toBeDisabled()
+
+    // Wrong report number keeps confirm disabled.
+    fireEvent.change(input, { target: { value: 'WK-01' } })
+    expect(confirmBtn).toBeDisabled()
+
+    // Cancel closes the dialog and keeps WK-02.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('combobox', { name: 'Select reporting week' })).toHaveTextContent('WK-02 · 6 Dec – 12 Dec')
+
+    // Reopen delete flow, type WK-02, and confirm removal.
+    await openWeekMenu()
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete WK-02' }))
+
+    const confirmDialog = await screen.findByRole('dialog')
+    const confirmInput = within(confirmDialog).getByRole('textbox')
+    const confirmDelete = within(confirmDialog).getByRole('button', { name: 'Delete WK-02' })
+    expect(confirmInput).toHaveValue('')
+    expect(confirmDelete).toBeDisabled()
+
+    fireEvent.change(confirmInput, { target: { value: 'WK-02' } })
+    expect(confirmDelete).not.toBeDisabled()
+    fireEvent.click(confirmDelete)
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Select reporting week' })).toHaveTextContent('WK-01 · 29 Nov – 5 Dec'),
+    )
+    expect(useWorkspaceUI.getState().toast?.message).toBe('Deleted WK-02')
+
+    // Reopening the dial confirms WK-02 is gone and the sole remaining week cannot be deleted.
+    await openWeekMenu()
+    expect(screen.queryByRole('option', { name: /^WK-02\b/ })).not.toBeInTheDocument()
+    const lastDeleteBtn = screen.getByRole('button', { name: 'Delete WK-01' })
+    expect(lastDeleteBtn).toBeDisabled()
+    expect(lastDeleteBtn).toHaveAttribute('title')
   })
 })

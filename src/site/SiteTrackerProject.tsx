@@ -5,7 +5,7 @@ import '@/nbc/activities/activities.css'
 import './siteWeekGuard.css'
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { FileDown, Plus } from '@/components/icons'
+import { FileDown } from '@/components/icons'
 import type { ProjectSummary } from '@/data'
 import { projectTile, Tile } from '@/components/WorkspaceUI'
 import { addDays, openWeek, weekLabel } from '@/nbc/submissions'
@@ -17,6 +17,7 @@ import { SiteOverview } from './SiteOverview'
 import { SiteProgress } from './SiteProgress'
 import { SiteManpower } from './SiteManpower'
 import {
+  DeleteWeekDialog,
   FirstEditDialog,
   SwitchWeekDialog,
   toWeekRef,
@@ -45,6 +46,7 @@ export default function SiteTrackerProject({
   const [exportOpen, setExportOpen] = useState(false)
   const [startingWeek, setStartingWeek] = useState(false)
   const [switchTarget, setSwitchTarget] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
   const deferredView = useDeferredValue(view)
 
   const {
@@ -57,6 +59,7 @@ export default function SiteTrackerProject({
     updateInfo,
     saveWeek,
     startWeek,
+    removeWeek,
   } = useSiteTracker(project.id)
 
   const {
@@ -132,14 +135,28 @@ export default function SiteTrackerProject({
     }
   }
 
+  async function confirmDeleteWeek() {
+    const target = deleteTarget
+    if (!target) return
+    const ref = toWeekRef(sortedWeeks, target)
+    const label = ref?.reportNo || weekLabel(target)
+    const wasActive = activeWeek?.weekStart === target || params.get('week') === target
+    setDeleteTarget(null)
+    try {
+      await removeWeek(target)
+      if (wasActive && params.has('week')) {
+        const next = new URLSearchParams(params)
+        next.delete('week')
+        setParams(next, { replace: true })
+      }
+      useWorkspaceUI.getState().notify(`Deleted ${label}`)
+    } catch (err) {
+      useWorkspaceUI.getState().notify(err instanceof Error ? err.message : 'Could not delete week.')
+    }
+  }
+
   const weekControls = (
     <div className="site-head-controls">
-      {saveState.kind !== 'idle' && (
-        <span className="site-save-badge" data-state={saveState.kind} role="status">
-          <span className="site-save-dot" aria-hidden="true" />
-          {saveState.kind === 'saving' ? 'Saving…' : saveState.kind === 'saved' ? 'Saved' : 'Save failed'}
-        </span>
-      )}
       {tracker && sortedWeeks.length > 0 && activeWeek && (
         <SiteWeekDial
           tracker={tracker}
@@ -152,19 +169,8 @@ export default function SiteTrackerProject({
           phone={phone}
           onChoose={requestSelectWeek}
           onStartNextWeek={() => void handleStartNextWeek()}
+          onDelete={(weekStart) => setDeleteTarget(weekStart)}
         />
-      )}
-      {tracker && (
-        <button
-          type="button"
-          className="btn-secondary"
-          disabled={startingWeek}
-          onClick={() => void handleStartNextWeek()}
-          title={`Start WK-${String(nextWeekNo).padStart(2, '0')} (${weekLabel(nextWeekStart)}) carrying forward progress`}
-        >
-          <Plus size={14} aria-hidden="true" />
-          Start WK-{String(nextWeekNo).padStart(2, '0')}
-        </button>
       )}
       {!phone && (
         <button
@@ -296,6 +302,11 @@ export default function SiteTrackerProject({
         isPast={isFirstEditPast}
         onCancel={cancelFirstEdit}
         onConfirm={confirmFirstEdit}
+      />
+      <DeleteWeekDialog
+        week={toWeekRef(sortedWeeks, deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmDeleteWeek()}
       />
     </div>
   )

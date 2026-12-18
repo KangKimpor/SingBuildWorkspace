@@ -15,11 +15,25 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Copy, GripVertical, LoaderCircle, Plus, RefreshCw, RotateCcw, Trash2, X } from '@/components/icons'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
+import { Copy, GripVertical, Plus, RotateCcw, Trash2, X } from '@/components/icons'
 import { addDays, weekLabel } from '@/nbc/submissions'
 import { useWorkspaceUI } from '@/shell/workspace'
 import { calcManpower, formatShortDay, previousWeekOf } from './calc'
+import {
+  applyTsvPaste,
+  clampSelection,
+  clearSelectionToNa,
+  isValidLiveTypingInput,
+  normalizeRect,
+  parseManpowerCellInput,
+  rectCellCount,
+  serializeSelectionToTsv,
+  stepCell,
+  tabStepCell,
+} from './siteManpowerGrid'
+import type { CellCoord, GridSelection } from './siteManpowerGrid'
 import { applyTelegramManpower, parseManpowerMessages } from './telegramManpower'
 import { fetchTelegramManpower } from './telegramApi'
 import type { ManpowerDays, ManpowerRow, SiteWeek, SiteWeekPatch } from './types'
@@ -63,6 +77,83 @@ type DayMeta = {
   isWeekend: boolean
 }
 
+type EditingCell = {
+  row: number
+  col: number
+  draft: string
+  original: number | null
+  mode: 'replace' | 'inplace'
+}
+
+type TelegramPhase = 'idle' | 'busy' | 'success' | 'error'
+
+type SparkSpec = {
+  x: number
+  y: number
+  rot: number
+  delay: number
+  color: string
+  size: number
+  shape: 'star' | 'dot'
+}
+
+/** 10 radial sparks bursting outward from the Telegram AI pill on success (~600ms). */
+const TELEGRAM_SPARKS: readonly SparkSpec[] = [
+  { x: -42, y: -15, rot: -45, delay: 0, color: '#2AABEE', size: 7, shape: 'star' },
+  { x: -24, y: -20, rot: 35, delay: 25, color: '#8B5CF6', size: 5, shape: 'dot' },
+  { x: -4, y: -21, rot: -20, delay: 10, color: '#22D3EE', size: 7, shape: 'star' },
+  { x: 18, y: -20, rot: 50, delay: 40, color: '#2AABEE', size: 5, shape: 'dot' },
+  { x: 38, y: -15, rot: 30, delay: 15, color: '#8B5CF6', size: 8, shape: 'star' },
+  { x: 46, y: 2, rot: 65, delay: 30, color: '#22D3EE', size: 5, shape: 'dot' },
+  { x: 34, y: 18, rot: -35, delay: 50, color: '#2AABEE', size: 7, shape: 'star' },
+  { x: 8, y: 22, rot: 25, delay: 20, color: '#8B5CF6', size: 5, shape: 'dot' },
+  { x: -22, y: 20, rot: -50, delay: 45, color: '#22D3EE', size: 7, shape: 'star' },
+  { x: -46, y: 4, rot: 40, delay: 35, color: '#8B5CF6', size: 5, shape: 'dot' },
+]
+
+function TelegramAiIcon({ gradId }: { gradId: string }) {
+  return (
+    <svg
+      className="site-tg-ai-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`${gradId}-plane`} x1="2" y1="2" x2="15" y2="14" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2AABEE" />
+          <stop offset="100%" stopColor="#1289CC" />
+        </linearGradient>
+        <linearGradient id={`${gradId}-spark`} x1="1" y1="1" x2="6" y2="6" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#8B5CF6" />
+          <stop offset="100%" stopColor="#22D3EE" />
+        </linearGradient>
+      </defs>
+      <g className="site-tg-ai-sparkle">
+        <path
+          d="M3.1 0.8L3.62 2.38L5.2 2.9L3.62 3.42L3.1 5L2.58 3.42L1 2.9L2.58 2.38L3.1 0.8Z"
+          fill={`url(#${gradId}-spark)`}
+        />
+      </g>
+      <g className="site-tg-ai-plane">
+        <path
+          d="M14.42 2.45L2.38 7.12C1.78 7.36 1.81 8.21 2.42 8.41L5.4 9.38L6.57 13.02C6.75 13.57 7.47 13.71 7.85 13.27L9.48 11.4L12.54 13.62C13.06 13.99 13.79 13.71 13.92 13.08L15.68 3.46C15.81 2.78 15.11 2.18 14.42 2.45Z"
+          fill={`url(#${gradId}-plane)`}
+        />
+        <path
+          d="M5.55 9.42L12.35 4.82L7.12 10.42L6.86 12.66"
+          stroke="rgba(255,255,255,0.72)"
+          strokeWidth="0.95"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
+  )
+}
+
 function cloneRows(list: readonly ManpowerRow[]): ManpowerRow[] {
   return list.map((r) => ({ ...r, days: [...r.days] as ManpowerDays }))
 }
@@ -85,12 +176,19 @@ function manpowerRowsEqual(a: readonly ManpowerRow[], b: readonly ManpowerRow[])
 
 type RowHandlers = {
   updateField: (rowIdx: number, key: 'trade' | 'remark', value: string) => void
-  updateDay: (rowIdx: number, dayIdx: number, raw: string) => void
-  nudgeDay: (rowIdx: number, dayIdx: number, delta: number) => void
   commitRows: () => void
-  focusDay: (rowIdx: number, dayIdx: number) => void
   removeTradeRow: (rowIdx: number) => void
   moveRow: (rowIdx: number, delta: number, dayIdx: number | null) => void
+  onCellMouseDown: (e: React.MouseEvent, rowIdx: number, dayIdx: number) => void
+  onCellMouseEnter: (rowIdx: number, dayIdx: number) => void
+  onCellClick: (e: React.MouseEvent, rowIdx: number, dayIdx: number) => void
+  onCellDoubleClick: (rowIdx: number, dayIdx: number) => void
+  onCellFocus: (rowIdx: number, dayIdx: number) => void
+  onCellBlur: (rowIdx: number, dayIdx: number) => void
+  onCellChange: (rowIdx: number, dayIdx: number, raw: string) => void
+  onCellKeyDown: (e: React.KeyboardEvent<HTMLInputElement>, rowIdx: number, dayIdx: number) => void
+  onCellCopy: (e: React.ClipboardEvent<HTMLInputElement>, rowIdx: number, dayIdx: number) => void
+  onCellPaste: (e: React.ClipboardEvent<HTMLInputElement>, rowIdx: number, dayIdx: number) => void
 }
 
 const ManpowerTableRow = memo(function ManpowerTableRow({
@@ -98,12 +196,30 @@ const ManpowerTableRow = memo(function ManpowerTableRow({
   rowIdx,
   rowTotal,
   dayMeta,
+  rowSelLeft,
+  rowSelRight,
+  selEdgeTop,
+  selEdgeBottom,
+  activeCol,
+  tabStopCol,
+  editingCol,
+  editingDraft,
+  isMultiSelect,
   handlersRef,
 }: {
   row: ManpowerRow
   rowIdx: number
   rowTotal: number
   dayMeta: readonly DayMeta[]
+  rowSelLeft: number
+  rowSelRight: number
+  selEdgeTop: boolean
+  selEdgeBottom: boolean
+  activeCol: number
+  tabStopCol: number
+  editingCol: number
+  editingDraft: string
+  isMultiSelect: boolean
   handlersRef: React.RefObject<RowHandlers>
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.id })
@@ -153,51 +269,51 @@ const ManpowerTableRow = memo(function ManpowerTableRow({
       {row.days.map((count, dayIdx) => {
         const meta = dayMeta[dayIdx]
         const isNa = count === null
+        const isSelected = rowSelLeft >= 0 && dayIdx >= rowSelLeft && dayIdx <= rowSelRight
+        const isActive = activeCol === dayIdx
+        const isEditing = editingCol === dayIdx
+        const displayValue = isEditing ? editingDraft : isNa ? '' : String(count)
         return (
           <td
             key={dayIdx}
+            // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- Explicit gridcell role distinguishes editable day cells inside the ARIA grid.
+            role="gridcell"
+            aria-selected={isSelected}
             data-day-cell
             data-today={meta?.isToday || undefined}
             data-weekend={meta?.isWeekend || undefined}
+            data-selected={isSelected || undefined}
+            data-range={(isSelected && isMultiSelect) || undefined}
+            data-active={isActive || undefined}
+            data-editing={isEditing || undefined}
+            data-edge-top={(isSelected && selEdgeTop) || undefined}
+            data-edge-bottom={(isSelected && selEdgeBottom) || undefined}
+            data-edge-left={(isSelected && dayIdx === rowSelLeft) || undefined}
+            data-edge-right={(isSelected && dayIdx === rowSelRight) || undefined}
+            onMouseDown={(e) => handlersRef.current.onCellMouseDown(e, rowIdx, dayIdx)}
+            onMouseEnter={() => handlersRef.current.onCellMouseEnter(rowIdx, dayIdx)}
+            onClick={(e) => handlersRef.current.onCellClick(e, rowIdx, dayIdx)}
+            onDoubleClick={() => handlersRef.current.onCellDoubleClick(rowIdx, dayIdx)}
           >
             <input
               className="site-mp-day-input"
               data-mp-cell={`${rowIdx}:${dayIdx}`}
-              data-zero={count === 0 ? 'true' : undefined}
-              data-na={isNa || undefined}
+              data-zero={!isEditing && count === 0 ? 'true' : undefined}
+              data-na={!isEditing && isNa ? 'true' : undefined}
+              data-editing={isEditing || undefined}
+              data-active={isActive || undefined}
               type="text"
               inputMode="numeric"
-              placeholder={isNa ? 'N/A' : undefined}
+              tabIndex={tabStopCol === dayIdx ? 0 : -1}
+              placeholder={!isEditing && isNa ? 'N/A' : undefined}
               aria-label={`${row.trade} headcount ${meta?.label ?? ''}${isNa ? ', not available' : ''}`}
-              value={isNa ? '' : String(count)}
-              onFocus={(e) => e.currentTarget.select()}
-              onChange={(e) => handlersRef.current.updateDay(rowIdx, dayIdx, e.target.value)}
-              onBlur={() => handlersRef.current.commitRows()}
-              onKeyDown={(e) => {
-                if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-                  e.preventDefault()
-                  handlersRef.current.moveRow(rowIdx, e.key === 'ArrowUp' ? -1 : 1, dayIdx)
-                } else if (e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-                  e.preventDefault()
-                  handlersRef.current.nudgeDay(rowIdx, dayIdx, e.key === 'ArrowUp' ? 1 : -1)
-                } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
-                  e.preventDefault()
-                  handlersRef.current.commitRows()
-                  handlersRef.current.focusDay(rowIdx + 1, dayIdx)
-                } else if (e.key === 'ArrowUp') {
-                  e.preventDefault()
-                  handlersRef.current.commitRows()
-                  handlersRef.current.focusDay(rowIdx - 1, dayIdx)
-                } else if (e.key === 'ArrowRight' && e.currentTarget.selectionStart === e.currentTarget.value.length) {
-                  e.preventDefault()
-                  handlersRef.current.commitRows()
-                  handlersRef.current.focusDay(rowIdx, dayIdx + 1)
-                } else if (e.key === 'ArrowLeft' && e.currentTarget.selectionStart === 0) {
-                  e.preventDefault()
-                  handlersRef.current.commitRows()
-                  handlersRef.current.focusDay(rowIdx, dayIdx - 1)
-                }
-              }}
+              value={displayValue}
+              onFocus={() => handlersRef.current.onCellFocus(rowIdx, dayIdx)}
+              onBlur={() => handlersRef.current.onCellBlur(rowIdx, dayIdx)}
+              onChange={(e) => handlersRef.current.onCellChange(rowIdx, dayIdx, e.target.value)}
+              onKeyDown={(e) => handlersRef.current.onCellKeyDown(e, rowIdx, dayIdx)}
+              onCopy={(e) => handlersRef.current.onCellCopy(e, rowIdx, dayIdx)}
+              onPaste={(e) => handlersRef.current.onCellPaste(e, rowIdx, dayIdx)}
             />
           </td>
         )
@@ -245,11 +361,25 @@ export function SiteManpower({
 }) {
   const [rows, setRows] = useState<ManpowerRow[]>(() => week.manpower)
   const [resetOpen, setResetOpen] = useState(false)
-  const [telegramLoading, setTelegramLoading] = useState(false)
+  const [selection, setSelection] = useState<GridSelection | null>(null)
+  const [editing, setEditing] = useState<EditingCell | null>(null)
+  const [gridAnnouncement, setGridAnnouncement] = useState<{ seq: number; text: string }>({ seq: 0, text: '' })
+  const [telegramPhase, setTelegramPhase] = useState<TelegramPhase>('idle')
+  const [telegramFilledDays, setTelegramFilledDays] = useState(0)
+  const [telegramBurstKey, setTelegramBurstKey] = useState(0)
+
+  const gradId = useId()
   const tableRef = useRef<HTMLTableElement>(null)
+  const sheenRef = useRef<HTMLSpanElement>(null)
   const telegramReqRef = useRef(0)
+  const telegramTimerRef = useRef<number | null>(null)
   /** Last array handed to the server, so a blur right after a persist does not save it twice. */
   const persistedRef = useRef<readonly ManpowerRow[] | null>(null)
+  const rowsRef = useRef<ManpowerRow[]>(rows)
+  const selectionRef = useRef<GridSelection | null>(selection)
+  const editingRef = useRef<EditingCell | null>(editing)
+  const draggingRef = useRef(false)
+  const lastMouseDownCellRef = useRef<CellCoord | null>(null)
   const activeRef = useRef({ weekStart: week.weekStart, rows })
   const prevWeek = useMemo(() => previousWeekOf(weeks, week.weekStart), [weeks, week.weekStart])
 
@@ -258,18 +388,83 @@ export function SiteManpower({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
+  function setRowsSync(next: ManpowerRow[]) {
+    rowsRef.current = next
+    setRows(next)
+  }
+
+  function setSelectionSync(next: GridSelection | null) {
+    selectionRef.current = next
+    setSelection(next)
+  }
+
+  function setEditingSync(next: EditingCell | null) {
+    editingRef.current = next
+    setEditing(next)
+  }
+
+  function announce(message: string) {
+    setGridAnnouncement((prev) => ({ seq: prev.seq + 1, text: message }))
+  }
+
+  function clearTelegramTimer() {
+    if (telegramTimerRef.current !== null) {
+      window.clearTimeout(telegramTimerRef.current)
+      telegramTimerRef.current = null
+    }
+  }
+
   useEffect(() => {
+    persistedRef.current = null
+    rowsRef.current = week.manpower
     setRows(week.manpower)
+    setEditingSync(null)
+    setSelectionSync(clampSelection(selectionRef.current, week.manpower.length))
   }, [week.manpower, week.weekStart])
 
   useEffect(() => {
     telegramReqRef.current += 1
-    setTelegramLoading(false)
+    clearTelegramTimer()
+    setTelegramPhase('idle')
+    setSelectionSync(null)
+    setEditingSync(null)
   }, [week.weekStart])
+
+  useEffect(() => {
+    return () => clearTelegramTimer()
+  }, [])
+
+  useEffect(() => {
+    function handleWindowMouseUp() {
+      draggingRef.current = false
+    }
+    window.addEventListener('mouseup', handleWindowMouseUp)
+    return () => window.removeEventListener('mouseup', handleWindowMouseUp)
+  }, [])
 
   useLayoutEffect(() => {
     activeRef.current = { weekStart: week.weekStart, rows }
+    rowsRef.current = rows
   })
+
+  // Place caret at the end when entering edit mode so subsequent digits append naturally.
+  const editingRowKey = editing?.row ?? -1
+  const editingColKey = editing?.col ?? -1
+  const editingModeKey = editing?.mode ?? ''
+  useLayoutEffect(() => {
+    if (editingRowKey < 0 || editingColKey < 0) return
+    const el = tableRef.current?.querySelector<HTMLInputElement>(
+      `input[data-mp-cell="${editingRowKey}:${editingColKey}"]`,
+    )
+    if (!el) return
+    if (document.activeElement !== el) el.focus()
+    const len = el.value.length
+    try {
+      el.setSelectionRange(len, len)
+    } catch {
+      // ignore if input type/state rejects selection range
+    }
+  }, [editingRowKey, editingColKey, editingModeKey])
 
   const stats = useMemo(() => calcManpower(rows, week.weekStart), [rows, week.weekStart])
   const maxDay = Math.max(1, ...stats.dailyTotals)
@@ -294,177 +489,28 @@ export function SiteManpower({
   )
   const reportLabel = week.reportNo || `WK-${String(week.weekNo).padStart(2, '0')}`
 
+  const effectiveSelection = useMemo(
+    () => clampSelection(selection, rows.length),
+    [selection, rows.length],
+  )
+  const selRect = useMemo(
+    () => (effectiveSelection ? normalizeRect(effectiveSelection) : null),
+    [effectiveSelection],
+  )
+  const isMultiSelect = selRect !== null && rectCellCount(selRect) > 1
+  const activeCoord: CellCoord | null = effectiveSelection?.anchor ?? null
+  const tabStopCoord: CellCoord = activeCoord ?? { row: 0, col: 0 }
+
   function persist(nextRows: ManpowerRow[]) {
     persistedRef.current = nextRows
-    setRows(nextRows)
+    setRowsSync(nextRows)
     void onSaveWeek(week.weekStart, { manpower: nextRows })
-  }
-
-  function updateDay(rowIdx: number, dayIdx: number, raw: string) {
-    const clean = raw.replace(/[^\d]/g, '')
-    const val = clean === '' ? null : Math.min(999, Number(clean))
-    setRows((prev) =>
-      prev.map((r, i) => {
-        if (i !== rowIdx || r.days[dayIdx] === val) return r
-        const days = [...r.days] as ManpowerDays
-        days[dayIdx] = val
-        return { ...r, days }
-      }),
-    )
-  }
-
-  /** Shift+↑/↓: ±1 without leaving the cell. N/A starts from 0 (so ↑ gives 1, ↓ gives 0). */
-  function nudgeDay(rowIdx: number, dayIdx: number, delta: number) {
-    setRows((prev) =>
-      prev.map((r, i) => {
-        if (i !== rowIdx) return r
-        const current = r.days[dayIdx]
-        const next = Math.max(0, Math.min(999, (current ?? 0) + delta))
-        if (current === next) return r
-        const days = [...r.days] as ManpowerDays
-        days[dayIdx] = next
-        return { ...r, days }
-      }),
-    )
-  }
-
-  function commitRows() {
-    if (rows === persistedRef.current) return
-    if (manpowerRowsEqual(rows, week.manpower)) return
-    persistedRef.current = rows
-    void onSaveWeek(week.weekStart, { manpower: rows })
-  }
-
-  function updateField(rowIdx: number, key: 'trade' | 'remark', value: string) {
-    setRows((prev) => prev.map((r, i) => (i === rowIdx ? { ...r, [key]: value } : r)))
-  }
-
-  /** Moves one trade row and persists the new order (rows order is what the workbook exports). */
-  function moveRowTo(from: number, to: number): boolean {
-    if (from === to || from < 0 || to < 0 || from >= rows.length || to >= rows.length) return false
-    const moved = rows[from]
-    if (!moved) return false
-    const previousSnapshot = cloneRows(rows)
-    persist(arrayMove(rows, from, to))
-    useWorkspaceUI.getState().notify(
-      `Moved "${moved.trade || 'trade'}"`,
-      () => persist(previousSnapshot),
-    )
-    return true
-  }
-
-  /** Alt+↑/↓ from a focused cell or trade name: reorder, then put focus back on the same cell. */
-  function moveRow(rowIdx: number, delta: number, dayIdx: number | null) {
-    const to = rowIdx + delta
-    if (!moveRowTo(rowIdx, to)) return
-    requestAnimationFrame(() => {
-      if (dayIdx === null) focusTrade(to)
-      else focusDay(to, dayIdx)
-    })
-  }
-
-  function handleDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return
-    const from = rows.findIndex((r) => r.id === active.id)
-    const to = rows.findIndex((r) => r.id === over.id)
-    if (from < 0 || to < 0) return
-    moveRowTo(from, to)
-  }
-
-  function addTradeRow() {
-    const id = `mp-${Date.now().toString(36)}`
-    const next: ManpowerRow = {
-      id,
-      trade: 'New trade',
-      type: 'Direct',
-      days: [0, 0, 0, 0, 0, 0, 0],
-      remark: '',
-    }
-    const nextIdx = rows.length
-    persist([...rows, next])
-    requestAnimationFrame(() => {
-      const el = tableRef.current?.querySelector<HTMLInputElement>(`input[data-mp-trade="${nextIdx}"]`)
-      if (el) {
-        el.focus()
-        el.select()
-      }
-    })
-  }
-
-  function removeTradeRow(rowIdx: number) {
-    const removed = rows[rowIdx]
-    if (!removed) return
-    const previousSnapshot = cloneRows(rows)
-    const next = rows.filter((_, i) => i !== rowIdx)
-    persist(next)
-    useWorkspaceUI.getState().notify(
-      `Removed "${removed.trade || 'trade'}" from ${reportLabel}`,
-      () => persist(previousSnapshot),
-    )
-  }
-
-  function copyPreviousWeek() {
-    if (!prevWeek || prevWeek.manpower.length === 0) return
-    const previousSnapshot = cloneRows(rows)
-    const copied = cloneRows(prevWeek.manpower)
-    persist(copied)
-    useWorkspaceUI.getState().notify(
-      `Copied ${prevWeek.reportNo} counts to ${reportLabel}`,
-      () => persist(previousSnapshot),
-    )
-  }
-
-  async function importFromTelegram() {
-    const targetWeekStart = week.weekStart
-    const requestId = ++telegramReqRef.current
-    setTelegramLoading(true)
-    try {
-      const { messages } = await fetchTelegramManpower(targetWeekStart, addDays(targetWeekStart, 6))
-      if (telegramReqRef.current !== requestId || activeRef.current.weekStart !== targetWeekStart) return
-      const reports = parseManpowerMessages(messages)
-      const currentRows = activeRef.current.rows
-      const result = reports.length > 0 ? applyTelegramManpower(currentRows, reports, targetWeekStart) : null
-      if (!result || result.applied.length === 0) {
-        useWorkspaceUI.getState().notify('Telegram: no manpower report found for this week')
-        return
-      }
-      const previousSnapshot = cloneRows(currentRows)
-      let message = `Telegram: filled ${result.applied
-        .map((entry) => `${formatShortDay(entry.date)} (${entry.total})`)
-        .join(', ')}`
-      for (const entry of result.applied) {
-        if (entry.totalMatches === false) message += ` · total mismatch on ${dayMonthLabel(entry.date)}`
-      }
-      persist(result.rows)
-      useWorkspaceUI.getState().notify(message, () => persist(previousSnapshot))
-    } catch (err) {
-      if (telegramReqRef.current !== requestId || activeRef.current.weekStart !== targetWeekStart) return
-      useWorkspaceUI.getState().notify(err instanceof Error ? err.message : 'Could not read Telegram manpower')
-    } finally {
-      if (telegramReqRef.current === requestId) setTelegramLoading(false)
-    }
-  }
-
-  function confirmResetAll() {
-    const previousSnapshot = cloneRows(rows)
-    const cleared = rows.map((r) => ({
-      ...r,
-      days: [0, 0, 0, 0, 0, 0, 0] as ManpowerDays,
-      remark: '',
-    }))
-    setResetOpen(false)
-    persist(cleared)
-    useWorkspaceUI.getState().notify(
-      `Cleared manpower for ${reportLabel}`,
-      () => persist(previousSnapshot),
-    )
   }
 
   function focusDay(rowIdx: number, dayIdx: number) {
     const el = tableRef.current?.querySelector<HTMLInputElement>(`input[data-mp-cell="${rowIdx}:${dayIdx}"]`)
-    if (el) {
+    if (el && document.activeElement !== el) {
       el.focus()
-      el.select()
     }
   }
 
@@ -476,18 +522,576 @@ export function SiteManpower({
     }
   }
 
+  function selectAndFocusCell(coord: CellCoord) {
+    const clamped = clampSelection({ anchor: coord, focus: coord }, rowsRef.current.length)
+    setSelectionSync(clamped)
+    if (clamped) focusDay(clamped.anchor.row, clamped.anchor.col)
+  }
+
+  function setCellValueSync(rowIdx: number, dayIdx: number, value: number | null) {
+    const currentRows = rowsRef.current
+    const target = currentRows[rowIdx]
+    if (!target || target.days[dayIdx] === value) return
+    const nextRows = currentRows.map((r, i) => {
+      if (i !== rowIdx) return r
+      const days = [...r.days] as ManpowerDays
+      days[dayIdx] = value
+      return { ...r, days }
+    })
+    setRowsSync(nextRows)
+  }
+
+  function commitRows() {
+    const current = rowsRef.current
+    if (current === persistedRef.current) return
+    const baseline = persistedRef.current ?? week.manpower
+    if (manpowerRowsEqual(current, baseline)) return
+    persistedRef.current = current
+    void onSaveWeek(week.weekStart, { manpower: current })
+  }
+
+  function commitEdit() {
+    const ed = editingRef.current
+    if (ed) {
+      const parsed = parseManpowerCellInput(ed.draft)
+      if (!parsed.ok) {
+        setCellValueSync(ed.row, ed.col, ed.original)
+      } else {
+        setCellValueSync(ed.row, ed.col, parsed.value)
+      }
+      setEditingSync(null)
+    }
+    commitRows()
+  }
+
+  function cancelEdit(): boolean {
+    const ed = editingRef.current
+    if (!ed) return false
+    setCellValueSync(ed.row, ed.col, ed.original)
+    setEditingSync(null)
+    return true
+  }
+
+  function enterEditMode(rowIdx: number, dayIdx: number, mode: 'replace' | 'inplace', initialChar?: string) {
+    const current = rowsRef.current[rowIdx]?.days[dayIdx] ?? null
+    const draft = mode === 'replace' ? (initialChar ?? '') : current === null ? '' : String(current)
+    setSelectionSync({ anchor: { row: rowIdx, col: dayIdx }, focus: { row: rowIdx, col: dayIdx } })
+    setEditingSync({ row: rowIdx, col: dayIdx, draft, original: current, mode })
+    if (mode === 'replace') {
+      const parsed = parseManpowerCellInput(draft)
+      if (parsed.ok) {
+        setCellValueSync(rowIdx, dayIdx, parsed.value)
+      }
+    }
+    focusDay(rowIdx, dayIdx)
+  }
+
+  function currentSelectionRect(fallbackRow: number, fallbackCol: number) {
+    const sel =
+      clampSelection(selectionRef.current, rowsRef.current.length) ?? {
+        anchor: { row: fallbackRow, col: fallbackCol },
+        focus: { row: fallbackRow, col: fallbackCol },
+      }
+    return normalizeRect(sel)
+  }
+
+  function handleCellMouseDown(e: React.MouseEvent, rowIdx: number, dayIdx: number) {
+    if (e.button !== 0) return
+    const ed = editingRef.current
+    if (ed && ed.row === rowIdx && ed.col === dayIdx) return
+    if (ed) commitEdit()
+
+    e.preventDefault()
+    lastMouseDownCellRef.current = { row: rowIdx, col: dayIdx }
+
+    if (e.shiftKey && selectionRef.current) {
+      const nextSel: GridSelection = {
+        anchor: selectionRef.current.anchor,
+        focus: { row: rowIdx, col: dayIdx },
+      }
+      setSelectionSync(nextSel)
+      focusDay(nextSel.anchor.row, nextSel.anchor.col)
+    } else {
+      draggingRef.current = true
+      const nextSel: GridSelection = {
+        anchor: { row: rowIdx, col: dayIdx },
+        focus: { row: rowIdx, col: dayIdx },
+      }
+      setSelectionSync(nextSel)
+      focusDay(rowIdx, dayIdx)
+    }
+  }
+
+  function handleCellMouseEnter(rowIdx: number, dayIdx: number) {
+    if (!draggingRef.current || !selectionRef.current) return
+    const { anchor, focus } = selectionRef.current
+    if (focus.row === rowIdx && focus.col === dayIdx) return
+    lastMouseDownCellRef.current = null
+    setSelectionSync({ anchor, focus: { row: rowIdx, col: dayIdx } })
+  }
+
+  function handleCellClick(e: React.MouseEvent, rowIdx: number, dayIdx: number) {
+    const lastDown = lastMouseDownCellRef.current
+    if (lastDown && lastDown.row === rowIdx && lastDown.col === dayIdx) {
+      lastMouseDownCellRef.current = null
+      return
+    }
+    lastMouseDownCellRef.current = null
+    const ed = editingRef.current
+    if (ed && ed.row === rowIdx && ed.col === dayIdx) return
+    if (ed) commitEdit()
+
+    if (e.shiftKey && selectionRef.current) {
+      const nextSel: GridSelection = {
+        anchor: selectionRef.current.anchor,
+        focus: { row: rowIdx, col: dayIdx },
+      }
+      setSelectionSync(nextSel)
+      focusDay(nextSel.anchor.row, nextSel.anchor.col)
+    } else {
+      selectAndFocusCell({ row: rowIdx, col: dayIdx })
+    }
+  }
+
+  function handleCellDoubleClick(rowIdx: number, dayIdx: number) {
+    const ed = editingRef.current
+    if (ed && ed.row === rowIdx && ed.col === dayIdx) return
+    if (ed) commitEdit()
+    enterEditMode(rowIdx, dayIdx, 'inplace')
+  }
+
+  function handleCellFocus(rowIdx: number, dayIdx: number) {
+    const cur = selectionRef.current
+    if (!cur || cur.anchor.row !== rowIdx || cur.anchor.col !== dayIdx) {
+      setSelectionSync({ anchor: { row: rowIdx, col: dayIdx }, focus: { row: rowIdx, col: dayIdx } })
+    }
+  }
+
+  function handleCellBlur(rowIdx: number, dayIdx: number) {
+    const ed = editingRef.current
+    if (ed && ed.row === rowIdx && ed.col === dayIdx) {
+      commitEdit()
+    } else {
+      commitRows()
+    }
+  }
+
+  function handleCellChange(rowIdx: number, dayIdx: number, raw: string) {
+    if (!isValidLiveTypingInput(raw)) return
+    const ed = editingRef.current
+    if (!ed || ed.row !== rowIdx || ed.col !== dayIdx) {
+      const original = rowsRef.current[rowIdx]?.days[dayIdx] ?? null
+      setSelectionSync({ anchor: { row: rowIdx, col: dayIdx }, focus: { row: rowIdx, col: dayIdx } })
+      setEditingSync({ row: rowIdx, col: dayIdx, draft: raw, original, mode: 'inplace' })
+    } else {
+      setEditingSync({ ...ed, draft: raw })
+    }
+    const parsed = parseManpowerCellInput(raw)
+    if (parsed.ok) {
+      setCellValueSync(rowIdx, dayIdx, parsed.value)
+    }
+  }
+
+  function applyClearSelection(fallbackRow: number, fallbackCol: number) {
+    const rect = currentSelectionRect(fallbackRow, fallbackCol)
+    const previousSnapshot = cloneRows(rowsRef.current)
+    const result = clearSelectionToNa(rowsRef.current, rect)
+    if (result.changedCount === 0) {
+      announce('Selection is already N/A')
+      return
+    }
+    persist(result.rows)
+    const label = result.clearedCount === 1 ? '1 cell' : `${result.clearedCount} cells`
+    const message = `Cleared ${label} to N/A`
+    announce(message)
+    useWorkspaceUI.getState().notify(message, () => persist(previousSnapshot))
+  }
+
+  function applyPasteText(fallbackRow: number, fallbackCol: number, text: string) {
+    if (editingRef.current) {
+      setEditingSync(null)
+    }
+    const rect = currentSelectionRect(fallbackRow, fallbackCol)
+    const start: CellCoord = { row: rect.top, col: rect.left }
+    const previousSnapshot = cloneRows(rowsRef.current)
+    const result = applyTsvPaste(rowsRef.current, start, text)
+
+    if (result.appliedCount > 0) {
+      if (result.pastedRect) {
+        setSelectionSync({
+          anchor: { row: result.pastedRect.top, col: result.pastedRect.left },
+          focus: { row: result.pastedRect.bottom, col: result.pastedRect.right },
+        })
+      }
+      const pastedLabel = `${result.appliedCount} ${result.appliedCount === 1 ? 'cell' : 'cells'}`
+      const skippedPart =
+        result.skippedInvalid > 0
+          ? ` · skipped ${result.skippedInvalid} invalid ${result.skippedInvalid === 1 ? 'cell' : 'cells'}`
+          : ''
+      if (result.changedCount > 0) {
+        persist(result.rows)
+        const message = `Pasted ${pastedLabel}${skippedPart}`
+        announce(message)
+        useWorkspaceUI.getState().notify(message, () => persist(previousSnapshot))
+      } else if (result.skippedInvalid > 0) {
+        const message = `Skipped ${result.skippedInvalid} invalid ${result.skippedInvalid === 1 ? 'cell' : 'cells'}`
+        announce(message)
+        useWorkspaceUI.getState().notify(message)
+      } else {
+        announce(`Pasted ${pastedLabel} (no changes)`)
+      }
+      return
+    }
+
+    if (result.skippedInvalid > 0) {
+      const message = `Skipped ${result.skippedInvalid} invalid ${result.skippedInvalid === 1 ? 'cell' : 'cells'}`
+      announce(message)
+      useWorkspaceUI.getState().notify(message)
+    }
+  }
+
+  function handleCellCopy(e: React.ClipboardEvent<HTMLInputElement>, rowIdx: number, dayIdx: number) {
+    const ed = editingRef.current
+    if (ed && ed.row === rowIdx && ed.col === dayIdx) return
+    e.preventDefault()
+    const rect = currentSelectionRect(rowIdx, dayIdx)
+    const tsv = serializeSelectionToTsv(rowsRef.current, rect)
+    e.clipboardData?.setData('text/plain', tsv)
+    const count = rectCellCount(rect)
+    announce(`Copied ${count} ${count === 1 ? 'cell' : 'cells'}`)
+  }
+
+  function handleCellPaste(e: React.ClipboardEvent<HTMLInputElement>, rowIdx: number, dayIdx: number) {
+    const text = e.clipboardData?.getData('text/plain') ?? ''
+    const ed = editingRef.current
+    const isMultiCellText = /[\t\r\n]/.test(text)
+    if (ed && ed.row === rowIdx && ed.col === dayIdx && !isMultiCellText) return
+    e.preventDefault()
+    applyPasteText(rowIdx, dayIdx, text)
+  }
+
+  function handleCellKeyDown(e: React.KeyboardEvent<HTMLInputElement>, rowIdx: number, dayIdx: number) {
+    const isEditingHere = editingRef.current?.row === rowIdx && editingRef.current?.col === dayIdx
+    const hasMod = e.ctrlKey || e.metaKey
+
+    // Alt+ArrowUp / Alt+ArrowDown reorders the active cell's trade row.
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault()
+      if (isEditingHere) commitEdit()
+      moveRow(rowIdx, e.key === 'ArrowUp' ? -1 : 1, dayIdx)
+      return
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      if (isEditingHere) {
+        cancelEdit()
+      } else {
+        selectAndFocusCell({ row: rowIdx, col: dayIdx })
+      }
+      return
+    }
+
+    if (e.key === 'Enter' && !hasMod && !e.altKey) {
+      e.preventDefault()
+      if (isEditingHere) commitEdit()
+      const next = stepCell({ row: rowIdx, col: dayIdx }, e.shiftKey ? -1 : 1, 0, rowsRef.current.length)
+      selectAndFocusCell(next)
+      return
+    }
+
+    if (e.key === 'Tab' && !hasMod && !e.altKey) {
+      if (isEditingHere) commitEdit()
+      const next = tabStepCell({ row: rowIdx, col: dayIdx }, e.shiftKey ? -1 : 1, rowsRef.current.length)
+      if (next) {
+        e.preventDefault()
+        selectAndFocusCell(next)
+      }
+      return
+    }
+
+    if (e.key === 'F2' && !hasMod && !e.altKey) {
+      e.preventDefault()
+      if (!isEditingHere) {
+        enterEditMode(rowIdx, dayIdx, 'inplace')
+      }
+      return
+    }
+
+    // While editing in-place, let arrow keys, Backspace/Delete, and Ctrl+C/A operate on text.
+    if (isEditingHere) return
+
+    // Navigation mode shortcuts
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      const dRow = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+      const dCol = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+      const rowCount = rowsRef.current.length
+      if (e.shiftKey) {
+        const anchor = selectionRef.current?.anchor ?? { row: rowIdx, col: dayIdx }
+        const curFocus = selectionRef.current?.focus ?? { row: rowIdx, col: dayIdx }
+        const nextFocus = stepCell(curFocus, dRow, dCol, rowCount)
+        setSelectionSync({ anchor, focus: nextFocus })
+      } else {
+        const next = stepCell({ row: rowIdx, col: dayIdx }, dRow, dCol, rowCount)
+        selectAndFocusCell(next)
+      }
+      return
+    }
+
+    if ((e.key === 'Home' || e.key === 'End') && !hasMod && !e.altKey) {
+      e.preventDefault()
+      const targetCol = e.key === 'Home' ? 0 : 6
+      if (e.shiftKey) {
+        const anchor = selectionRef.current?.anchor ?? { row: rowIdx, col: dayIdx }
+        const curFocus = selectionRef.current?.focus ?? { row: rowIdx, col: dayIdx }
+        setSelectionSync({ anchor, focus: { row: curFocus.row, col: targetCol } })
+      } else {
+        selectAndFocusCell({ row: rowIdx, col: targetCol })
+      }
+      return
+    }
+
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !hasMod && !e.altKey) {
+      e.preventDefault()
+      applyClearSelection(rowIdx, dayIdx)
+      return
+    }
+
+    if (hasMod && !e.altKey && e.key.toLowerCase() === 'c') {
+      const rect = currentSelectionRect(rowIdx, dayIdx)
+      const tsv = serializeSelectionToTsv(rowsRef.current, rect)
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        e.preventDefault()
+        void navigator.clipboard.writeText(tsv).catch(() => {})
+        const count = rectCellCount(rect)
+        announce(`Copied ${count} ${count === 1 ? 'cell' : 'cells'}`)
+      }
+      return
+    }
+
+    if (hasMod && !e.altKey && e.key.toLowerCase() === 'a') {
+      e.preventDefault()
+      if (rowsRef.current.length > 0) {
+        setSelectionSync({
+          anchor: { row: 0, col: 0 },
+          focus: { row: rowsRef.current.length - 1, col: 6 },
+        })
+      }
+      return
+    }
+
+    // Typing a digit or "n"/"N" (to start "na" / "n/a") starts editing and replaces the value.
+    if (!hasMod && !e.altKey && e.key.length === 1) {
+      e.preventDefault()
+      if (/^[0-9]$/.test(e.key) || e.key === 'n' || e.key === 'N') {
+        enterEditMode(rowIdx, dayIdx, 'replace', e.key)
+      }
+    }
+  }
+
+  function updateField(rowIdx: number, key: 'trade' | 'remark', value: string) {
+    const next = rowsRef.current.map((r, i) => (i === rowIdx ? { ...r, [key]: value } : r))
+    setRowsSync(next)
+  }
+
+  /** Moves one trade row and persists the new order (rows order is what the workbook exports). */
+  function moveRowTo(from: number, to: number): boolean {
+    const current = rowsRef.current
+    if (from === to || from < 0 || to < 0 || from >= current.length || to >= current.length) return false
+    const moved = current[from]
+    if (!moved) return false
+    const previousSnapshot = cloneRows(current)
+    persist(arrayMove(current, from, to))
+    useWorkspaceUI.getState().notify(
+      `Moved "${moved.trade || 'trade'}"`,
+      () => persist(previousSnapshot),
+    )
+    return true
+  }
+
+  /** Alt+↑/↓ from a focused cell or trade name: reorder, then put focus back on the same cell. */
+  function moveRow(rowIdx: number, delta: number, dayIdx: number | null) {
+    const to = rowIdx + delta
+    if (!moveRowTo(rowIdx, to)) return
+    if (dayIdx !== null) {
+      setSelectionSync({ anchor: { row: to, col: dayIdx }, focus: { row: to, col: dayIdx } })
+    }
+    requestAnimationFrame(() => {
+      if (dayIdx === null) focusTrade(to)
+      else focusDay(to, dayIdx)
+    })
+  }
+
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return
+    const from = rowsRef.current.findIndex((r) => r.id === active.id)
+    const to = rowsRef.current.findIndex((r) => r.id === over.id)
+    if (from < 0 || to < 0) return
+    moveRowTo(from, to)
+  }
+
+  function addTradeRow() {
+    const current = rowsRef.current
+    const id = `mp-${Date.now().toString(36)}`
+    const next: ManpowerRow = {
+      id,
+      trade: 'New trade',
+      type: 'Direct',
+      days: [0, 0, 0, 0, 0, 0, 0],
+      remark: '',
+    }
+    const nextIdx = current.length
+    persist([...current, next])
+    requestAnimationFrame(() => {
+      const el = tableRef.current?.querySelector<HTMLInputElement>(`input[data-mp-trade="${nextIdx}"]`)
+      if (el) {
+        el.focus()
+        el.select()
+      }
+    })
+  }
+
+  function removeTradeRow(rowIdx: number) {
+    const current = rowsRef.current
+    const removed = current[rowIdx]
+    if (!removed) return
+    const previousSnapshot = cloneRows(current)
+    const next = current.filter((_, i) => i !== rowIdx)
+    setEditingSync(null)
+    setSelectionSync(clampSelection(selectionRef.current, next.length))
+    persist(next)
+    useWorkspaceUI.getState().notify(
+      `Removed "${removed.trade || 'trade'}" from ${reportLabel}`,
+      () => persist(previousSnapshot),
+    )
+  }
+
+  function copyPreviousWeek() {
+    if (!prevWeek || prevWeek.manpower.length === 0) return
+    const previousSnapshot = cloneRows(rowsRef.current)
+    const copied = cloneRows(prevWeek.manpower)
+    setEditingSync(null)
+    persist(copied)
+    useWorkspaceUI.getState().notify(
+      `Copied ${prevWeek.reportNo} counts to ${reportLabel}`,
+      () => persist(previousSnapshot),
+    )
+  }
+
+  async function importFromTelegram() {
+    const targetWeekStart = week.weekStart
+    const requestId = ++telegramReqRef.current
+    clearTelegramTimer()
+    setTelegramPhase('busy')
+    try {
+      const { messages } = await fetchTelegramManpower(targetWeekStart, addDays(targetWeekStart, 6))
+      if (telegramReqRef.current !== requestId || activeRef.current.weekStart !== targetWeekStart) return
+      const reports = parseManpowerMessages(messages)
+      const currentRows = activeRef.current.rows
+      const result = reports.length > 0 ? applyTelegramManpower(currentRows, reports, targetWeekStart) : null
+      if (!result || result.applied.length === 0) {
+        setTelegramPhase('idle')
+        useWorkspaceUI.getState().notify('Telegram: no manpower report found for this week')
+        return
+      }
+      const previousSnapshot = cloneRows(currentRows)
+      let message = `Telegram: filled ${result.applied
+        .map((entry) => `${formatShortDay(entry.date)} (${entry.total})`)
+        .join(', ')}`
+      for (const entry of result.applied) {
+        if (entry.totalMatches === false) message += ` · total mismatch on ${dayMonthLabel(entry.date)}`
+      }
+      setEditingSync(null)
+      persist(result.rows)
+      useWorkspaceUI.getState().notify(message, () => persist(previousSnapshot))
+      setTelegramFilledDays(result.applied.length)
+      setTelegramBurstKey((k) => k + 1)
+      setTelegramPhase('success')
+      telegramTimerRef.current = window.setTimeout(() => {
+        if (telegramReqRef.current === requestId) {
+          setTelegramPhase('idle')
+        }
+      }, 1800)
+    } catch (err) {
+      if (telegramReqRef.current !== requestId || activeRef.current.weekStart !== targetWeekStart) return
+      useWorkspaceUI.getState().notify(err instanceof Error ? err.message : 'Could not read Telegram manpower')
+      setTelegramPhase('error')
+      telegramTimerRef.current = window.setTimeout(() => {
+        if (telegramReqRef.current === requestId) {
+          setTelegramPhase('idle')
+        }
+      }, 420)
+    }
+  }
+
+  function handleTelegramPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    if (e.pointerType !== 'mouse' || !sheenRef.current) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    sheenRef.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+  }
+
+  function confirmResetAll() {
+    const current = rowsRef.current
+    const previousSnapshot = cloneRows(current)
+    const cleared = current.map((r) => ({
+      ...r,
+      days: [0, 0, 0, 0, 0, 0, 0] as ManpowerDays,
+      remark: '',
+    }))
+    setResetOpen(false)
+    setEditingSync(null)
+    persist(cleared)
+    useWorkspaceUI.getState().notify(
+      `Cleared manpower for ${reportLabel}`,
+      () => persist(previousSnapshot),
+    )
+  }
+
   const handlersRef = useRef<RowHandlers>({
     updateField,
-    updateDay,
-    nudgeDay,
     commitRows,
-    focusDay,
     removeTradeRow,
     moveRow,
+    onCellMouseDown: handleCellMouseDown,
+    onCellMouseEnter: handleCellMouseEnter,
+    onCellClick: handleCellClick,
+    onCellDoubleClick: handleCellDoubleClick,
+    onCellFocus: handleCellFocus,
+    onCellBlur: handleCellBlur,
+    onCellChange: handleCellChange,
+    onCellKeyDown: handleCellKeyDown,
+    onCellCopy: handleCellCopy,
+    onCellPaste: handleCellPaste,
   })
   useLayoutEffect(() => {
-    handlersRef.current = { updateField, updateDay, nudgeDay, commitRows, focusDay, removeTradeRow, moveRow }
+    handlersRef.current = {
+      updateField,
+      commitRows,
+      removeTradeRow,
+      moveRow,
+      onCellMouseDown: handleCellMouseDown,
+      onCellMouseEnter: handleCellMouseEnter,
+      onCellClick: handleCellClick,
+      onCellDoubleClick: handleCellDoubleClick,
+      onCellFocus: handleCellFocus,
+      onCellBlur: handleCellBlur,
+      onCellChange: handleCellChange,
+      onCellKeyDown: handleCellKeyDown,
+      onCellCopy: handleCellCopy,
+      onCellPaste: handleCellPaste,
+    }
   })
+
+  const telegramBusy = telegramPhase === 'busy'
+  const telegramLabel =
+    telegramPhase === 'busy'
+      ? 'Reading reports…'
+      : telegramPhase === 'success'
+        ? `Filled ${telegramFilledDays} ${telegramFilledDays === 1 ? 'day' : 'days'}`
+        : 'Telegram AI'
 
   return (
     <div className="nbc-overview site-view">
@@ -532,18 +1136,48 @@ export function SiteManpower({
           <div className="site-card-actions">
             <button
               type="button"
-              className="site-pill-btn site-telegram-btn"
-              disabled={telegramLoading}
-              aria-busy={telegramLoading || undefined}
+              className="site-tg-ai"
+              data-state={telegramPhase}
+              disabled={telegramBusy}
+              aria-busy={telegramBusy || undefined}
               onClick={() => void importFromTelegram()}
-              title="Read the foreman's daily manpower reports from Telegram"
+              onPointerMove={handleTelegramPointerMove}
+              title="Reads the foreman's daily Telegram reports and fills the week"
             >
-              {telegramLoading ? (
-                <LoaderCircle size={13} className="site-telegram-spin" aria-hidden="true" />
-              ) : (
-                <RefreshCw size={13} aria-hidden="true" />
+              <span className="site-tg-ai-shell" aria-hidden="true">
+                <span className="site-tg-ai-border" />
+                <span className="site-tg-ai-body">
+                  <span ref={sheenRef} className="site-tg-ai-sheen" />
+                  <span className="site-tg-ai-sweep" />
+                </span>
+              </span>
+              <span className="site-tg-ai-content">
+                <TelegramAiIcon gradId={gradId} />
+                <span key={telegramPhase} className="site-tg-ai-label" aria-live="polite">
+                  {telegramLabel}
+                </span>
+              </span>
+              {telegramPhase === 'success' && (
+                <span key={telegramBurstKey} className="site-tg-ai-sparks" aria-hidden="true">
+                  {TELEGRAM_SPARKS.map((spark, idx) => (
+                    <span
+                      key={idx}
+                      className="site-tg-ai-spark"
+                      data-shape={spark.shape}
+                      style={
+                        {
+                          '--sx': `${spark.x}px`,
+                          '--sy': `${spark.y}px`,
+                          '--sr': `${spark.rot}deg`,
+                          '--spark-delay': `${spark.delay}ms`,
+                          '--spark-color': spark.color,
+                          '--spark-size': `${spark.size}px`,
+                        } as CSSProperties
+                      }
+                    />
+                  ))}
+                </span>
               )}
-              <span aria-live="polite">{telegramLoading ? 'Reading Telegram…' : 'Telegram'}</span>
             </button>
             {prevWeek && prevWeek.manpower.some((r) => r.days.some((d) => (d ?? 0) > 0)) && (
               <button type="button" className="site-pill-btn" onClick={copyPreviousWeek}>
@@ -605,7 +1239,14 @@ export function SiteManpower({
       <div className="site-mp-table-stack">
         <section className="nbc-wbs-scroll" aria-label="Manpower headcount table">
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <table ref={tableRef} className="site-mp-table">
+            <table
+              ref={tableRef}
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- WAI-ARIA data grid pattern uses role="grid" on <table>.
+              role="grid"
+              aria-multiselectable="true"
+              aria-label="Manpower headcount grid"
+              className="site-mp-table"
+            >
               <thead>
                 <tr>
                   <th scope="col" className="site-mp-handle-cell" style={{ width: 44 }}>
@@ -642,16 +1283,28 @@ export function SiteManpower({
                   </tr>
                 ) : (
                   <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-                    {rows.map((row, rowIdx) => (
-                      <ManpowerTableRow
-                        key={row.id}
-                        row={row}
-                        rowIdx={rowIdx}
-                        rowTotal={stats.rowTotals[rowIdx] ?? 0}
-                        dayMeta={dayMeta}
-                        handlersRef={handlersRef}
-                      />
-                    ))}
+                    {rows.map((row, rowIdx) => {
+                      const inRowRange = selRect !== null && rowIdx >= selRect.top && rowIdx <= selRect.bottom
+                      return (
+                        <ManpowerTableRow
+                          key={row.id}
+                          row={row}
+                          rowIdx={rowIdx}
+                          rowTotal={stats.rowTotals[rowIdx] ?? 0}
+                          dayMeta={dayMeta}
+                          rowSelLeft={inRowRange ? selRect.left : -1}
+                          rowSelRight={inRowRange ? selRect.right : -1}
+                          selEdgeTop={selRect !== null && rowIdx === selRect.top}
+                          selEdgeBottom={selRect !== null && rowIdx === selRect.bottom}
+                          activeCol={activeCoord && activeCoord.row === rowIdx ? activeCoord.col : -1}
+                          tabStopCol={tabStopCoord.row === rowIdx ? tabStopCoord.col : -1}
+                          editingCol={editing && editing.row === rowIdx ? editing.col : -1}
+                          editingDraft={editing && editing.row === rowIdx ? editing.draft : ''}
+                          isMultiSelect={isMultiSelect}
+                          handlersRef={handlersRef}
+                        />
+                      )
+                    })}
                   </SortableContext>
                 )}
               </tbody>
@@ -677,8 +1330,17 @@ export function SiteManpower({
           </DndContext>
         </section>
         <p className="site-mp-hint">
-          ↑↓←→ move · Shift+↑↓ ±1 · Alt+↑↓ reorder row · clear a cell for N/A
+          ↑↓←→ move · Shift+arrows select · Enter down · F2 edit · Del clear (N/A) · Ctrl+C/V copy/paste · Alt+↑↓ reorder row
         </p>
+        <div
+          className="sr-only"
+          role="status"
+          aria-label="Manpower grid status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <span key={gridAnnouncement.seq}>{gridAnnouncement.text}</span>
+        </div>
       </div>
 
       {/* Apple-style destructive confirmation sheet for Reset */}
