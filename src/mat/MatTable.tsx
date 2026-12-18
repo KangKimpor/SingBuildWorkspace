@@ -945,7 +945,9 @@ export const MatTable = memo(function MatTable({
   // A native listener: the scroll box is not itself a control, only a place keys from its cells pass through.
   const gridKeys = useRef(onGridKeyDown)
   gridKeys.current = onGridKeyDown
-  useEffect(() => {
+  // Layout effect: attached in the commit that renders the cells, so a key pressed as soon as the
+  // table appears is not lost before a passive effect would have run.
+  useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
     const onKey = (e: KeyboardEvent) => gridKeys.current(e)
