@@ -1,6 +1,7 @@
 import { addDays } from '@/nbc/submissions'
 import { daysBetween } from '@/nbc/plan'
 import type {
+  ManpowerDays,
   ManpowerRow,
   SiteCategory,
   SiteFloor,
@@ -355,6 +356,21 @@ export interface ManpowerStats {
 
 const shortDayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
 
+/**
+ * Tolerantly normalises persisted manpower days into a 7-slot tuple.
+ * Explicit `null` means N/A and is preserved; finite numbers are kept unchanged
+ * (old all-number data loads identically); anything else falls back to 0.
+ */
+export function normalizeManpowerDays(raw: unknown): ManpowerDays {
+  const source: readonly unknown[] = Array.isArray(raw) ? raw : []
+  return Array.from({ length: 7 }, (_, i) => {
+    const value = source[i]
+    if (value === null) return null
+    if (typeof value === 'number' && Number.isFinite(value)) return value
+    return 0
+  }) as ManpowerDays
+}
+
 export function formatShortDay(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`)
   if (!Number.isFinite(+d)) return iso
@@ -373,7 +389,9 @@ export function calcManpower(rows: readonly ManpowerRow[], weekStart: string): M
   for (const row of rows) {
     let rowSum = 0
     for (let i = 0; i < 7; i++) {
-      const n = Math.max(0, Math.round(Number(row.days[i] ?? 0) || 0))
+      // null = N/A (no report yet) counts as 0; only finite numeric values contribute.
+      const raw = row.days[i]
+      const n = typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0
       dailyTotals[i] = dailyTotals[i]! + n
       rowSum += n
     }
@@ -447,7 +465,7 @@ export function createNextWeekDraft(
   const nextNo = (sorted.reduce((max, w) => Math.max(max, w.weekNo), 0) || 0) + 1
   const manpower: ManpowerRow[] = (prev?.manpower ?? []).map((m) => ({
     ...m,
-    days: [0, 0, 0, 0, 0, 0, 0],
+    days: [null, null, null, null, null, null, null],
     remark: '',
   }))
   return {

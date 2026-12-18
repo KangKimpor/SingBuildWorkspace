@@ -62,11 +62,22 @@ export interface SiteStructure {
   floors: SiteFloor[]
 }
 
+export type ManpowerDays = [
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+]
+
 export interface ManpowerRow {
   id: string
   trade: string
   type: ManpowerType | string
-  days: [number, number, number, number, number, number, number]
+  /** Per-day headcount. `null` = N/A (no report yet); `0` = reported zero. */
+  days: ManpowerDays
   remark: string
   excelRow?: number
 }

@@ -232,27 +232,29 @@ describe('applyTelegramManpower', () => {
     expect(new Set(result.rows.map((r) => r.id)).size).toBe(result.rows.length)
 
     const byTrade = new Map(result.rows.map((r) => [r.trade, r]))
-    expect(byTrade.get('Site Supervisor')!.days).toEqual([0, 0, 0, 0, 1, 2, 0])
-    expect(byTrade.get('Mason / Plasterer')!.days).toEqual([0, 0, 0, 0, 0, 0, 0])
-    expect(byTrade.get('Carpenter')!.days).toEqual([0, 0, 0, 0, 2, 2, 0])
-    expect(byTrade.get('Painter')!.days).toEqual([0, 0, 0, 0, 0, 0, 0])
-    expect(byTrade.get('Cleaner')!.days).toEqual([0, 0, 0, 0, 1, 1, 0])
-    expect(byTrade.get('Sub-Con')!.days).toEqual([0, 0, 0, 0, 10, 10, 0])
+    expect(byTrade.get('Site Supervisor')!.days).toEqual([null, null, null, null, 1, 2, null])
+    expect(byTrade.get('Mason / Plasterer')!.days).toEqual([null, null, null, null, 0, 0, null])
+    expect(byTrade.get('Carpenter')!.days).toEqual([null, null, null, null, 2, 2, null])
+    expect(byTrade.get('Painter')!.days).toEqual([null, null, null, null, 0, 0, null])
+    expect(byTrade.get('Cleaner')!.days).toEqual([null, null, null, null, 1, 1, null])
+    expect(byTrade.get('Sub-Con')!.days).toEqual([null, null, null, null, 10, 10, null])
 
     const safety = byTrade.get('Safety Officer')!
     expect(safety.type).toBe('Direct')
-    expect(safety.days).toEqual([0, 0, 0, 0, 0, 0, 0])
+    expect(safety.days).toEqual([null, null, null, null, 0, 0, null])
     const steel = byTrade.get('Steel fixer')!
     expect(steel.type).toBe('Direct')
-    expect(steel.days).toEqual([0, 0, 0, 0, 4, 3, 0])
+    expect(steel.days).toEqual([null, null, null, null, 4, 3, null])
     const mep = byTrade.get('Plumber / Electrician')!
     expect(mep.type).toBe('MEP')
-    expect(mep.days).toEqual([0, 0, 0, 0, 12, 11, 0])
+    expect(mep.days).toEqual([null, null, null, null, 12, 11, null])
 
     // The separate seeded Electrician / Plumber rows are not touched by the combined MEP count.
-    expect(byTrade.get('Electrician')!.days).toEqual([0, 0, 0, 0, 0, 0, 0])
-    expect(byTrade.get('Plumber')!.days).toEqual([0, 0, 0, 0, 0, 0, 0])
-    expect(byTrade.get('SB Staff')!.days).toEqual([0, 0, 0, 0, 0, 0, 0])
+    expect(byTrade.get('Electrician')!.days).toEqual([null, null, null, null, 0, 0, null])
+    expect(byTrade.get('Plumber')!.days).toEqual([null, null, null, null, 0, 0, null])
+    // Unmapped rows on reported days keep their existing value; unreported days become N/A.
+    expect(byTrade.get('SB Staff')!.days).toEqual([null, null, null, null, 0, 0, null])
+    expect(result.naDays).toEqual([0, 1, 2, 3, 6])
   })
 
   test('matches existing rows case-insensitively by trade alias', () => {
@@ -283,7 +285,48 @@ describe('applyTelegramManpower', () => {
     expect(result.skipped).toEqual([{ date: '2026-12-20', reason: 'outside week' }])
     expect(result.createdTrades).toEqual([])
     expect(result.rows).toHaveLength(11)
-    expect(result.rows.find((r) => r.trade === 'Site Supervisor')!.days).toEqual([0, 0, 0, 0, 0, 0, 0])
+    expect(result.rows.find((r) => r.trade === 'Site Supervisor')!.days).toEqual([null, null, null, null, null, null, null])
+    expect(result.naDays).toEqual([0, 1, 2, 3, 4, 5, 6])
+  })
+
+  test('marks unreported zero/null days N/A, keeps non-zero manual cells, and leaves reported-day unmapped rows untouched', () => {
+    const input = seededRows()
+    const supervisor = input.find((r) => r.trade === 'Site Supervisor')!
+    supervisor.days = [0, 4, null, 0, 0, 0, 0]
+    const sbStaff = input.find((r) => r.trade === 'SB Staff')!
+    sbStaff.days = [0, 0, 0, 0, 3, 0, 0]
+    const before = JSON.parse(JSON.stringify(input))
+
+    const reports = [parseManpowerMessage(SAMPLE_17)!, parseManpowerMessage(SAMPLE_18)!]
+    const result = applyTelegramManpower(input, reports, '2026-12-13')
+
+    expect(input).toEqual(before)
+    const byTrade = new Map(result.rows.map((r) => [r.trade, r]))
+    expect(byTrade.get('Site Supervisor')!.days).toEqual([null, 4, null, null, 1, 2, null])
+    // SB Staff is unmapped: reported day 4 keeps the manual 3, reported day 5 keeps 0, unreported days become N/A.
+    expect(byTrade.get('SB Staff')!.days).toEqual([null, null, null, null, 3, 0, null])
+    expect(result.naDays).toEqual([0, 1, 2, 3, 6])
+  })
+
+  test('a second import for a later day fills that day, replacing N/A with the report count', () => {
+    const report17 = parseManpowerMessage(SAMPLE_17)!
+    const report18 = parseManpowerMessage(SAMPLE_18)!
+    const first = applyTelegramManpower(seededRows(), [report17], '2026-12-13')
+    const beforeSecond = JSON.parse(JSON.stringify(first.rows))
+
+    const byTradeFirst = new Map(first.rows.map((r) => [r.trade, r]))
+    expect(byTradeFirst.get('Site Supervisor')!.days[5]).toBeNull()
+    expect(byTradeFirst.get('Steel fixer')!.days[4]).toBe(4)
+
+    const second = applyTelegramManpower(first.rows, [report18], '2026-12-13')
+    expect(first.rows).toEqual(beforeSecond)
+    const byTradeSecond = new Map(second.rows.map((r) => [r.trade, r]))
+    expect(byTradeSecond.get('Site Supervisor')!.days[5]).toBe(2)
+    expect(byTradeSecond.get('Steel fixer')!.days[5]).toBe(3)
+    expect(byTradeSecond.get('Steel fixer')!.days[4]).toBe(4)
+    expect(byTradeSecond.get('Plumber / Electrician')!.days[5]).toBe(11)
+    expect(byTradeSecond.get('Safety Officer')!.days[5]).toBe(0)
+    expect(second.naDays).not.toContain(5)
   })
 })
 
@@ -328,9 +371,9 @@ describe('SiteManpower Telegram import', () => {
     const [savedWeekStart, patch] = onSaveWeek.mock.calls[0] as [string, SiteWeekPatch]
     expect(savedWeekStart).toBe('2026-12-13')
     const savedRows = patch.manpower!
-    expect(savedRows.find((r) => r.trade === 'Site Supervisor')!.days).toEqual([0, 0, 0, 0, 1, 2, 0])
-    expect(savedRows.find((r) => r.trade === 'Steel fixer')!.days).toEqual([0, 0, 0, 0, 4, 3, 0])
-    expect(savedRows.find((r) => r.trade === 'Plumber / Electrician')!.days).toEqual([0, 0, 0, 0, 12, 11, 0])
+    expect(savedRows.find((r) => r.trade === 'Site Supervisor')!.days).toEqual([null, null, null, null, 1, 2, null])
+    expect(savedRows.find((r) => r.trade === 'Steel fixer')!.days).toEqual([null, null, null, null, 4, 3, null])
+    expect(savedRows.find((r) => r.trade === 'Plumber / Electrician')!.days).toEqual([null, null, null, null, 12, 11, null])
 
     const toast = useWorkspaceUI.getState().toast
     expect(toast?.message).toBe('Telegram: filled Thu 17 Dec (30), Fri 18 Dec (29)')

@@ -1,0 +1,251 @@
+/* Manpower sheet refinements: sortable trade rows, chip-style day cells, today/weekend column tints,
+   sticky first columns on narrow screens. Loaded after siteTelegram.css so these rules refine
+   site.css without editing it. Scoped to .site-mp-* inside the Manpower view. */
+
+/* ── Sticky first columns (drag handle + trade) ── */
+.site-mp-table th.site-mp-handle-cell,
+.site-mp-table td.site-mp-handle-cell {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  text-align: center;
+}
+.site-mp-table th.site-mp-trade-cell,
+.site-mp-table td.site-mp-trade-cell {
+  position: sticky;
+  left: 44px;
+  z-index: 1;
+  min-width: 150px;
+}
+/* The corner cells sit above both the sticky header row and the sticky columns. */
+.site-mp-table thead th.site-mp-handle-cell,
+.site-mp-table thead th.site-mp-trade-cell {
+  z-index: 3;
+}
+.site-mp-table tfoot td.site-mp-handle-cell {
+  background: var(--pp-band);
+}
+.site-mp-table tfoot td.site-mp-trade-cell {
+  padding-left: 4px;
+  text-align: left;
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--site-muted);
+}
+
+/* ── Drag handle ── */
+.site-mp-drag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ap-label-4);
+  cursor: grab;
+  touch-action: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .site-mp-drag:hover {
+    background: var(--ap-fill-2);
+    color: var(--site-muted);
+  }
+}
+.site-mp-drag:active {
+  cursor: grabbing;
+}
+.site-mp-drag:focus-visible {
+  outline: none;
+  color: var(--site-blue);
+  box-shadow: var(--ap-ring);
+}
+
+/* Lifted look while a row is being dragged (transform comes from dnd-kit). */
+.site-mp-table tbody tr.site-mp-row[data-dragging='true'] {
+  position: relative;
+  z-index: 6;
+}
+.site-mp-table tbody tr.site-mp-row[data-dragging='true'] > td {
+  background-color: var(--ap-raised);
+  border-top: 1px solid color-mix(in srgb, var(--site-blue) 45%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--site-blue) 45%, transparent);
+  box-shadow: 0 14px 30px -16px rgb(0 0 0 / 0.4), 0 1px 0 rgb(0 0 0 / 0.04);
+}
+
+/* ── Day chips ── */
+.site-mp-table .site-mp-day-input {
+  box-sizing: border-box;
+  width: 44px;
+  height: 36px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: #f2f2f7;
+  color: var(--site-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 140ms ease, box-shadow 140ms ease, color 140ms ease;
+}
+.site-mp-table .site-mp-day-input[data-zero='true'] {
+  background: transparent;
+  color: var(--ap-label-4);
+  font-weight: 500;
+}
+@media (hover: hover) and (pointer: fine) {
+  .site-mp-table .site-mp-day-input:hover {
+    background: #ececf1;
+    color: var(--site-ink);
+  }
+}
+.site-mp-table .site-mp-day-input:focus {
+  outline: none;
+  background: var(--ap-raised);
+  color: var(--site-ink);
+  font-weight: 600;
+  box-shadow: var(--ap-ring);
+}
+/* N/A: dashed hairline chip with a muted small-caps label until a digit is typed. */
+.site-mp-table .site-mp-day-input[data-na='true'] {
+  border: 1px dashed var(--site-sep);
+  background: transparent;
+  color: var(--ap-label-4);
+  font-weight: 500;
+}
+.site-mp-table .site-mp-day-input[data-na='true']::placeholder {
+  color: var(--ap-label-4);
+  opacity: 1;
+  font-size: 10px;
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.site-mp-table .site-mp-day-input[data-na='true']:focus {
+  border-style: solid;
+  border-color: transparent;
+  background: var(--ap-raised);
+  box-shadow: var(--ap-ring);
+}
+
+/* ── Today / weekend column tints ── */
+.site-mp-table thead th[data-today='true'] {
+  color: var(--site-blue-text);
+  background: color-mix(in srgb, var(--site-blue) 10%, var(--pp-band));
+}
+.site-mp-table thead th[data-today='true']::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--site-blue);
+  vertical-align: 1px;
+}
+.site-mp-table tbody td[data-today='true'] {
+  background-color: color-mix(in srgb, var(--site-blue) 5%, var(--pp-l3));
+}
+.site-mp-table tfoot td[data-today='true'] {
+  color: var(--site-blue-text);
+  background: color-mix(in srgb, var(--site-blue) 8%, var(--pp-band));
+}
+.site-mp-table thead th[data-weekend='true'] {
+  color: var(--site-muted);
+}
+.site-mp-table tbody td[data-weekend='true'] {
+  background-color: color-mix(in srgb, #8e8e93 5%, var(--pp-l3));
+}
+.site-mp-table tfoot td[data-weekend='true'] {
+  background: color-mix(in srgb, #8e8e93 6%, var(--pp-band));
+}
+.site-mp-bar-count[data-na='true'] {
+  color: var(--ap-label-4);
+  font-weight: 500;
+}
+.site-mp-bar-day[data-today='true'] {
+  color: var(--site-blue-text);
+  font-weight: 600;
+}
+
+/* ── Totals ── */
+.site-mp-table .site-mp-total-cell[data-na='true'] {
+  color: var(--ap-label-4);
+  font-weight: 500;
+}
+.site-mp-table tfoot td[data-na='true'] {
+  color: var(--ap-label-4);
+  font-weight: 600;
+}
+
+/* ── Trade / remark fields: slightly larger soft-fill fields ── */
+.site-mp-table .site-mp-trade-input,
+.site-mp-table .site-mp-remark-input {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ap-fill-2);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.site-mp-table .site-mp-trade-input {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.site-mp-table .site-mp-remark-input {
+  font-size: 13px;
+  color: var(--site-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .site-mp-table .site-mp-trade-input:hover,
+  .site-mp-table .site-mp-remark-input:hover {
+    background: var(--ap-fill);
+  }
+}
+.site-mp-table .site-mp-trade-input:focus,
+.site-mp-table .site-mp-remark-input:focus {
+  outline: none;
+  background: var(--ap-raised);
+  color: var(--site-ink);
+  box-shadow: var(--ap-ring);
+}
+
+/* ── Keyboard hint under the sheet ── */
+.site-mp-table-stack {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.site-mp-hint {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--site-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-mp-drag,
+  .site-mp-table .site-mp-day-input,
+  .site-mp-table .site-mp-trade-input,
+  .site-mp-table .site-mp-remark-input {
+    transition: none;
+  }
+}
+html[data-motion='reduced'] .site-mp-drag,
+html[data-motion='reduced'] .site-mp-table .site-mp-day-input,
+html[data-motion='reduced'] .site-mp-table .site-mp-trade-input,
+html[data-motion='reduced'] .site-mp-table .site-mp-remark-input {
+  transition: none;
+}

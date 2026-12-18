@@ -227,7 +227,11 @@ function patchManpowerSheetXml(xml: string, manpower: readonly ManpowerRow[]): {
       fallback.set(`B${r}`, { kind: 'text', value: row.trade })
       fallback.set(`C${r}`, { kind: 'text', value: row.type })
       for (let d = 0; d < 7; d++) {
-        fallback.set(`${colLetter(4 + d)}${r}`, { kind: 'number', value: row.days[d] ?? 0 })
+        const value = row.days[d]
+        fallback.set(
+          `${colLetter(4 + d)}${r}`,
+          typeof value === 'number' && Number.isFinite(value) ? { kind: 'number', value } : { kind: 'empty' },
+        )
       }
       fallback.set(`L${r}`, row.remark ? { kind: 'text', value: row.remark } : { kind: 'empty' })
     })
@@ -272,7 +276,13 @@ function patchManpowerSheetXml(xml: string, manpower: readonly ManpowerRow[]): {
         : `<c r="C${r}"${sOf(tradeStyles, 'C')}/>`,
     )
     MP_DAY_COLS.forEach((col, d) => {
-      cells.push(`<c r="${col}${r}"${sOf(tradeStyles, col)}><v>${row.days[d] ?? 0}</v></c>`)
+      const value = row.days[d]
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        cells.push(`<c r="${col}${r}"${sOf(tradeStyles, col)}><v>${value}</v></c>`)
+      } else {
+        // N/A days are written as an empty cell: SUM/AVERAGE formulas treat them as blank (0).
+        cells.push(`<c r="${col}${r}"${sOf(tradeStyles, col)}/>`)
+      }
     })
     cells.push(`<c r="K${r}"${sOf(tradeStyles, 'K')}><f>SUM(D${r}:J${r})</f></c>`)
     cells.push(
@@ -574,7 +584,7 @@ export function patchSiteWorkbook(
   })
   applySheet('S-CURVE', scPatches)
 
-  // 5. Force full calculation on open in workbook.xml & clear cached values in OVERALL SITE PROGRESS
+  // 5. Force full calculation on open, move Common Work right after Design Stage, & clear cached values
   if (paths.has('OVERALL SITE PROGRESS')) {
     applySheet('OVERALL SITE PROGRESS', new Map())
   }
@@ -858,7 +868,7 @@ export function generateSiteWorkbook(
     const r = mpRows.length + 1
     mpRows.push([
       { t: 's', v: row.trade },
-      ...row.days.map((d) => ({ t: 'n' as const, v: d })),
+      ...row.days.map((d) => (typeof d === 'number' && Number.isFinite(d) ? { t: 'n' as const, v: d } : null)),
       { t: 'f', f: `SUM(B${r}:H${r})`, s: S_BOLD },
       row.remark ? { t: 's', v: row.remark } : null,
     ])

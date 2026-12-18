@@ -309,6 +309,7 @@ export function applyTelegramManpower(
   applied: AppliedTelegramDay[]
   skipped: SkippedTelegramDay[]
   createdTrades: string[]
+  naDays: number[]
 } {
   const nextRows: ManpowerRow[] = rows.map((row) => ({
     ...row,
@@ -400,5 +401,21 @@ export function applyTelegramManpower(
     })
   }
 
-  return { rows: nextRows, applied, skipped, createdTrades }
+  // Days in this week without an imported report become N/A (null) wherever the cell is still 0 or already null.
+  // Non-zero manual entries are preserved; days with a report keep their values for untouched/unmapped rows.
+  const reportedDays = new Set(applied.map((entry) => entry.dayIndex))
+  const naDaySet = new Set<number>()
+  for (const row of nextRows) {
+    for (let day = 0; day < 7; day++) {
+      if (reportedDays.has(day)) continue
+      const current = row.days[day]
+      if (current === 0 || current === null || current === undefined) {
+        row.days[day] = null
+        naDaySet.add(day)
+      }
+    }
+  }
+  const naDays = [...naDaySet].sort((a, b) => a - b)
+
+  return { rows: nextRows, applied, skipped, createdTrades, naDays }
 }

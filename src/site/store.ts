@@ -3,7 +3,7 @@ import { useWorkspace } from '@/data'
 import { useAccount } from '@/data/sync'
 import { supabase } from '@/lib/supabase'
 import { deleteSiteWeek, fetchSiteTracker, saveSiteInfo, saveSiteWeek } from './api'
-import { calcOverall, createNextWeekDraft, previousWeekOf, sortWeeks } from './calc'
+import { calcOverall, createNextWeekDraft, normalizeManpowerDays, previousWeekOf, sortWeeks } from './calc'
 import type { SiteInfo, SitePayload, SiteSaveState, SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
 const CACHE_PREFIX = 'kw-site-tracker:v1:'
@@ -25,6 +25,18 @@ function cacheKey(scope: string, projectId: string) {
   return `${scope}:${projectId}`
 }
 
+function normalizePayload(payload: SitePayload): SitePayload {
+  return {
+    ...payload,
+    weeks: payload.weeks.map((week) => ({
+      ...week,
+      manpower: Array.isArray(week.manpower)
+        ? week.manpower.map((row) => ({ ...row, days: normalizeManpowerDays(row?.days) }))
+        : [],
+    })),
+  }
+}
+
 function readLocalCache(scope: string, projectId: string): SitePayload | null {
   const mem = memoryCache.get(cacheKey(scope, projectId))
   if (mem) return mem
@@ -33,8 +45,9 @@ function readLocalCache(scope: string, projectId: string): SitePayload | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as SitePayload
     if (parsed?.tracker?.projectId === projectId && Array.isArray(parsed.weeks)) {
-      memoryCache.set(cacheKey(scope, projectId), parsed)
-      return parsed
+      const normalized = normalizePayload(parsed)
+      memoryCache.set(cacheKey(scope, projectId), normalized)
+      return normalized
     }
   } catch {
     // Ignore corrupt local cache
@@ -136,7 +149,7 @@ export function useSiteTracker(projectId: string): SiteTrackerState {
     if (!cached) setLoading(true)
     setError('')
     try {
-      const loaded = await fetchSiteTracker(projectId, scope)
+      const loaded = normalizePayload(await fetchSiteTracker(projectId, scope))
       if (stateRef.current.projectId !== projectId || stateRef.current.scope !== scope) return
       lastFetchedAt.set(cacheKey(scope, projectId), Date.now())
       const sorted = sortWeeks(loaded.weeks)

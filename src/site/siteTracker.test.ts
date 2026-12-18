@@ -8,8 +8,10 @@ import {
   calcOverall,
   createNextWeekDraft,
   excelAverage,
+  normalizeManpowerDays,
   parseSitePercent,
 } from './calc'
+import type { ManpowerRow } from './types'
 import { generateSiteWorkbook, patchSiteWorkbook } from './workbookExport'
 
 describe('Chamkarmon Site Progress Tracker calculations', () => {
@@ -106,7 +108,7 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
     expect(wk3.weekNo).toBe(3)
     expect(wk3.reportNo).toBe('WK-03')
     expect(wk3.progress['f1-a01']).toBe(1)
-    expect(wk3.manpower.every((m) => m.days.every((d) => d === 0))).toBe(true)
+    expect(wk3.manpower.every((m) => m.days.every((d) => d === null))).toBe(true)
     expect(wk3.keyWorks).toEqual(wk2.nextWeekPlan)
     expect(wk3.nextWeekPlan).toEqual([])
   })
@@ -297,4 +299,38 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
     expect(outWb).toContain(`localSheetId="${expectedCwIdx}">'Common Work'!$A$1:$D$30`)
   })
 
+  test('calcManpower treats N/A (null) days as 0 in totals, averages, and peak/lowest', () => {
+    const rows: ManpowerRow[] = [
+      { id: 'a', trade: 'A', type: 'Direct', days: [null, null, 0, 2, null, 3, 0], remark: '' },
+      { id: 'b', trade: 'B', type: 'MEP', days: [null, 4, null, null, null, null, null], remark: '' },
+    ]
+    const stats = calcManpower(rows, '2026-12-13')
+    expect(stats.dailyTotals).toEqual([0, 4, 0, 2, 0, 3, 0])
+    expect(stats.rowTotals).toEqual([5, 4])
+    expect(stats.totalManDays).toBe(9)
+    expect(stats.averageDaily).toBeCloseTo(9 / 7, 9)
+    expect(Number.isNaN(stats.averageDaily)).toBe(false)
+    expect(stats.peak).toMatchObject({ count: 4, dayIndex: 1 })
+    expect(stats.lowest).toMatchObject({ count: 0, dayIndex: 0 })
+    expect(stats.largestTrade).toEqual({ name: 'A', count: 5 })
+    expect(stats.byType).toEqual([
+      { type: 'Direct', total: 5 },
+      { type: 'MEP', total: 4 },
+    ])
+
+    const allNa = calcManpower(
+      [{ id: 'c', trade: 'C', type: 'Direct', days: [null, null, null, null, null, null, null], remark: '' }],
+      '2026-12-13',
+    )
+    expect(allNa.totalManDays).toBe(0)
+    expect(allNa.averageDaily).toBe(0)
+    expect(allNa.rowTotals).toEqual([0])
+    expect(allNa.largestTrade).toBeNull()
+  })
+
+  test('normalizeManpowerDays preserves explicit N/A and old numeric data, falling back to 0 for invalid entries', () => {
+    expect(normalizeManpowerDays([1, 2, 3, 4, 5, 6, 7])).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(normalizeManpowerDays([null, 0, null, 1, 2, 3, 4])).toEqual([null, 0, null, 1, 2, 3, 4])
+    expect(normalizeManpowerDays([undefined, Number.NaN, Infinity, '', '3', {}, [], null])).toEqual([0, 0, 0, 0, 0, 0, 0])
+  })
 })
