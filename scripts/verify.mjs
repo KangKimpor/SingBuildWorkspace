@@ -33,6 +33,7 @@ if (only && (only.length === 0 || only.some((id) => !STEP_IDS.includes(id)))) {
 const OUT = 'verify-results'
 mkdirSync(OUT, { recursive: true })
 
+const PRECACHE_BUDGET_KIB = 3072
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '').replace(/\r/g, '')
 const pick = (text, re) => re.exec(text)?.[1]
 
@@ -84,6 +85,9 @@ const steps = [
       const built = pick(out, /built in ([\d.]+m?s)/)
       // An empty precache means the service worker would ship nothing (see D-notes on the glob override).
       if (precache && /^0 entries/.test(precache)) throw new Error(`PWA precache is empty (${precache})`)
+      // Every install and update downloads the whole precache. BlockNote 0.58's emoji data once added 3 MB here unnoticed.
+      const kib = Number(pick(out, /precache\s+\d+ entries \(([\d.]+) KiB\)/))
+      if (kib > PRECACHE_BUDGET_KIB) throw new Error(`PWA precache ${kib} KiB is over the ${PRECACHE_BUDGET_KIB} KiB budget: keep on-demand chunks out of it (vite.config.ts globIgnores)`)
       return [built && `built in ${built}`, precache && `precache ${precache}`].filter(Boolean).join(' · ') || 'see log'
     },
   },

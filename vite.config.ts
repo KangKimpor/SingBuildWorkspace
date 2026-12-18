@@ -76,6 +76,7 @@ export default defineConfig({
           '**/QuickAdd*',
           '**/task-rules*',
           '**/PageEditor*',
+          '**/bn-emoji-*',
           '**/native-*',
           '**/module-*',
           '**/Avatar-*',
@@ -86,7 +87,21 @@ export default defineConfig({
       },
     }),
   ],
-  build: { target: 'es2022', cssMinify: true, manifest: true },
+  build: {
+    target: 'es2022',
+    cssMinify: true,
+    manifest: true,
+    rollupOptions: {
+      output: {
+        // BlockNote 0.58 splits its emoji search data into one chunk per language (22 chunks, about 3 MB)
+        // and loads only the active one. A fixed prefix lets the PWA leave them out of the precache.
+        chunkFileNames: (chunk) =>
+          chunk.facadeModuleId && /[\\/]@blocknote[\\/]core[\\/]dist[\\/][a-z]{2}(?:-[a-z]+)?-[\w-]{8}\.js$/i.test(chunk.facadeModuleId)
+            ? 'assets/bn-emoji-[name]-[hash].js'
+            : 'assets/[name]-[hash].js',
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

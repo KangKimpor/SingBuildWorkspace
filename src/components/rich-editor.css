@@ -1,10 +1,11 @@
+/* BlockNote 0.58 theme variables (0.58 renamed the old --bn-colors-* set, which is now ignored). */
 .bn-container {
-  --bn-colors-editor-background: var(--bg-canvas);
-  --bn-colors-editor-text: var(--text-primary);
-  --bn-colors-menu-background: var(--bg-raised);
-  --bn-colors-menu-text: var(--text-primary);
-  --bn-colors-hovered-background: var(--bg-hover);
-  --bn-colors-border: var(--border-subtle);
+  --bn-background-color-editor: var(--bg-canvas);
+  --bn-text-color-primary: var(--text-primary);
+  --bn-background-color-menu: var(--bg-raised);
+  --bn-text-color-menu: var(--text-primary);
+  --bn-background-color-hovered: var(--bg-hover);
+  --bn-border-color: var(--border-subtle);
   font-family: var(--font-sans);
 }
 .bn-editor {
