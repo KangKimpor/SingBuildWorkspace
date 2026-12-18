@@ -98,6 +98,24 @@ function syncProjectProgressToWorkspace(projectId: string, weeks: readonly SiteW
   })
 }
 
+/** Puts back, on `current`, only the fields and progress cells that `patch` set, using their values in `before`. */
+function revertWeekPatch(current: SiteWeek, before: SiteWeek, patch: SiteWeekPatch): SiteWeek {
+  const next: SiteWeek = { ...current }
+  if (patch.progress) next.progress = { ...before.progress }
+  else if (patch.progressPatch) {
+    next.progress = { ...current.progress }
+    for (const key of Object.keys(patch.progressPatch)) {
+      if (key in before.progress) next.progress[key] = before.progress[key]!
+      else delete next.progress[key]
+    }
+  }
+  const fields = ['weekNo', 'reportNo', 'manpower', 'keyWorks', 'nextWeekPlan', 'plannedPct', 'actualPct', 'designPct', 'handoverPct'] as const
+  for (const field of fields) {
+    if (patch[field] !== undefined) (next as unknown as Record<string, unknown>)[field] = before[field]
+  }
+  return next
+}
+
 export interface SiteTrackerState {
   tracker: SiteTracker | null
   weeks: SiteWeek[]
@@ -349,7 +367,25 @@ export function useSiteTracker(projectId: string): SiteTrackerState {
       }
       setSaveState({ kind: 'saved', at: saved.updatedAt })
     } catch (err) {
-      commitLocal(cur.tracker, prevWeeks, cur.people)
+      // Undo only what this save changed, on top of the latest state: restoring the whole
+      // pre-save snapshot would also wipe edits made to other cells or weeks while it was in flight.
+      const latest = stateRef.current
+      const tracker = latest.tracker ?? cur.tracker
+      const current = latest.weeks.find((w) => w.weekStart === weekStart)
+      let rolledBack: SiteWeek[]
+      if (!current || (!existing && current === draft)) {
+        rolledBack = latest.weeks.filter((w) => w.weekStart !== weekStart)
+        if (existing) rolledBack.push(existing)
+      } else {
+        const reverted = revertWeekPatch(current, existing ?? base, patch)
+        if (touchesProgress && patch.actualPct === undefined) {
+          reverted.actualPct = Math.round(
+            calcOverall(tracker.structure, tracker.info, reverted, previousWeekOf(latest.weeks, weekStart)).overall * 1e10,
+          ) / 1e10
+        }
+        rolledBack = [...latest.weeks.filter((w) => w.weekStart !== weekStart), reverted]
+      }
+      commitLocal(tracker, rolledBack, latest.people)
       setSaveState({ kind: 'error', message: err instanceof Error ? err.message : 'Could not save week.' })
       throw err
     } finally {

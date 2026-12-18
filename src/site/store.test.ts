@@ -126,6 +126,31 @@ describe('useSiteTracker', () => {
     expect(week(hook, WK2)).toBeUndefined()
   })
 
+  test('a failed save undoes only its own cells, keeping edits made while it was in flight', async () => {
+    const hook = await loadTracker()
+    const original = week(hook, WK2)!.progress['f1-a02']
+    const realSave = api.saveSiteWeek
+    let rejectFirst!: (err: Error) => void
+    vi.spyOn(api, 'saveSiteWeek')
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject }))
+      .mockImplementationOnce((...args) => realSave(...args))
+
+    let first!: Promise<void>
+    act(() => { first = hook.result.current.saveWeek(WK2, { progressPatch: { 'f1-a02': 0.5 } }) })
+    await act(() => hook.result.current.saveWeek(WK2, { progressPatch: { 'f1-a03': 0.25 } }))
+    await act(() => hook.result.current.saveWeek(WK1, { keyWorks: ['Ceiling boards'] }))
+
+    await act(async () => {
+      rejectFirst(new Error('row-level security'))
+      await expect(first).rejects.toThrow('row-level security')
+    })
+
+    const progress = week(hook, WK2)!.progress
+    expect(progress['f1-a02']).toBe(original)
+    expect(progress['f1-a03']).toBe(0.25)
+    expect(week(hook, WK1)!.keyWorks).toEqual(['Ceiling boards'])
+  })
+
   test('the guest backend refuses to delete the only reporting week, like the server', async () => {
     const hook = await loadTracker()
     const starts = hook.result.current.weeks.map((w) => w.weekStart)
