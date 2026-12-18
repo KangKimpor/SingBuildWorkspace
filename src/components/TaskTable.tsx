@@ -159,6 +159,8 @@ export function TaskTable({ tasks, mobile, toolbar, actions, nbcActivities }: {
                     <span
                       className="table-resizer"
                       role="separator"
+                      // A focusable separator with aria-valuenow is the ARIA window splitter (interactive); arrow keys resize.
+                      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
                       tabIndex={0}
                       aria-label={`Resize ${names[column]} column`}
                       aria-orientation="vertical"
