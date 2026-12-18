@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { emptyContent, useWorkspace } from '@/data'
-import { fixtureActivities, fixtureProject } from './test-fixture'
+import { fixtureActivities, fixtureProject, withoutGeneralRequirements } from './test-fixture'
 import { confirmUpdate, deleteUpdate, draftEntries, reopenUpdate, saveDraft } from './submission-actions'
 import { calculate } from './progress'
 import { BP04_PLAN, NBC_PLAN, plannedProgress, projectPlan } from './plan'
@@ -44,9 +44,8 @@ test('BP04 has its own schedule plan', () => {
 test.skipIf(!existsSync('.private/nbc-bp04/initial.json'))('private BP04 BOQ reconciles every parent, weights and export totals', () => {
   const source = JSON.parse(readFileSync('.private/nbc-bp04/initial.json', 'utf8')) as { activities: NbcActivity[]; reconciliation: { boqValue: number; workbookOverall: number } }
   const { reconciliation } = source, general = source.activities.find(a => a.wbs === 'GR&P')!
-  // Same transformation as the nbc_remove_general_requirements migration: drop item 1 and rescale the rest to 100%.
   const scale = 1 / (1 - general.globalWeight)
-  const activities = source.activities.filter(a => a !== general).map(a => ({ ...a, globalWeight: a.globalWeight * scale, relativeWeight: a.parentId ? a.relativeWeight : a.relativeWeight * scale }))
+  const activities = withoutGeneralRequirements(source.activities)
   const c = calculate(activities)
   expect(activities).toHaveLength(381); expect(c.leaves).toHaveLength(283)
   expect(c.overall).toBeCloseTo(reconciliation.workbookOverall * scale, 12)

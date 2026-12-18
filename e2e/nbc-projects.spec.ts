@@ -4,12 +4,14 @@ import { handlerComplete } from '../src/nbc/handlers'
 import { projectHandlers } from '../src/nbc/types'
 import { calculate } from '../src/nbc/progress'
 import type { NbcActivity } from '../src/nbc/types'
-import { fixtureActivities, fixtureProject } from '../src/nbc/test-fixture'
+import { fixtureActivities, fixtureProject, withoutGeneralRequirements } from '../src/nbc/test-fixture'
 
 for (const real of [false, true]) test(`both projects persist isolated drafts, confirmations, history and exports (${real ? 'private workbooks' : 'synthetic'})`, async ({ page }) => {
   test.skip(real && !existsSync('.private/nbc-bp04/initial.json'), 'Prepare private BP04 source first')
-  const bp03 = real ? JSON.parse(readFileSync('.private/nbc-bp03/initial.json', 'utf8')) : { project: fixtureProject, activities: fixtureActivities() }
-  const bp04 = real ? JSON.parse(readFileSync('.private/nbc-bp04/initial.json', 'utf8')) : { project: { ...fixtureProject, id: 'nbc-bp04', name: 'NBC BP04 – Pan Pacific Hotel' }, activities: fixtureActivities().map(a => ({ ...a, id: a.id.replace('nbc:', 'nbc-bp04:'), parentId: a.parentId?.replace('nbc:', 'nbc-bp04:') ?? null, projectId: 'nbc-bp04' })) }
+  // The private extracts predate the GR&P removal; seed them the way the database now holds them.
+  const extract = (id: string) => { const data = JSON.parse(readFileSync(`.private/${id}/initial.json`, 'utf8')); return { ...data, activities: withoutGeneralRequirements(data.activities) } }
+  const bp03 = real ? extract('nbc-bp03') : { project: fixtureProject, activities: fixtureActivities() }
+  const bp04 = real ? extract('nbc-bp04') : { project: { ...fixtureProject, id: 'nbc-bp04', name: 'NBC BP04 – Pan Pacific Hotel' }, activities: fixtureActivities().map(a => ({ ...a, id: a.id.replace('nbc:', 'nbc-bp04:'), parentId: a.parentId?.replace('nbc:', 'nbc-bp04:') ?? null, projectId: 'nbc-bp04' })) }
   await page.clock.install({ time: new Date('2026-10-30T03:00:00Z') })
   await page.route('https://**.supabase.co/**', route => route.abort())
   await page.addInitScript(data => { if (!localStorage.getItem('kw-workspace-v1')) localStorage.setItem('kw-workspace-v1', JSON.stringify(data)) }, { pages: [], tasks: [], projects: [bp03.project, bp04.project], nbc_activities: [...bp03.activities, ...bp04.activities], nbc_submissions: [], nbc_summaries: [], scratchpad: '', taskViews: [] })
