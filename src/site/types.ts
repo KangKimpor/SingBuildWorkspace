@@ -1,7 +1,5 @@
 export type ManpowerType = 'SB Staff' | 'Direct' | 'MEP' | 'Sub-con'
 
-export const MANPOWER_TYPES: readonly ManpowerType[] = ['SB Staff', 'Direct', 'MEP', 'Sub-con']
-
 export interface SiteStageWeights {
   design: number
   construction: number

@@ -199,7 +199,8 @@ describe('SiteWeekGuard', () => {
     const cell = screen.getByLabelText(/Painter headcount Sun 06 Dec/i)
     fireEvent.change(cell, { target: { value: '4' } })
     fireEvent.blur(cell)
-    fireEvent.click(await screen.findByRole('button', { name: 'Yes, edit WK-02' }))
+    // The guard renders after the grid commits; under a loaded full run (coverage) that took over 1 s.
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, edit WK-02' }, { timeout: 5000 }))
     await waitFor(() => expect(screen.getAllByText('166').length).toBeGreaterThanOrEqual(2))
 
     expect(screen.queryByText(/^(Saving…|Saved|Save failed)$/)).not.toBeInTheDocument()

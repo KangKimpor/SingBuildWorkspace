@@ -530,12 +530,6 @@ export function pageTree(
       children: pageTree(pages, p.id, new Set([...visited, p.id])),
     }))
 }
-export function usePages(): PageNode[] {
-  const { pages, tasks } = useWorkspace(
-    useShallow((s) => ({ pages: s.pages, tasks: s.tasks })),
-  )
-  return pageTree(pages.filter((p) => !tasks.some((t) => t.pageId === p.id)))
-}
 // Every sidebar, breadcrumb and overlay render asked for this list, and each NBC project summed its
 // activities with a filter over the whole BOQ. Cache the NBC roll-up on `nbc_activities` alone so
 // task edits never re-scan 17k activities or clone NBC project summaries.

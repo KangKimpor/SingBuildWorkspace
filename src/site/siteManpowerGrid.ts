@@ -71,11 +71,6 @@ export function normalizeRect(selection: GridSelection): GridRect {
   }
 }
 
-export function isCellInRect(row: number, col: number, rect: GridRect | null): boolean {
-  if (!rect) return false
-  return row >= rect.top && row <= rect.bottom && col >= rect.left && col <= rect.right
-}
-
 export function rectCellCount(rect: GridRect): number {
   return Math.max(0, rect.bottom - rect.top + 1) * Math.max(0, rect.right - rect.left + 1)
 }

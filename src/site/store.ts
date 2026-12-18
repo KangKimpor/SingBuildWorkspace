@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useWorkspace } from '@/data'
 import { useAccount } from '@/data/sync'
 import { supabase } from '@/lib/supabase'
-import { deleteSiteWeek, fetchSiteTracker, saveSiteInfo, saveSiteWeek } from './api'
+import { deleteSiteWeek, fetchSiteTracker, resetSiteGuestForTests, saveSiteInfo, saveSiteWeek } from './api'
 import { calcOverall, createNextWeekDraft, normalizeManpowerDays, previousWeekOf, sortWeeks } from './calc'
 import type { SiteInfo, SitePayload, SiteSaveState, SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
@@ -67,6 +67,7 @@ function writeLocalCache(scope: string, projectId: string, payload: SitePayload)
 export function resetSiteCacheForTests() {
   memoryCache.clear()
   lastFetchedAt.clear()
+  resetSiteGuestForTests()
 }
 
 function payloadUnchanged(

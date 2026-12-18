@@ -32,3 +32,6 @@ graphify-out/manifest.json
 
 # BP02 interaction timings (corepack pnpm perf:bp02)
 perf-results/
+
+# corepack pnpm verify reports
+verify-results/

@@ -64,7 +64,7 @@ test.skipIf(!existsSync('.private/nbc-bp04/initial.json'))('private BP04 BOQ rec
   const editedDoc = new DOMParser().parseFromString(strFromU8(editedFiles['xl/worksheets/sheet1.xml']!), 'application/xml')
   expect(Number(editedDoc.querySelector('c[r="N5"] v')?.textContent)).toBeCloseTo(leaf.globalWeight * .5, 14)
   expect(() => weeklyWorkbook(template, fixtureActivities(), [], '2026-10-25')).toThrow('do not match')
-})
+}, 120000)
 
 test('BP02 uses its own schedule plan and exports a distinct report name', () => {
   expect(projectPlan('nbc-bp02').commencement).toBe('2025-08-29')

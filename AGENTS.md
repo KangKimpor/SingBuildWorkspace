@@ -13,6 +13,8 @@ Operational guidelines and instructions for AI agents working in this repository
   - Typecheck: `corepack pnpm typecheck`
   - Unit tests: `corepack pnpm test`
   - E2E tests: `corepack pnpm test:e2e --workers=1`
+  - Coverage: `corepack pnpm test:coverage` (HTML report in `coverage/`)
+  - Full gate with a pass/fail report: `corepack pnpm verify` (add `--coverage`, `--e2e` or `--e2e=nbc.spec.ts`, `--only=lint,unit`); report in `verify-results/summary.md`
 - **Shell & Tooling:** Run commands in the Windows environment without modifying PATH assumptions.
 - **Documentation:** Record every architectural or non-obvious decision in [docs/DECISIONS.md](docs/DECISIONS.md).
 

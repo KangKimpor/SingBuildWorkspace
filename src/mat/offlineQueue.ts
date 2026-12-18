@@ -23,6 +23,11 @@ const LOCAL_FALLBACK_KEY = 'kw-mat-queue-ops:v1'
 
 const memoryOps = new Map<string, QueuedMatOp>()
 const memoryBlobs = new Map<string, OfflineMatBlob>()
+/**
+ * True after localStorage rejected a write (quota, private mode): its copy is then older than
+ * `memoryOps`, so reads must come from memory until a later write succeeds, or queued edits vanish.
+ */
+let localOpsStale = false
 
 function idbAvailable() {
   return typeof indexedDB !== 'undefined'
@@ -79,7 +84,7 @@ async function withQueueStore<T>(
 }
 
 function readLocalOps(): QueuedMatOp[] {
-  if (typeof localStorage === 'undefined') return [...memoryOps.values()]
+  if (typeof localStorage === 'undefined' || localOpsStale) return [...memoryOps.values()]
   try {
     const raw = localStorage.getItem(LOCAL_FALLBACK_KEY)
     if (!raw) return [...memoryOps.values()]
@@ -98,8 +103,10 @@ function writeLocalOps(ops: QueuedMatOp[]) {
   try {
     if (ops.length === 0) localStorage.removeItem(LOCAL_FALLBACK_KEY)
     else localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(ops))
+    localOpsStale = false
   } catch {
-    // Storage quota or private browsing: keep in memory.
+    // Storage quota or private browsing: keep in memory, which is now newer than localStorage.
+    localOpsStale = true
   }
 }
 
@@ -240,6 +247,7 @@ export function hasLocalMatRef(patch: Partial<Record<FieldKey, FieldValue>>): bo
 export function resetMatQueueForTests() {
   memoryOps.clear()
   memoryBlobs.clear()
+  localOpsStale = false
   if (typeof localStorage !== 'undefined') {
     try { localStorage.removeItem(LOCAL_FALLBACK_KEY) } catch { /* ignore */ }
   }

@@ -502,6 +502,5 @@ export function parseSitePercent(text: string): { value: number | null; error?: 
 
 export function formatPctInput(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return ''
-  const pct = Math.round(value * 10000) / 100
-  return Number.isInteger(pct) ? String(pct) : String(pct)
+  return String(Math.round(value * 10000) / 100)
 }

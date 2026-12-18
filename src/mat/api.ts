@@ -104,11 +104,6 @@ export function cachedAccess(): boolean | null {
   return accessCache.allowed
 }
 
-/** Clears the in-memory access cache (for unit tests). */
-export function resetAccessCacheForTests() {
-  accessCache = null
-}
-
 // False rather than an error for a signed-out visitor, so the page can simply not show itself.
 export async function fetchAccess(): Promise<boolean> {
   if (devDataset()) return true
