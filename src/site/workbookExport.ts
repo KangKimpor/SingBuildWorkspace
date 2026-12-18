@@ -329,6 +329,94 @@ function patchManpowerSheetXml(xml: string, manpower: readonly ManpowerRow[]): {
   return { xml: out, written }
 }
 
+function stripDanglingSheetDrawings(files: Record<string, Uint8Array>): void {
+  for (const path of Object.keys(files)) {
+    if (!/^xl\/worksheets\/[^/]+\.xml$/.test(path)) continue
+    const xml = strFromU8(files[path]!)
+    if (!/<drawing\b/.test(xml)) continue
+    const relsPath = path.replace('xl/worksheets/', 'xl/worksheets/_rels/') + '.rels'
+    const defined = new Map<string, string>()
+    if (files[relsPath]) {
+      const relsXml = strFromU8(files[relsPath]!)
+      for (const m of relsXml.matchAll(/<Relationship\b([^>]*?)\/>/g)) {
+        const id = attr(m[1]!, 'Id')
+        const target = attr(m[1]!, 'Target')
+        if (id && target) {
+          const resolved = target.startsWith('/')
+            ? target.slice(1)
+            : target.startsWith('../')
+              ? `xl/${target.slice(3)}`
+              : `xl/worksheets/${target}`
+          defined.set(id, resolved)
+        }
+      }
+    }
+    const cleaned = xml.replace(/<drawing\b([^>]*?)\/>/g, (whole, attrs: string) => {
+      const rId = attr(attrs, 'r:id')
+      if (!rId) return ''
+      const target = defined.get(rId)
+      if (!target || !files[target]) return ''
+      return whole
+    })
+    if (cleaned !== xml) {
+      files[path] = strToU8(cleaned)
+    }
+  }
+}
+
+function dropCalcChain(files: Record<string, Uint8Array>): void {
+  delete files['xl/calcChain.xml']
+  if (files['[Content_Types].xml']) {
+    const ct = strFromU8(files['[Content_Types].xml']!).replace(
+      /<Override\b[^>]*PartName="\/xl\/calcChain\.xml"[^>]*\/>/g,
+      '',
+    )
+    files['[Content_Types].xml'] = strToU8(ct)
+  }
+  if (files['xl/_rels/workbook.xml.rels']) {
+    const rels = strFromU8(files['xl/_rels/workbook.xml.rels']!).replace(
+      /<Relationship\b[^>]*Target="[^"]*calcChain\.xml"[^>]*\/>/g,
+      '',
+    )
+    files['xl/_rels/workbook.xml.rels'] = strToU8(rels)
+  }
+}
+
+function moveSheetAfter(wbXml: string, sheetName: string, afterSheetName: string): string {
+  const sheetsMatch = /<sheets>([\s\S]*?)<\/sheets>/.exec(wbXml)
+  if (!sheetsMatch) return wbXml
+  const tags = [...sheetsMatch[1]!.matchAll(/<sheet\b[^>]*\/>/g)].map((m) => m[0])
+  const nameOf = (tag: string) => attr(tag, 'name') ?? ''
+  const fromIdx = tags.findIndex((t) => nameOf(t) === sheetName)
+  const afterIdx = tags.findIndex((t) => nameOf(t) === afterSheetName)
+  if (fromIdx < 0 || afterIdx < 0) return wbXml
+
+  let nextTags = tags
+  if (fromIdx !== afterIdx + 1) {
+    const moved = tags[fromIdx]!
+    const without = tags.filter((_, i) => i !== fromIdx)
+    const insertAt = without.findIndex((t) => nameOf(t) === afterSheetName) + 1
+    nextTags = [...without.slice(0, insertAt), moved, ...without.slice(insertAt)]
+  }
+
+  let out = wbXml.replace(/<sheets>[\s\S]*?<\/sheets>/, `<sheets>${nextTags.join('')}</sheets>`)
+
+  // Re-sync definedName localSheetId attributes to match the final 0-based sheet order
+  const indexByName = new Map(nextTags.map((t, i) => [nameOf(t), i]))
+  out = out.replace(
+    /(<definedName\b[^>]*?\blocalSheetId=")(\d+)("[^>]*>)([\s\S]*?)(<\/definedName>)/g,
+    (whole, pre: string, _oldId: string, mid: string, body: string, close: string) => {
+      const m = /^(?:'([^']+)'|([^!']+))!/.exec(body.trim())
+      const refSheet = (m?.[1] ?? m?.[2] ?? '').replace(/''/g, "'")
+      const idx = indexByName.get(refSheet)
+      if (idx === undefined) return whole
+      return `${pre}${idx}${mid}${body}${close}`
+    },
+  )
+
+  return out
+}
+
 function sheetPathsFromZip(files: Record<string, Uint8Array>): Map<string, string> {
   const wbXml = files['xl/workbook.xml'] ? strFromU8(files['xl/workbook.xml']!) : ''
   const relsXml = files['xl/_rels/workbook.xml.rels'] ? strFromU8(files['xl/_rels/workbook.xml.rels']!) : ''
@@ -500,11 +588,15 @@ export function patchSiteWorkbook(
     } else {
       wbXml = wbXml.replace('</workbook>', '<calcPr fullCalcOnLoad="1"/></workbook>')
     }
+    wbXml = moveSheetAfter(wbXml, 'Common Work', 'Design Stage')
     files['xl/workbook.xml'] = strToU8(wbXml)
   }
 
-  // Drop calcChain.xml so Excel rebuilds dependency graph cleanly
-  delete files['xl/calcChain.xml']
+  // Strip any dangling <drawing r:id="..."/> tags whose relationship/target is missing (prevents Excel repair prompts)
+  stripDanglingSheetDrawings(files)
+
+  // Drop calcChain.xml and its Content_Types / workbook rels entries so Excel rebuilds the dependency graph cleanly
+  dropCalcChain(files)
 
   const outZip: Zippable = {}
   for (const [k, v] of Object.entries(files)) {
@@ -676,8 +768,16 @@ export function generateSiteWorkbook(
   }
   sheets.push({ name: 'EXECUTIVE SUMMARY', yellow: true, cols: [28, 36, 44, 22, 22, 20], rows: esRows })
 
-  // 2. All 9 Floor & Common Work sheets
-  for (const fl of calc.floors) {
+  // 2. All Floor & Stage sheets (with Common Work placed immediately to the right of Design Stage)
+  const orderedFloors = [...calc.floors]
+  const commonIdx = orderedFloors.findIndex((f) => f.sheetName === 'Common Work')
+  const designIdx = orderedFloors.findIndex((f) => f.sheetName === 'Design Stage')
+  if (commonIdx >= 0 && designIdx >= 0 && commonIdx !== designIdx + 1) {
+    const [common] = orderedFloors.splice(commonIdx, 1)
+    const nextDesignIdx = orderedFloors.findIndex((f) => f.sheetName === 'Design Stage')
+    orderedFloors.splice(nextDesignIdx + 1, 0, common!)
+  }
+  for (const fl of orderedFloors) {
     const rows: (FreshCell | null)[][] = [
       [{ t: 's', v: 'On-site Progress Tracking', s: S_TITLE }],
       [{ t: 's', v: `Project: ${tracker.info.projectTitle}` }],

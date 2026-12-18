@@ -227,4 +227,74 @@ describe('Chamkarmon Site Progress Tracker calculations', () => {
     expect(expandedXml).toContain('sqref="C7:C19"')
     expect(expandedXml).toContain('ref="B1:M23"')
   })
+
+  test('patchSiteWorkbook strips dangling drawing tags, removes calcChain refs, and places Common Work after Design Stage', () => {
+    const fresh = generateSiteWorkbook(CHAMKARMON_SEED_TRACKER, CHAMKARMON_SEED_WEEKS, wk2.weekStart)
+    const freshWb = strFromU8(unzipSync(fresh)['xl/workbook.xml']!)
+    const freshNames = [...freshWb.matchAll(/<sheet[^>]*name="([^"]+)"/g)].map((m) => m[1])
+    expect(freshNames.indexOf('Common Work')).toBe(freshNames.indexOf('Design Stage') + 1)
+
+    // Simulate a template with dangling <drawing r:id="rId2"/> on Design Stage, a valid drawing on EXECUTIVE SUMMARY,
+    // an orphan calcChain entry, and Common Work placed later in the tab order.
+    const files = unzipSync(fresh)
+    const designMatch = /name="Design Stage"[^>]*r:id="rId(\d+)"/.exec(freshWb)
+    expect(designMatch).toBeTruthy()
+    const designPath = `xl/worksheets/sheet${designMatch![1]}.xml`
+    files[designPath] = strToU8(
+      strFromU8(files[designPath]!).replace('</worksheet>', '<drawing r:id="rId2"/></worksheet>'),
+    )
+    // Add a valid drawing on sheet1 (EXECUTIVE SUMMARY)
+    files['xl/worksheets/sheet1.xml'] = strToU8(
+      strFromU8(files['xl/worksheets/sheet1.xml']!).replace('</worksheet>', '<drawing r:id="rId2"/></worksheet>'),
+    )
+    files['xl/worksheets/_rels/sheet1.xml.rels'] = strToU8(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>',
+    )
+    files['xl/drawings/drawing1.xml'] = strToU8('<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>')
+
+    // Add calcChain part + Content_Types + workbook.xml.rels references
+    files['xl/calcChain.xml'] = strToU8('<calcChain/>')
+    files['[Content_Types].xml'] = strToU8(
+      strFromU8(files['[Content_Types].xml']!).replace(
+        '</Types>',
+        '<Override PartName="/xl/calcChain.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml"/></Types>',
+      ),
+    )
+    files['xl/_rels/workbook.xml.rels'] = strToU8(
+      strFromU8(files['xl/_rels/workbook.xml.rels']!).replace(
+        '</Relationships>',
+        '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain" Target="calcChain.xml"/></Relationships>',
+      ),
+    )
+
+    // Move Common Work to the end and add a Print_Area definedName to verify localSheetId re-sync
+    let mutatedWb = freshWb
+    const cwTag = /<sheet[^>]*name="Common Work"[^>]*\/>/.exec(mutatedWb)![0]
+    mutatedWb = mutatedWb.replace(cwTag, '').replace('</sheets>', `${cwTag}</sheets>`)
+    mutatedWb = mutatedWb.replace(
+      '</sheets>',
+      `</sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="13">'Common Work'!$A$1:$D$30</definedName></definedNames>`,
+    )
+    files['xl/workbook.xml'] = strToU8(mutatedWb)
+
+    const patched = patchSiteWorkbook(zipSync(files), CHAMKARMON_SEED_TRACKER, CHAMKARMON_SEED_WEEKS, wk2.weekStart)
+    const out = unzipSync(patched.bytes)
+
+    // Dangling drawing on Design Stage removed; valid drawing on EXECUTIVE SUMMARY preserved
+    expect(strFromU8(out[designPath]!)).not.toContain('<drawing')
+    expect(strFromU8(out['xl/worksheets/sheet1.xml']!)).toContain('<drawing r:id="rId2"/>')
+
+    // calcChain and its references cleanly removed
+    expect(out['xl/calcChain.xml']).toBeUndefined()
+    expect(strFromU8(out['[Content_Types].xml']!)).not.toContain('calcChain.xml')
+    expect(strFromU8(out['xl/_rels/workbook.xml.rels']!)).not.toContain('calcChain.xml')
+
+    // Common Work moved immediately after Design Stage and Print_Area localSheetId updated
+    const outWb = strFromU8(out['xl/workbook.xml']!)
+    const outNames = [...outWb.matchAll(/<sheet[^>]*name="([^"]+)"/g)].map((m) => m[1])
+    const expectedCwIdx = outNames.indexOf('Design Stage') + 1
+    expect(outNames.indexOf('Common Work')).toBe(expectedCwIdx)
+    expect(outWb).toContain(`localSheetId="${expectedCwIdx}">'Common Work'!$A$1:$D$30`)
+  })
+
 })
