@@ -1,14 +1,46 @@
 import './siteProgressUi.css'
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronDown, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Search, SquarePen, X } from '@/components/icons'
+import { useSearchParams } from 'react-router-dom'
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronsDown,
+  ChevronsUp,
+  CircleAlert,
+  LoaderCircle,
+  Maximize2,
+  Minimize2,
+  Search,
+  SquarePen,
+  X,
+} from '@/components/icons'
 import { ChangedChip } from '@/components/ChangedChip'
 import { ChangedDot } from '@/components/ChangedDot'
-import { percent } from '@/nbc/format'
+import { confirmationTime, percent } from '@/nbc/format'
 import { weekLabel } from '@/nbc/submissions'
+import { MoreMenu } from '@/nbc/ui/MoreMenu'
 import { calcOverall, formatPctInput, parseSitePercent, previousWeekOf, sortWeeks } from './calc'
 import type { ActivityCalc } from './calc'
+import { SiteConfirmSheet } from './SiteConfirmSheet'
+import { useSiteUpdateDraft } from './useSiteUpdateDraft'
 import type { SiteTracker, SiteWeek, SiteWeekPatch } from './types'
+
+const STATUS_TEXT = { saving: 'Saving…', error: 'Save failed', saved: 'Draft saved' } as const
+
+function DeleteUpdate({ onDelete, busy }: { onDelete: () => void; busy: boolean }) {
+  const [armed, setArmed] = useState(false)
+  if (!armed) return <button type="button" className="danger-text" onClick={() => setArmed(true)}>Delete update</button>
+  return (
+    <div className="nbc-delete">
+      <strong>Delete this update?</strong>
+      <p className="small muted">Changes for this week go back to last week’s values.</p>
+      <div className="inline">
+        <button type="button" className="btn-secondary" disabled={busy} onClick={() => setArmed(false)}>Cancel</button>
+        <button type="button" className="btn-accent" disabled={busy} onClick={onDelete}>Delete</button>
+      </div>
+    </div>
+  )
+}
 
 type PercentInputProps = {
   activity: ActivityCalc
@@ -19,8 +51,8 @@ type PercentInputProps = {
 }
 
 /**
- * Spreadsheet-style percentage cell for Update Progress: the whole cell is the hit target, the value is typed
- * straight in (focus selects it), and a hairline meter under the digits follows every keystroke.
+ * Spreadsheet-style percentage cell for Update Progress: the whole cell is the hit target and the value is typed
+ * straight in (focus selects it).
  */
 const PercentInput = memo(function PercentInput({
   activity,
@@ -57,7 +89,7 @@ const PercentInput = memo(function PercentInput({
     commitValue(finalVal)
   }
 
-  // Live preview while typing: the meter and done tint react before the value is committed.
+  // Live preview while typing: the done tint reacts before the value is committed.
   const parsed = parseSitePercent(text)
   const invalid = parsed.value === null && Boolean(parsed.error)
   const preview = invalid ? activity.curr : parsed.value
@@ -111,9 +143,6 @@ const PercentInput = memo(function PercentInput({
         }}
       />
       <span className="site-pct-suffix" aria-hidden="true">%</span>
-      <span className="site-pct-meter" aria-hidden="true">
-        <span className="site-pct-meter-fill" style={{ transform: `scaleX(${clamped})` }} />
-      </span>
     </label>
   )
 }, (a, b) =>
@@ -190,6 +219,7 @@ export function SiteProgress({
   const [onlyChanged, setOnlyChanged] = useState(false)
   const [onlyUnfinished, setOnlyUnfinished] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [sheet, setSheet] = useState(false)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const searchRef = useRef<HTMLInputElement>(null)
   const tableRef = useRef<HTMLTableElement>(null)
@@ -199,22 +229,21 @@ export function SiteProgress({
   const activeWeekRange = useMemo(() => weekLabel(week.weekStart), [week.weekStart])
 
   const prevWeek = useMemo(() => previousWeekOf(weeks, week.weekStart), [weeks, week.weekStart])
-  const calc = useMemo(() => calcOverall(tracker.structure, tracker.info, week, prevWeek), [tracker, week, prevWeek])
+  const draft = useSiteUpdateDraft({
+    projectId: projectId ?? tracker.projectId,
+    tracker,
+    week,
+    prevWeek,
+    onSaveWeek,
+  })
+  const isEditing = mode === 'update' && !draft.confirmed
+  const displayWeek = mode === 'update' ? draft.effectiveWeek : week
+  const calc = useMemo(() => calcOverall(tracker.structure, tracker.info, displayWeek, prevWeek), [tracker, displayWeek, prevWeek])
 
   const floorParam = params.get('floor') ?? ''
-  const weekParam = params.get('week') ?? ''
   const deferredFloorParam = useDeferredValue(floorParam)
   const pressedFloor = calc.floors.find((f) => f.id === floorParam) ?? calc.floors[0]
   const selectedFloor = calc.floors.find((f) => f.id === deferredFloorParam) ?? calc.floors[0]
-
-  const updateHref = useMemo(() => {
-    const pid = projectId ?? tracker.projectId
-    const next = new URLSearchParams()
-    if (floorParam) next.set('floor', floorParam)
-    if (weekParam) next.set('week', weekParam)
-    const qs = next.toString()
-    return `/projects-progress/${pid}/update${qs ? `?${qs}` : ''}`
-  }, [projectId, tracker.projectId, floorParam, weekParam])
 
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -306,11 +335,12 @@ export function SiteProgress({
     return ids
   }, [selectedFloor])
 
+  const { setActivityProgress } = draft
   const handleCommit = useCallback(
     (activityId: string, value: number | null) => {
-      void onSaveWeek(week.weekStart, { progressPatch: { [activityId]: value } })
+      setActivityProgress(activityId, value)
     },
-    [onSaveWeek, week.weekStart],
+    [setActivityProgress],
   )
 
   const focusIndex = useCallback((nextIndex: number) => {
@@ -333,10 +363,13 @@ export function SiteProgress({
         ? `No changes this week on ${selectedFloor.sheetName}`
         : 'No matching activities'
 
+  const StatusIcon = draft.status === 'saving' ? LoaderCircle : draft.status === 'error' ? CircleAlert : CheckCircle2
+
   return (
     <section
       className="nbc-activities site-view site-progress-page"
       data-mode={mode}
+      data-editing={isEditing || undefined}
       data-expanded={expanded || undefined}
       aria-label={mode === 'update' ? 'Update progress by floor' : 'Project progress by floor'}
     >
@@ -373,13 +406,6 @@ export function SiteProgress({
               })}
             </div>
           </div>
-
-          {mode === 'view' && (
-            <Link to={updateHref} className="site-update-link">
-              <SquarePen size={14} aria-hidden="true" />
-              <span>Update progress</span>
-            </Link>
-          )}
         </div>
 
         <div className="nbc-filter-line">
@@ -460,9 +486,11 @@ export function SiteProgress({
       {/* Compact Apple KPI strip for the active floor / stage */}
       <div className="site-floor-kpis" aria-label={`${selectedFloor.sheetName} summary`}>
         <div className="site-floor-kpi">
-          <span className="site-floor-kpi-label">{selectedFloor.sheetName}</span>
-          <div className="site-floor-kpi-val">
-            <span>{selectedFloor.tbc ? 'TBC' : percent(selectedFloor.curr)}</span>
+          <div className="site-floor-kpi-head">
+            <span className="site-floor-kpi-label">{selectedFloor.sheetName}</span>
+            <strong className="site-floor-kpi-val">
+              {selectedFloor.tbc ? 'TBC' : percent(selectedFloor.curr)}
+            </strong>
           </div>
           <progress
             className="site-floor-kpi-progress"
@@ -509,41 +537,33 @@ export function SiteProgress({
       {mode === 'update' && (
         <div
           className="site-update-strip"
-          data-tone={isPastWeek ? 'past' : 'latest'}
+          data-tone={draft.confirmed ? 'confirmed' : isPastWeek ? 'past' : 'latest'}
           role="region"
           aria-label="Active editing week"
         >
           <span className="site-update-strip-icon" aria-hidden="true">
-            <SquarePen size={15} strokeWidth={2.1} />
+            {draft.confirmed ? <CheckCircle2 size={15} strokeWidth={2.1} /> : <SquarePen size={15} strokeWidth={2.1} />}
           </span>
           <div className="site-update-strip-main">
             <div className="site-update-strip-title">
               <strong className="site-update-strip-week">
-                Updating {week.reportNo} · {activeWeekRange}
+                {draft.confirmed ? 'Confirmed' : 'Updating'} {week.reportNo} · {activeWeekRange}
               </strong>
               {isPastWeek && (
                 <span className="site-update-strip-flag">Past week</span>
               )}
             </div>
             <span className="site-update-strip-sub">
-              {isPastWeek
-                ? 'Edits save to this past week, not the latest one.'
-                : 'Every edit on this page saves to this week.'}
+              {draft.confirmed
+                ? 'Update confirmed. Click Edit below to make further changes.'
+                : isPastWeek
+                  ? 'Draft for this past week — confirm below to save.'
+                  : 'Edits stay in draft until you click Confirm update.'}
             </span>
           </div>
           <div className="site-update-strip-stat" aria-label={`${selectedFloor.changedCount} changed on ${selectedFloor.sheetName}`}>
             <strong>{selectedFloor.changedCount}</strong>
             <span>changed on {selectedFloor.sheetName}</span>
-          </div>
-          <div className="site-update-strip-keys" aria-hidden="true">
-            <span className="site-update-key-group">
-              <kbd>⇧</kbd><kbd>↑</kbd><kbd>↓</kbd>
-              <span>±5%</span>
-            </span>
-            <span className="site-update-key-group">
-              <kbd>↵</kbd>
-              <span>Next</span>
-            </span>
           </div>
         </div>
       )}
@@ -655,12 +675,21 @@ export function SiteProgress({
                                 <td data-num><DeltaPill value={a.delta} /></td>
                                 <td className="site-pct-cell" data-num>
                                   {mode === 'update' ? (
-                                    <PercentInput
+                                    isEditing ? (
+                                      <PercentInput
                                         activity={a}
                                         rowIndex={idx}
                                         onCommit={handleCommit}
                                         onNavigate={focusIndex}
                                       />
+                                    ) : (
+                                      <span
+                                        className="site-pct-value"
+                                        data-done={a.curr !== null && a.curr >= 1 - 1e-9 ? 'true' : undefined}
+                                      >
+                                        {a.curr === null ? '—' : percent(a.curr)}
+                                      </span>
+                                    )
                                   ) : (
                                     <AccumulateBar value={a.curr} blankText="—" />
                                   )}
@@ -691,13 +720,22 @@ export function SiteProgress({
                           <td data-num><DeltaPill value={a.delta} /></td>
                           <td className="site-pct-cell" data-num>
                             {mode === 'update' ? (
-                              <PercentInput
+                              isEditing ? (
+                                <PercentInput
                                   activity={a}
                                   allowBlank={allowBlank}
                                   rowIndex={idx}
                                   onCommit={handleCommit}
                                   onNavigate={focusIndex}
                                 />
+                              ) : (
+                                <span
+                                  className="site-pct-value"
+                                  data-done={a.curr !== null && a.curr >= 1 - 1e-9 ? 'true' : undefined}
+                                >
+                                  {a.curr === null ? (allowBlank ? 'TBC' : '—') : percent(a.curr)}
+                                </span>
+                              )
                             ) : (
                               <AccumulateBar value={a.curr} blankText="TBC" />
                             )}
@@ -730,6 +768,76 @@ export function SiteProgress({
           <li><i className="nbc-sw" data-kind="changed" aria-hidden="true" />Changed this week</li>
         </ul>
       </div>
+
+      {mode === 'update' && (
+        <>
+          {draft.error && !sheet && <p className="form-error" role="alert">{draft.error}</p>}
+          {draft.confirmed && week.confirmNote && <p className="nbc-note small">{week.confirmNote}</p>}
+          <div className="nbc-update-bar" role="group" aria-label="Update actions">
+            {draft.confirmed ? (
+              <>
+                <span role="status" className="nbc-status" data-status="saved">
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  {week.confirmedAt ? `Confirmed ${confirmationTime(week.confirmedAt)}` : 'Confirmed'} · {draft.changedItems.length} changed
+                </span>
+                <span className="nbc-spacer" />
+                <button type="button" className="btn-accent" disabled={draft.busy} onClick={() => void draft.reopen()}>
+                  Edit
+                </button>
+                <MoreMenu label="Update actions">
+                  <DeleteUpdate busy={draft.busy} onDelete={() => void draft.deleteUpdate()} />
+                </MoreMenu>
+              </>
+            ) : (
+              <>
+                <span role="status" className="nbc-status" data-status={draft.status}>
+                  <StatusIcon size={18} aria-hidden="true" />
+                  {STATUS_TEXT[draft.status]}
+                </span>
+                <div className="nbc-update-metrics">
+                  <span>{draft.changedItems.length} changed</span>
+                  <span className="nbc-contribution" data-dir={draft.contribution < 0 ? 'down' : 'up'}>
+                    {draft.contribution > 0 ? '+' : ''}{(draft.contribution * 100).toFixed(2)}% <span>overall</span>
+                  </span>
+                </div>
+                <span className="nbc-spacer" />
+                <button
+                  type="button"
+                  className="btn-accent"
+                  disabled={draft.busy}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    draft.clearError()
+                    setSheet(true)
+                  }}
+                >
+                  <CheckCircle2 size={15} aria-hidden="true" />
+                  {draft.changedItems.length ? 'Confirm update' : 'Confirm, no changes'}
+                </button>
+              </>
+            )}
+          </div>
+          {sheet && !draft.confirmed && (
+            <SiteConfirmSheet
+              reportNo={week.reportNo}
+              weekText={activeWeekRange}
+              isPastWeek={isPastWeek}
+              items={draft.changedItems}
+              lowered={draft.loweredCount}
+              contribution={draft.contribution}
+              note={draft.note}
+              onNote={draft.setNote}
+              error={draft.error}
+              busy={draft.busy}
+              onCancel={() => setSheet(false)}
+              onConfirm={async () => {
+                const ok = await draft.confirm()
+                if (ok) setSheet(false)
+              }}
+            />
+          )}
+        </>
+      )}
     </section>
   )
 }

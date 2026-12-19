@@ -5,7 +5,7 @@
   gap: 12px;
 }
 
-/* ── Top toolbar: floor segmented control + top-right "Update progress" tinted pill link ── */
+/* ── Top toolbar: floor segmented control ── */
 .site-progress-page .nbc-floor-row {
   display: flex;
   align-items: center;
@@ -121,46 +121,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   background: transparent;
 }
 
-/* Tinted pill CTA link in Project Progress (mode='view') */
-.site-update-link {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--ap-blue-fill);
-  color: var(--ap-blue-text);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.006em;
-  line-height: 1;
-  text-decoration: none;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background-color 150ms var(--ease-out), transform 100ms var(--ease-standard), box-shadow 150ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .site-update-link:hover {
-    background: color-mix(in srgb, var(--ap-blue) 15%, transparent);
-    color: var(--ap-blue-text);
-  }
-}
-
-.site-update-link:active {
-  transform: scale(0.97);
-}
-
-.site-update-link:focus-visible {
-  outline: 0;
-  box-shadow: var(--ap-ring);
-}
-
 /* Hide native WebKit search clear icon so our custom X button stays clean */
 .site-progress-page .search-field input[type='search']::-webkit-search-cancel-button {
   -webkit-appearance: none;
@@ -184,49 +144,75 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   color: rgb(255 255 255 / 0.85);
 }
 
-/* ── Floor KPI strip polish ── */
+/* ── Floor KPI strip: sleek compact single-line layout ── */
 .site-progress-page .site-floor-kpis {
-  grid-template-columns: minmax(210px, 1.55fr) repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(190px, 1.45fr) repeat(4, minmax(0, 1fr));
   border: 1px solid var(--ap-sep);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--ap-raised);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
 }
 
 .site-progress-page .site-floor-kpi {
-  padding: 11px 16px;
-  gap: 3px;
+  padding: 6px 12px;
+  min-height: 36px;
+  gap: 0;
+}
+
+.site-progress-page .site-floor-kpi:first-child {
+  display: grid;
+  align-content: center;
+  gap: 0;
+}
+
+.site-progress-page .site-floor-kpi-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.site-progress-page .site-floor-kpi:not(:first-child) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .site-progress-page .site-floor-kpi + .site-floor-kpi::before {
-  top: 12px;
-  bottom: 12px;
+  top: 7px;
+  bottom: 7px;
   background: var(--ap-sep);
 }
 
 .site-progress-page .site-floor-kpi-label {
   font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--ap-label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .site-progress-page .site-floor-kpi-val {
-  font-size: 15.5px;
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: -0.018em;
-  line-height: 1.25;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .site-progress-page .site-floor-kpi:first-child .site-floor-kpi-val {
-  font-size: 18px;
-  letter-spacing: -0.022em;
+  font-size: 13.5px;
+  letter-spacing: -0.015em;
 }
 
 .site-progress-page .site-floor-kpi-progress {
-  height: 4px;
-  margin-top: 5px;
+  height: 3px;
+  margin-top: 4px;
   background: var(--ap-fill-2);
 }
 .site-progress-page .site-floor-kpi-progress::-webkit-progress-bar {
@@ -237,6 +223,15 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
 }
 .site-progress-page .site-floor-kpi-progress[data-done='true']::-moz-progress-bar {
   background: var(--ap-green);
+}
+
+@media (max-width: 860px) {
+  .site-progress-page .site-floor-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .site-progress-page .site-floor-kpi {
+    padding: 6px 10px;
+  }
 }
 
 /* Read-only lede directly beneath the KPI strip in Project Progress */
@@ -271,6 +266,14 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
 .site-update-strip[data-tone='past'] {
   --strip-tone: #ff9500;
   --strip-tone-text: #a34a00;
+}
+.site-update-strip[data-tone='confirmed'] {
+  --strip-tone: #34c759;
+  --strip-tone-text: #1f7a34;
+}
+.site-update-strip[data-tone='confirmed'] .site-update-strip-flag {
+  background: #fff1dc;
+  color: #a34a00;
 }
 .site-progress-page[data-expanded='true'] .site-update-strip {
   position: static;
@@ -334,9 +337,8 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   display: flex;
   align-items: baseline;
   gap: 6px;
-  padding: 0 16px;
+  padding: 0 0 0 16px;
   border-left: 1px solid var(--ap-sep, rgb(0 0 0 / 0.08));
-  border-right: 1px solid var(--ap-sep, rgb(0 0 0 / 0.08));
 }
 .site-update-strip-stat strong {
   font-size: 20px;
@@ -349,36 +351,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   font-size: 12px;
   color: var(--text-secondary, rgb(60 60 67 / 0.72));
   white-space: nowrap;
-}
-
-.site-update-strip-keys {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 12px;
-  color: var(--text-secondary, rgb(60 60 67 / 0.72));
-}
-.site-update-key-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.site-update-key-group > span {
-  margin-left: 4px;
-}
-.site-update-strip kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
-  border-radius: 5px;
-  background: #f2f2f7;
-  border: 1px solid #d8d8de;
-  border-bottom-width: 2px;
-  color: #3a3a3c;
-  font: 600 11px/1 var(--font-sans);
 }
 
 /* ── Table container & sticky solid-white header (no blur) ── */
@@ -465,10 +437,9 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
 }
 
 /* ── Update mode Accumulate cell: spreadsheet-style percentage field ──
-   The whole cell is the target; the field fills it, digits sit right-aligned before a fixed "%",
-   and a 2px meter under the digits tracks the typed value live. Feedback is instant (no transitions on
-   state changes that follow typing or focus). */
-.site-progress-page[data-mode='update'] .site-progress-table tbody td.site-pct-cell {
+   The whole cell is the target; the field fills it and digits sit right-aligned before a fixed "%".
+   Feedback is instant (no transitions on state changes that follow typing or focus). */
+.site-progress-page[data-editing='true'] .site-progress-table tbody td.site-pct-cell {
   padding: 3px 8px 3px 10px;
 }
 .site-progress-page .site-pct-field {
@@ -503,7 +474,7 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   min-width: 0;
   width: 100%;
   height: 100%;
-  padding: 0 22px 1px 10px;
+  padding: 0 22px 0 10px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -542,29 +513,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   font-weight: 500;
   color: var(--ap-label-3);
   pointer-events: none;
-}
-.site-progress-page .site-pct-meter {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 3px;
-  height: 2px;
-  border-radius: 999px;
-  pointer-events: none;
-}
-.site-progress-page .site-pct-meter-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ap-blue);
-  transform-origin: left center;
-}
-.site-progress-page .site-pct-field[data-tone='done'] .site-pct-meter-fill {
-  background: var(--ap-green);
-}
-.site-progress-page .site-pct-field[data-tone='empty'] .site-pct-meter-fill {
-  background: transparent;
 }
 
 /* Changed rows: blue wash on the row (site.css) plus the hoverable top-left dot showing last week's value. */
@@ -649,6 +597,14 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   color: var(--ap-label-3);
 }
 
+/* ── Sticky bottom Confirm Update bar spacing ── */
+.site-progress-page .nbc-update-bar {
+  margin-top: 0;
+}
+.site-progress-page[data-expanded='true'] .nbc-update-bar {
+  bottom: 0;
+}
+
 /* ── Touch & responsive adjustments ── */
 @media (hover: none), (pointer: coarse) {
   .site-progress-page .site-pct-field {
@@ -657,9 +613,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   .site-progress-page .site-pct-field .site-pct-input {
     font-size: 16px;
   }
-  .site-update-link {
-    min-height: 40px;
-  }
 }
 
 @media (max-width: 767px) {
@@ -667,13 +620,8 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
     position: static;
     padding: 9px 12px;
   }
-  .site-update-strip-keys,
   .site-update-strip-sub {
     display: none;
-  }
-  .site-update-strip-stat {
-    padding-right: 0;
-    border-right: 0;
   }
   .site-acc-bar {
     width: 38px;
@@ -688,14 +636,12 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
 @media (prefers-reduced-motion: reduce) {
   html .nbc-project .site-progress-page .nbc-filters .nbc-seg button,
   .site-seg-fill,
-  .site-update-link,
   .site-unfinished-chip,
   .site-acc-bar-fill,
   .site-empty-clear {
     transition: none;
   }
   html .nbc-project .site-progress-page .nbc-filters .nbc-seg button:active,
-  .site-update-link:active,
   .site-unfinished-chip:active,
   .site-empty-clear:active {
     transform: none;
@@ -719,7 +665,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   .site-progress-page .site-floor-kpis,
   .site-progress-page .nbc-wbs-scroll,
   .site-update-strip,
-  .site-update-link,
   .site-empty-clear {
     border: 1px solid var(--border-strong);
   }
@@ -733,7 +678,6 @@ html .nbc-project .site-progress-page .nbc-filters .nbc-seg button[aria-pressed=
   .site-progress-page .site-floor-kpis,
   .site-progress-page .nbc-wbs-scroll,
   .site-update-strip,
-  .site-update-link,
   .site-empty-clear,
   .site-acc-bar,
   .site-seg-track {

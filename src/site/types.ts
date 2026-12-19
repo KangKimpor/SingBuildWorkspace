@@ -102,6 +102,9 @@ export interface SiteWeek {
   actualPct: number | null
   designPct: number | null
   handoverPct: number | null
+  confirmedAt?: string | null
+  confirmedBy?: string | null
+  confirmNote?: string
   updatedAt: string
   updatedBy: string | null
 }
@@ -119,6 +122,8 @@ export interface SiteWeekPatch {
   actualPct?: number | null
   designPct?: number | null
   handoverPct?: number | null
+  confirmedAt?: string | null
+  confirmNote?: string
 }
 
 export interface SitePayload {

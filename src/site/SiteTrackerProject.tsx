@@ -2,8 +2,9 @@ import './site.css'
 import '@/nbc/overview/overview.css'
 import '@/nbc/ui/ui.css'
 import '@/nbc/activities/activities.css'
+import '@/nbc/update/update.css'
 import './siteWeekGuard.css'
-import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FileDown } from '@/components/icons'
 import type { ProjectSummary } from '@/data'
@@ -12,6 +13,7 @@ import { addDays, openWeek, weekLabel } from '@/nbc/submissions'
 import { usePhone } from '@/shell/usePhone'
 import { useWorkspaceUI } from '@/shell/workspace'
 import { sortWeeks } from './calc'
+import type { SiteWeekPatch } from './types'
 import { useSiteTracker } from './store'
 import { SiteOverview } from './SiteOverview'
 import { SiteProgress } from './SiteProgress'
@@ -155,6 +157,14 @@ export default function SiteTrackerProject({
     }
   }
 
+  const confirmAndSaveWeek = useCallback(
+    (weekStart: string, patch: SiteWeekPatch) => {
+      markWeekConfirmed(weekStart)
+      return saveWeek(weekStart, patch)
+    },
+    [markWeekConfirmed, saveWeek],
+  )
+
   const weekControls = (
     <div className="site-head-controls">
       {tracker && sortedWeeks.length > 0 && activeWeek && (
@@ -218,7 +228,7 @@ export default function SiteTrackerProject({
           tracker={tracker}
           weeks={sortedWeeks}
           week={activeWeek}
-          onSaveWeek={guardedSaveWeek}
+          onSaveWeek={deferredView === 'update' ? confirmAndSaveWeek : guardedSaveWeek}
         />
       )}
       {deferredView === 'manpower' && (
@@ -233,7 +243,7 @@ export default function SiteTrackerProject({
   )
 
   const subtitle = activeWeek
-    ? `${activeWeek.reportNo} · ${weekLabel(activeWeek.weekStart)} · Direct editing`
+    ? `${activeWeek.reportNo} · ${weekLabel(activeWeek.weekStart)} · ${activeWeek.confirmedAt ? 'Confirmed' : 'Direct editing'}`
     : project.description || 'Site progress tracker'
 
   return (

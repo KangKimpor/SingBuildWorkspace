@@ -188,4 +188,113 @@ describe('useSiteTracker', () => {
     const hook = await loadTracker()
     expect(hook.result.current.weeks.length).toBe(CHAMKARMON_SEED_WEEKS.length)
   })
+
+  test('saveWeek persists confirmedAt and confirmNote in guest mode and clears on confirmedAt: null', async () => {
+    const hook = await loadTracker()
+    const confirmedAt = '2026-12-19T02:00:00.000Z'
+
+    await act(() => hook.result.current.saveWeek(WK2, {
+      confirmedAt,
+      confirmNote: 'All floors checked',
+    }))
+    expect(week(hook, WK2)!.confirmedAt).toBe(confirmedAt)
+    expect(week(hook, WK2)!.confirmNote).toBe('All floors checked')
+
+    await act(() => hook.result.current.saveWeek(WK2, { confirmedAt: null }))
+    expect(week(hook, WK2)!.confirmedAt).toBeNull()
+    expect(week(hook, WK2)!.confirmNote).toBe('All floors checked')
+
+    await act(() => hook.result.current.saveWeek(WK2, { confirmedAt: null, confirmNote: '' }))
+    expect(week(hook, WK2)!.confirmedAt).toBeNull()
+    expect(week(hook, WK2)!.confirmNote).toBe('')
+  })
+
+  test('a failed saveWeek rolls back confirmedAt and confirmNote without wiping unrelated edits', async () => {
+    const hook = await loadTracker()
+    const originalConfirmedAt = week(hook, WK2)!.confirmedAt ?? null
+    const originalNote = week(hook, WK2)!.confirmNote ?? ''
+    const realSave = api.saveSiteWeek
+    let rejectFirst!: (err: Error) => void
+    vi.spyOn(api, 'saveSiteWeek')
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject }))
+      .mockImplementationOnce((...args) => realSave(...args))
+
+    let first!: Promise<void>
+    act(() => {
+      first = hook.result.current.saveWeek(WK2, {
+        confirmedAt: '2026-12-19T02:30:00.000Z',
+        confirmNote: 'Pending note',
+      })
+    })
+    await act(() => hook.result.current.saveWeek(WK2, { keyWorks: ['LOBBY tile work'] }))
+
+    await act(async () => {
+      rejectFirst(new Error('network down'))
+      await expect(first).rejects.toThrow('network down')
+    })
+
+    const after = week(hook, WK2)!
+    expect(after.confirmedAt ?? null).toBe(originalConfirmedAt)
+    expect(after.confirmNote ?? '').toBe(originalNote)
+    expect(after.keyWorks).toEqual(['LOBBY tile work'])
+  })
+
+  test('uses local confirm fallback when server omits confirmedAt and trusts explicit server values', async () => {
+    const hook = await loadTracker()
+    const confirmedAt = '2026-12-19T03:00:00.000Z'
+    const baseWeek = week(hook, WK2)!
+    const realFetch = api.fetchSiteTracker
+
+    // Server omits confirmedAt and confirmNote (pre-migration RPC response).
+    vi.spyOn(api, 'saveSiteWeek').mockResolvedValueOnce({
+      ...baseWeek,
+      confirmedAt: undefined,
+      confirmNote: undefined,
+      updatedAt: '2026-12-19T03:00:01.000Z',
+    })
+    await act(() => hook.result.current.saveWeek(WK2, {
+      confirmedAt,
+      confirmNote: 'Pre-migration note',
+    }))
+    expect(week(hook, WK2)!.confirmedAt).toBe(confirmedAt)
+    expect(week(hook, WK2)!.confirmNote).toBe('Pre-migration note')
+
+    // Reload where server still omits confirmedAt keeps the local fallback.
+    vi.spyOn(api, 'fetchSiteTracker').mockResolvedValueOnce({
+      ...(await realFetch(PROJECT_ID, 'guest')),
+      weeks: hook.result.current.weeks.map((w) =>
+        w.weekStart === WK2
+          ? { ...w, confirmedAt: undefined, confirmNote: undefined, updatedAt: '2026-12-19T03:00:02.000Z' }
+          : w,
+      ),
+    })
+    await act(() => hook.result.current.reload())
+    expect(week(hook, WK2)!.confirmedAt).toBe(confirmedAt)
+    expect(week(hook, WK2)!.confirmNote).toBe('Pre-migration note')
+
+    // Reload where server explicitly returns confirmedAt: null overrides and clears fallback.
+    vi.spyOn(api, 'fetchSiteTracker').mockResolvedValueOnce({
+      ...(await realFetch(PROJECT_ID, 'guest')),
+      weeks: hook.result.current.weeks.map((w) =>
+        w.weekStart === WK2
+          ? { ...w, confirmedAt: null, confirmNote: '', updatedAt: '2026-12-19T03:00:03.000Z' }
+          : w,
+      ),
+    })
+    await act(() => hook.result.current.reload())
+    expect(week(hook, WK2)!.confirmedAt).toBeNull()
+    expect(week(hook, WK2)!.confirmNote).toBe('')
+
+    // Subsequent response omitting confirmedAt does not resurrect the cleared fallback.
+    vi.spyOn(api, 'fetchSiteTracker').mockResolvedValueOnce({
+      ...(await realFetch(PROJECT_ID, 'guest')),
+      weeks: hook.result.current.weeks.map((w) =>
+        w.weekStart === WK2
+          ? { ...w, confirmedAt: undefined, confirmNote: undefined, updatedAt: '2026-12-19T03:00:04.000Z' }
+          : w,
+      ),
+    })
+    await act(() => hook.result.current.reload())
+    expect(week(hook, WK2)!.confirmedAt).toBeUndefined()
+  })
 })

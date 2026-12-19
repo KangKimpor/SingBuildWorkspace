@@ -7,9 +7,17 @@ import { calcOverall, createNextWeekDraft, normalizeManpowerDays, previousWeekOf
 import type { SiteInfo, SitePayload, SiteSaveState, SiteTracker, SiteWeek, SiteWeekPatch } from './types'
 
 const CACHE_PREFIX = 'kw-site-tracker:v1:'
+const CONFIRM_FALLBACK_PREFIX = 'kw-site-confirm-fallback:v1:'
 const FRESH_SWITCH_MS = 60_000
 const memoryCache = new Map<string, SitePayload>()
 const lastFetchedAt = new Map<string, number>()
+
+interface ConfirmFallbackEntry {
+  confirmedAt: string | null
+  confirmedBy: string | null
+  confirmNote: string
+}
+const confirmFallbackCache = new Map<string, Record<string, ConfirmFallbackEntry>>()
 
 useAccount.subscribe((account) => {
   const uid = account.session?.user?.id ?? null
@@ -19,21 +27,92 @@ useAccount.subscribe((account) => {
       lastFetchedAt.delete(key)
     }
   }
+  for (const key of confirmFallbackCache.keys()) {
+    if (uid && !key.startsWith(`${uid}:`) && !key.startsWith('guest:')) {
+      confirmFallbackCache.delete(key)
+    }
+  }
 })
 
 function cacheKey(scope: string, projectId: string) {
   return `${scope}:${projectId}`
 }
 
-function normalizePayload(payload: SitePayload): SitePayload {
+function readConfirmFallback(scope: string, projectId: string): Record<string, ConfirmFallbackEntry> {
+  const key = cacheKey(scope, projectId)
+  const mem = confirmFallbackCache.get(key)
+  if (mem) return mem
+  try {
+    const raw = localStorage.getItem(`${CONFIRM_FALLBACK_PREFIX}${key}`)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const map = parsed as Record<string, ConfirmFallbackEntry>
+      confirmFallbackCache.set(key, map)
+      return map
+    }
+  } catch {
+    // Ignore corrupt local fallback
+  }
+  return {}
+}
+
+function writeConfirmFallback(
+  scope: string,
+  projectId: string,
+  weekStart: string,
+  entry: ConfirmFallbackEntry | null,
+) {
+  const key = cacheKey(scope, projectId)
+  const next = { ...readConfirmFallback(scope, projectId) }
+  if (entry === null) {
+    if (!(weekStart in next)) return
+    delete next[weekStart]
+  } else {
+    next[weekStart] = entry
+  }
+  if (Object.keys(next).length === 0) {
+    confirmFallbackCache.delete(key)
+    try {
+      localStorage.removeItem(`${CONFIRM_FALLBACK_PREFIX}${key}`)
+    } catch {
+      // Quota or private mode
+    }
+  } else {
+    confirmFallbackCache.set(key, next)
+    try {
+      localStorage.setItem(`${CONFIRM_FALLBACK_PREFIX}${key}`, JSON.stringify(next))
+    } catch {
+      // Quota or private mode
+    }
+  }
+}
+
+function applyConfirmFallback(week: SiteWeek, fallback: Record<string, ConfirmFallbackEntry>): SiteWeek {
+  if (week.confirmedAt !== undefined) return week
+  const fb = fallback[week.weekStart]
+  if (!fb) return week
+  return {
+    ...week,
+    confirmedAt: fb.confirmedAt,
+    confirmedBy: fb.confirmedBy,
+    confirmNote: week.confirmNote !== undefined ? week.confirmNote : fb.confirmNote,
+  }
+}
+
+function normalizePayload(payload: SitePayload, scope?: string, projectId?: string): SitePayload {
+  const fallback = scope && projectId ? readConfirmFallback(scope, projectId) : null
   return {
     ...payload,
-    weeks: payload.weeks.map((week) => ({
-      ...week,
-      manpower: Array.isArray(week.manpower)
-        ? week.manpower.map((row) => ({ ...row, days: normalizeManpowerDays(row?.days) }))
-        : [],
-    })),
+    weeks: payload.weeks.map((week) => {
+      const normalized: SiteWeek = {
+        ...week,
+        manpower: Array.isArray(week.manpower)
+          ? week.manpower.map((row) => ({ ...row, days: normalizeManpowerDays(row?.days) }))
+          : [],
+      }
+      return fallback ? applyConfirmFallback(normalized, fallback) : normalized
+    }),
   }
 }
 
@@ -45,7 +124,7 @@ function readLocalCache(scope: string, projectId: string): SitePayload | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as SitePayload
     if (parsed?.tracker?.projectId === projectId && Array.isArray(parsed.weeks)) {
-      const normalized = normalizePayload(parsed)
+      const normalized = normalizePayload(parsed, scope, projectId)
       memoryCache.set(cacheKey(scope, projectId), normalized)
       return normalized
     }
@@ -67,6 +146,7 @@ function writeLocalCache(scope: string, projectId: string, payload: SitePayload)
 export function resetSiteCacheForTests() {
   memoryCache.clear()
   lastFetchedAt.clear()
+  confirmFallbackCache.clear()
   resetSiteGuestForTests()
 }
 
@@ -81,7 +161,12 @@ function payloadUnchanged(
   for (let i = 0; i < curWeeks.length; i++) {
     const a = curWeeks[i]!
     const b = nextWeeks[i]!
-    if (a.weekStart !== b.weekStart || a.updatedAt !== b.updatedAt) return false
+    if (
+      a.weekStart !== b.weekStart
+      || a.updatedAt !== b.updatedAt
+      || a.confirmedAt !== b.confirmedAt
+      || a.confirmNote !== b.confirmNote
+    ) return false
   }
   return true
 }
@@ -109,9 +194,13 @@ function revertWeekPatch(current: SiteWeek, before: SiteWeek, patch: SiteWeekPat
       else delete next.progress[key]
     }
   }
-  const fields = ['weekNo', 'reportNo', 'manpower', 'keyWorks', 'nextWeekPlan', 'plannedPct', 'actualPct', 'designPct', 'handoverPct'] as const
+  const fields = ['weekNo', 'reportNo', 'manpower', 'keyWorks', 'nextWeekPlan', 'plannedPct', 'actualPct', 'designPct', 'handoverPct', 'confirmNote'] as const
   for (const field of fields) {
     if (patch[field] !== undefined) (next as unknown as Record<string, unknown>)[field] = before[field]
+  }
+  if (patch.confirmedAt !== undefined) {
+    next.confirmedAt = before.confirmedAt
+    next.confirmedBy = before.confirmedBy
   }
   return next
 }
@@ -168,8 +257,13 @@ export function useSiteTracker(projectId: string): SiteTrackerState {
     if (!cached) setLoading(true)
     setError('')
     try {
-      const loaded = normalizePayload(await fetchSiteTracker(projectId, scope))
+      const raw = await fetchSiteTracker(projectId, scope)
       if (stateRef.current.projectId !== projectId || stateRef.current.scope !== scope) return
+      // Server returned explicit confirmation state: trust it and clear any local fallback for that week.
+      for (const week of raw.weeks) {
+        if (week.confirmedAt !== undefined) writeConfirmFallback(scope, projectId, week.weekStart, null)
+      }
+      const loaded = normalizePayload(raw, scope, projectId)
       lastFetchedAt.set(cacheKey(scope, projectId), Date.now())
       const sorted = sortWeeks(loaded.weeks)
       if (!payloadUnchanged(stateRef.current.tracker, stateRef.current.weeks, loaded.tracker, sorted)) {
@@ -336,6 +430,13 @@ export function useSiteTracker(projectId: string): SiteTrackerState {
       designPct: patch.designPct !== undefined ? patch.designPct : base.designPct,
       handoverPct: patch.handoverPct !== undefined ? patch.handoverPct : base.handoverPct,
       actualPct: patch.actualPct !== undefined ? patch.actualPct : base.actualPct,
+      confirmedAt: patch.confirmedAt === null
+        ? null
+        : typeof patch.confirmedAt === 'string'
+          ? patch.confirmedAt
+          : (base.confirmedAt ?? null),
+      confirmedBy: patch.confirmedAt === null ? null : (base.confirmedBy ?? null),
+      confirmNote: patch.confirmNote ?? base.confirmNote ?? '',
       updatedAt: new Date().toISOString(),
     }
 
@@ -358,11 +459,24 @@ export function useSiteTracker(projectId: string): SiteTrackerState {
         ...(touchesProgress && patch.actualPct === undefined ? { actualPct: computedActual } : {}),
       }
       const saved = await saveSiteWeek(cur.projectId, weekStart, serverPatch, cur.scope)
+      let resolvedSaved = saved
+      if (saved.confirmedAt !== undefined) {
+        writeConfirmFallback(cur.scope, cur.projectId, weekStart, null)
+      } else {
+        if (patch.confirmedAt !== undefined || patch.confirmNote !== undefined) {
+          writeConfirmFallback(cur.scope, cur.projectId, weekStart, {
+            confirmedAt: draft.confirmedAt ?? null,
+            confirmedBy: draft.confirmedBy ?? null,
+            confirmNote: draft.confirmNote ?? '',
+          })
+        }
+        resolvedSaved = applyConfirmFallback(saved, readConfirmFallback(cur.scope, cur.projectId))
+      }
       const latest = stateRef.current
       // While newer edits are still in flight, this older response would roll their optimistic values back
       // for a moment (cells flicker to the old number). Keep the local copy; the last response reconciles.
       if (latest.tracker && inflightWrites.current <= 1) {
-        const merged = sortWeeks([...latest.weeks.filter((w) => w.weekStart !== weekStart), saved])
+        const merged = sortWeeks([...latest.weeks.filter((w) => w.weekStart !== weekStart), resolvedSaved])
         commitLocal(latest.tracker, merged, latest.people)
       }
       setSaveState({ kind: 'saved', at: saved.updatedAt })

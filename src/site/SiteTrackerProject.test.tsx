@@ -65,7 +65,7 @@ describe('SiteTrackerProject UI', () => {
     expect(screen.queryByLabelText('Project Title')).not.toBeInTheDocument()
   })
 
-  test('renders Project Progress strictly read-only with Update progress link preserving query params', async () => {
+  test('renders Project Progress strictly read-only without Update progress button', async () => {
     render(
       <MemoryRouter initialEntries={['/projects-progress/chamkarmon/activities?floor=ground&week=2026-11-29']}>
         <SiteTrackerProject project={PROJECT} view="activities" tabs={TABS} />
@@ -76,13 +76,12 @@ describe('SiteTrackerProject UI', () => {
     expect(screen.queryAllByRole('textbox')).toHaveLength(0)
     expect(screen.queryByLabelText(/accumulate percentage/i)).not.toBeInTheDocument()
     expect(screen.getByText('Read-only view. Make changes in Update Progress.')).toBeInTheDocument()
-
-    const updateLink = screen.getByRole('link', { name: 'Update progress' })
-    expect(updateLink).toHaveAttribute('href', '/projects-progress/chamkarmon/update?floor=ground&week=2026-11-29')
+    expect(screen.queryByRole('link', { name: 'Update progress' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Update progress' })).not.toBeInTheDocument()
   })
 
-  test('allows direct inline percentage editing on Update Progress floors', async () => {
-    render(
+  test('edits percentages in draft and supports confirm, undo, edit, and delete update flow', async () => {
+    const { container } = render(
       <MemoryRouter initialEntries={['/projects-progress/chamkarmon/update?floor=ground']}>
         <SiteTrackerProject project={PROJECT} view="update" tabs={TABS} />
       </MemoryRouter>,
@@ -92,17 +91,85 @@ describe('SiteTrackerProject UI', () => {
     expect(within(strip).getByText(/Updating WK-02 · 6 Dec – 12 Dec/)).toBeInTheDocument()
     expect(within(strip).queryByText('Past week')).not.toBeInTheDocument()
 
+    // No hairline meter inside the percentage input.
+    expect(container.querySelector('.site-pct-meter')).toBeNull()
+
     const input = await screen.findByLabelText('Plastering accumulate percentage')
     fireEvent.change(input, { target: { value: '50' } })
     fireEvent.blur(input)
-    await confirmFirstEdit()
 
+    // Draft updates the floor KPI live without triggering FirstEditDialog.
+    expect(screen.queryByRole('button', { name: /^Yes, edit WK-/ })).not.toBeInTheDocument()
     // Ground Floor Masonry Work was 10% (only RC Curb 10%, Plastering blank).
     // With Plastering = 50%, Masonry avg = (10% + 50%)/2 = 30%, Ground Floor = 0.1 * 30% = 3.00%.
     await waitFor(() => expect(screen.getByText('3.00%')).toBeInTheDocument())
+
+    // Sticky bottom action bar exposes Confirm update.
+    const actionBar = screen.getByRole('group', { name: 'Update actions' })
+    const confirmTrigger = within(actionBar).getByRole('button', { name: 'Confirm update' })
+    fireEvent.click(confirmTrigger)
+
+    // Confirm sheet opens with Changed / Overall / Lowered stats.
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm update' })
+    expect(within(dialog).getByText('Changed')).toBeInTheDocument()
+    expect(within(dialog).getByText('Overall')).toBeInTheDocument()
+    expect(within(dialog).getByText('Lowered')).toBeInTheDocument()
+    expect(within(dialog).queryByText('Past week')).not.toBeInTheDocument()
+
+    // Expand updated tasks list via switch.
+    const listSwitch = within(dialog).getByRole('switch', { name: /Show all updated tasks and percentages changed/i })
+    fireEvent.click(listSwitch)
+    const updatedList = within(dialog).getByRole('list', { name: 'Updated tasks' })
+    const gfItem = within(updatedList)
+      .getAllByRole('listitem')
+      .find((li) => li.textContent?.includes('GF') && li.textContent?.includes('Plastering'))
+    expect(gfItem).toBeDefined()
+    expect(gfItem).toHaveTextContent('0.0% → 50.0%')
+
+    // Add an optional weekly note and confirm.
+    const noteField = within(dialog).getByLabelText(/Weekly note/i)
+    fireEvent.change(noteField, { target: { value: 'Ground plastering halfway done' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+
+    // Dialog closes, inputs lock, Confirmed status and weekly note appear.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirm update' })).not.toBeInTheDocument())
+    expect(screen.queryByLabelText(/accumulate percentage/i)).not.toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Update actions' })).getByText(/Confirmed /i)).toBeInTheDocument()
+    expect(screen.getByText('Ground plastering halfway done')).toBeInTheDocument()
+
+    // Undo toast restores the previous unconfirmed state.
+    const toast = useWorkspaceUI.getState().toast
+    expect(toast?.message).toMatch(/Update confirmed/i)
+    expect(typeof toast?.undo).toBe('function')
+    toast?.undo?.()
+    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('0'))
+
+    // Confirm again so we can test Edit (reopen) and Delete update.
+    const inputAgain = screen.getByLabelText('Plastering accumulate percentage')
+    fireEvent.change(inputAgain, { target: { value: '50' } })
+    fireEvent.blur(inputAgain)
+    await waitFor(() => expect(screen.getByText('3.00%')).toBeInTheDocument())
+    fireEvent.click(within(screen.getByRole('group', { name: 'Update actions' })).getByRole('button', { name: 'Confirm update' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Confirm update' })).getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(screen.queryByLabelText(/accumulate percentage/i)).not.toBeInTheDocument())
+
+    // Clicking Edit reopens the confirmed update so percentage inputs are editable again.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Update actions' })).getByRole('button', { name: 'Edit' }))
+    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('50'))
+
+    // Confirm once more, then delete via Update actions MoreMenu to restore previous week's values.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Update actions' })).getByRole('button', { name: 'Confirm update' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Confirm update' })).getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(screen.queryByLabelText(/accumulate percentage/i)).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update actions' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete update' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('0'))
   })
 
-  test('supports Shift+ArrowUp (+5%), typing 100, Unfinished only filter, and past-week strip in Update Progress', async () => {
+  test('supports Shift+ArrowUp (+5%), Shift+ArrowDown (-5%), typing 100, Unfinished only filter, and past-week confirm sheet', async () => {
     render(
       <MemoryRouter initialEntries={['/projects-progress/chamkarmon/update?floor=ground&week=2026-11-29']}>
         <SiteTrackerProject project={PROJECT} view="update" tabs={TABS} />
@@ -115,10 +182,9 @@ describe('SiteTrackerProject UI', () => {
 
     const plastering = await screen.findByLabelText('Plastering accumulate percentage')
     fireEvent.keyDown(plastering, { key: 'ArrowUp', shiftKey: true })
-    await confirmFirstEdit()
     await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('5'))
 
-    // Second Shift+ArrowUp adds another 5% without re-prompting.
+    // Second Shift+ArrowUp adds another 5%.
     fireEvent.keyDown(screen.getByLabelText('Plastering accumulate percentage'), { key: 'ArrowUp', shiftKey: true })
     await waitFor(() => expect(screen.getByLabelText('Plastering accumulate percentage')).toHaveValue('10'))
 
@@ -135,6 +201,12 @@ describe('SiteTrackerProject UI', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Unfinished only/i }))
     await waitFor(() => expect(screen.queryByLabelText('Plastering accumulate percentage')).not.toBeInTheDocument())
+
+    // Confirm sheet flags past week edits.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Update actions' })).getByRole('button', { name: 'Confirm update' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm update' })
+    expect(within(dialog).getByText('Past week')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   })
 
   test('allows direct headcount editing on Manpower sheet and updates totals', async () => {

@@ -94,6 +94,9 @@ export async function saveSiteWeek(
       actualPct: patch.actualPct !== undefined ? patch.actualPct : base.actualPct,
       designPct: patch.designPct !== undefined ? patch.designPct : base.designPct,
       handoverPct: patch.handoverPct !== undefined ? patch.handoverPct : base.handoverPct,
+      confirmedAt: patch.confirmedAt !== undefined ? patch.confirmedAt : (base.confirmedAt ?? null),
+      confirmedBy: patch.confirmedAt !== undefined ? null : (base.confirmedBy ?? null),
+      confirmNote: patch.confirmNote !== undefined ? patch.confirmNote : (base.confirmNote ?? ''),
       updatedAt: new Date().toISOString(),
       updatedBy: null,
     }
