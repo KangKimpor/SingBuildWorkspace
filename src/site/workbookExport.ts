@@ -33,6 +33,161 @@ function colLetter(n: number): string {
   return s
 }
 
+const MAX_COL = 16384 // XFD
+const MAX_ROW = 1048576
+
+const unescapeFormulaXml = (text: string) =>
+  text
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&')
+
+const escapeFormulaXml = (text: string) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+
+function parseCellRef(ref: string): { col: number; row: number } | null {
+  const m = /^([A-Za-z]{1,3})(\d+)$/.exec(ref)
+  if (!m) return null
+  const col = [...m[1]!.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
+  const row = Number(m[2])
+  if (col < 1 || col > MAX_COL || row < 1 || row > MAX_ROW) return null
+  return { col, row }
+}
+
+// A single A1 reference, optionally sheet-qualified, anchored at the current scan position.
+const CELL_REF_RE =
+  /((?:'(?:[^']|'')+'|(?:\[[^\]]*\])?[A-Za-z_\\][A-Za-z0-9_.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_.($])/y
+
+/**
+ * Shifts every relative A1 reference in an (XML-unescaped) formula by `dRow` / `dCol`.
+ * Leaves string literals, function names, defined names, booleans, and `$`-anchored parts untouched.
+ */
+function shiftFormulaRefs(formula: string, dRow: number, dCol: number): string {
+  let out = ''
+  let i = 0
+  const len = formula.length
+  while (i < len) {
+    const ch = formula[i]!
+    if (ch === '"') {
+      // Copy a double-quoted string literal verbatim, handling doubled `""` escapes.
+      let j = i + 1
+      while (j < len) {
+        if (formula[j] === '"') {
+          if (formula[j + 1] === '"') {
+            j += 2
+            continue
+          }
+          j++
+          break
+        }
+        j++
+      }
+      out += formula.slice(i, j)
+      i = j
+      continue
+    }
+
+    const prev = i > 0 ? formula[i - 1]! : ''
+    if (!/[A-Za-z0-9_.\\$']/.test(prev)) {
+      CELL_REF_RE.lastIndex = i
+      const m = CELL_REF_RE.exec(formula)
+      if (m) {
+        const [whole, qualifier = '', colAbs, colLetters, rowAbs, rowDigits] = m
+        const col = [...colLetters!.toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0)
+        const row = Number(rowDigits)
+        // Function names such as LOG10( / ATAN2( look like cell refs; leave them alone.
+        const next = formula[i + whole.length] ?? ''
+        if (col >= 1 && col <= MAX_COL && row >= 1 && row <= MAX_ROW && next !== '(') {
+          const nextCol = col + (colAbs ? 0 : dCol)
+          const nextRow = row + (rowAbs ? 0 : dRow)
+          if (nextCol < 1 || nextCol > MAX_COL || nextRow < 1 || nextRow > MAX_ROW) {
+            out += `${qualifier}#REF!`
+          } else {
+            out += `${qualifier}${colAbs}${colLetter(nextCol)}${rowAbs}${nextRow}`
+          }
+          i += whole.length
+          continue
+        }
+      }
+    }
+
+    out += ch
+    i++
+  }
+  return out
+}
+
+/**
+ * Expands every shared-formula group in a worksheet XML into standalone `<f>` formulas.
+ * Masters lose `t="shared"`, `ref`, and `si`; children are materialized with row/column-shifted
+ * copies of the master formula; orphaned children (no master `si` in the sheet) have their
+ * `<f>` element removed so Excel never reports a corrupt shared-formula group.
+ */
+export function unshareFormulas(sheetXml: string): string {
+  if (!sheetXml.includes('t="shared"')) return sheetXml
+
+  const masters = new Map<string, { formula: string; row: number; col: number }>()
+  const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g
+  const formulaRe = /<f\b([^>]*?)(?:\/>|>([\s\S]*?)<\/f>)/g
+
+  // Pass 1: collect shared-formula masters (cells carrying the formula text and/or `ref`).
+  for (const cellMatch of sheetXml.matchAll(cellRe)) {
+    const inner = cellMatch[2]
+    if (!inner || !inner.includes('t="shared"')) continue
+    const cellRef = attr(cellMatch[1]!, 'r')
+    const pos = cellRef ? parseCellRef(cellRef) : null
+    if (!pos) continue
+    for (const fMatch of inner.matchAll(formulaRe)) {
+      const fAttrs = fMatch[1] ?? ''
+      if (attr(fAttrs, 't') !== 'shared') continue
+      const si = attr(fAttrs, 'si')
+      if (si === undefined) continue
+      const body = fMatch[2]
+      const hasRef = attr(fAttrs, 'ref') !== undefined
+      const hasBody = body !== undefined && body.length > 0
+      if ((hasRef || hasBody) && !masters.has(si)) {
+        masters.set(si, { formula: unescapeFormulaXml(body ?? ''), row: pos.row, col: pos.col })
+      }
+    }
+  }
+
+  // Pass 2: rewrite each shared `<f>` element.
+  return sheetXml.replace(cellRe, (whole, cellAttrs: string, inner: string | undefined) => {
+    if (!inner || !inner.includes('t="shared"')) return whole
+    const cellRef = attr(cellAttrs, 'r')
+    const pos = cellRef ? parseCellRef(cellRef) : null
+
+    const nextInner = inner.replace(formulaRe, (full, fAttrs: string, body: string | undefined) => {
+      if (attr(fAttrs, 't') !== 'shared') return full
+      const si = attr(fAttrs, 'si')
+      if (si === undefined) return full
+      const hasRef = attr(fAttrs, 'ref') !== undefined
+      const hasBody = body !== undefined && body.length > 0
+
+      if (hasRef || hasBody) {
+        // Master: keep its formula text, drop shared-group attributes.
+        return `<f>${body ?? ''}</f>`
+      }
+
+      const master = masters.get(si)
+      if (!master || !pos) {
+        // Orphaned child: remove just the `<f>` element (cell and cached value stay intact).
+        return ''
+      }
+      const shifted = shiftFormulaRefs(master.formula, pos.row - master.row, pos.col - master.col)
+      return `<f>${escapeFormulaXml(shifted)}</f>`
+    })
+
+    if (nextInner === inner) return whole
+    return `<c${cellAttrs}>${nextInner}</c>`
+  })
+}
+
 type CellPatch =
   | { kind: 'number'; value: number }
   | { kind: 'text'; value: string }
@@ -43,6 +198,7 @@ type CellPatch =
  * and clears cached `<v>` values from formula cells so Excel recalculates them fresh on open.
  */
 function patchSheetXml(xml: string, patches: Map<string, CellPatch>): { xml: string; written: number } {
+  xml = unshareFormulas(xml)
   let written = 0
   const seen = new Set<string>()
 
@@ -149,18 +305,31 @@ function clearCachedFormulaValues(xml: string): string {
   })
 }
 
-function shiftFormulaRowRefs(
+export function shiftFormulaRowRefs(
   formula: string,
   oldTotalRow: number,
   newTotalRow: number,
   oldLastTradeRow: number,
   newLastTradeRow: number,
 ): string {
-  // Rewrite trade-range references (e.g. B7:B17, K7:K17) first, then TOTAL-row refs (e.g. D18:J18, K18).
-  const tradeRangeRe = new RegExp(`(\\$?[A-Z]+\\$?${MP_FIRST_TRADE_ROW}:\\$?[A-Z]+\\$?)${oldLastTradeRow}\\b`, 'g')
-  let next = formula.replace(tradeRangeRe, `$1${newLastTradeRow}`)
-  const totalRefRe = new RegExp(`(\\$?[A-Z]+\\$?)${oldTotalRow}\\b`, 'g')
-  next = next.replace(totalRefRe, `$1${newTotalRow}`)
+  // One pass so a rewritten trade range is never shifted again as a TOTAL-row ref (adding one trade used to turn
+  // B7:B17 into B7:B18 and then B7:B19, pulling the TOTAL row into "Largest trade").
+  // Trade ranges (B7:B17, K7:K17) end at the last trade row; a range that already reaches the TOTAL row or beyond
+  // (left by that old bug) is clamped back too. Lone TOTAL-row refs (D18, K18) move with the TOTAL row.
+  const refRe = new RegExp(
+    `(\\$?[A-Z]{1,3}\\$?${MP_FIRST_TRADE_ROW}:\\$?[A-Z]{1,3}\\$?)(\\d+)\\b|(\\$?[A-Z]{1,3}\\$?)(\\d+)\\b`,
+    'g',
+  )
+  let next = formula.replace(refRe, (whole, rangeHead?: string, rangeEnd?: string, cellHead?: string, cellRow?: string) => {
+    if (rangeHead !== undefined && rangeEnd !== undefined) {
+      const end = Number(rangeEnd)
+      return end >= oldLastTradeRow && end <= oldTotalRow + 1 ? `${rangeHead}${newLastTradeRow}` : whole
+    }
+    if (cellHead !== undefined && cellRow !== undefined && Number(cellRow) === oldTotalRow) {
+      return `${cellHead}${newTotalRow}`
+    }
+    return whole
+  })
   // Guard Largest trade formula when all counts are 0 so Excel shows "—" instead of a 0-count trade
   if (/INDEX\(B7:B\d+,MATCH\(MAX\(K7:K\d+\),K7:K\d+,0\)\)/.test(next) && !/^IF\(MAX\(K7:K\d+\)=0/.test(next)) {
     next = `IF(MAX(K7:K${newLastTradeRow})=0,"—",${next})`
@@ -207,6 +376,7 @@ function shiftTailRowXml(
  * rows up or down, and rewrites all SUM / KPI formulas, mergeCells, dataValidations, and sheet dimension refs.
  */
 function patchManpowerSheetXml(xml: string, manpower: readonly ManpowerRow[]): { xml: string; written: number } {
+  xml = unshareFormulas(xml)
   const sdMatch = /<sheetData>([\s\S]*?)<\/sheetData>/.exec(xml)
   if (!sdMatch) return { xml, written: 0 }
 
