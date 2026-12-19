@@ -1,5 +1,5 @@
 import { writeFileSync, mkdirSync } from 'node:fs'
-import { test, expect } from '../workspace-test'
+import { test, expect, authStorageKey } from '../workspace-test'
 import type { Page } from '../workspace-test'
 import { bp02Activities, bp02Project } from './bp02-fixture'
 
@@ -13,22 +13,52 @@ test.use({ viewport: { width: 1180, height: 820 }, hasTouch: true })
 test.setTimeout(600_000)
 
 const RUNS = 5
+/**
+ * The shared fixture signs in a mock user whose id is 'guest'. Since D-133 a stored session skips the
+ * guest IndexedDB read and a sign-in to the scope already shown restores nothing, so that user would see
+ * an empty workspace. A user of its own restores this account's local snapshot (src/data/sync.ts readSnapshot).
+ */
+const PERF_USER = 'perf-bp02'
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(({ key, id }) => {
+    const session = JSON.parse(localStorage.getItem(key)!)
+    localStorage.setItem(key, JSON.stringify({ ...session, user: { ...session.user, id } }))
+  }, { key: authStorageKey, id: PERF_USER })
+})
 
 async function seed(page: Page) {
-  await page.route('https://**.supabase.co/**', (route) => route.abort())
-  await page.goto('/')
+  // Cloud requests stay pending rather than failing: a failed pull retries every few seconds and
+  // re-renders the sync badge, which kept 'settled' from ever finding three quiet frames at 4x CPU.
+  await page.route('https://**.supabase.co/**', () => new Promise(() => {}))
+  // A static file, so no app is running to write this account's snapshot before the seed does.
+  await page.goto('/brand/favicon.svg')
   const content = { pages: [], tasks: [], projects: [bp02Project], nbc_activities: bp02Activities(), nbc_submissions: [], nbc_summaries: [], scratchpad: '', taskViews: [] }
-  await page.evaluate((content) => new Promise<void>((resolve, reject) => {
-    localStorage.removeItem('kw-workspace-v1')
+  // The fixture (7.5 MB) is over the localStorage quota the other NBC specs seed through, so it goes into IndexedDB.
+  // A returning user: with watermarks and a recent full pull the snapshot renders at once and only a
+  // delta pull runs in the background (src/data/sync.ts switchAccount), which then stays pending.
+  const at = new Date().toISOString()
+  const watermarks = Object.fromEntries(['pages', 'projects', 'tasks', 'nbc_activities', 'nbc_submissions', 'nbc_summaries', 'profiles'].map((c) => [c, at]))
+  await page.evaluate(({ content, scope, watermarks, at }) => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open('kimpor-workspace')
+    // A fresh browser context has no database yet: create Dexie's version 1 stores
+    // (src/data/persistence.ts), which the app upgrades in place, as nbc-export.spec.ts does.
+    open.onupgradeneeded = (event) => {
+      if (event.oldVersion !== 0) return
+      for (const [name, keyPath] of [['snapshots', 'scope'], ['outbox', 'key'], ['versions', 'key'], ['files', 'id']] as const) {
+        const store = open.result.createObjectStore(name, { keyPath })
+        if (name === 'outbox') store.createIndex('scope', 'scope')
+      }
+    }
     open.onerror = () => reject(open.error)
     open.onsuccess = () => {
-      const tx = open.result.transaction('snapshots', 'readwrite')
-      tx.objectStore('snapshots').put({ scope: 'guest', content })
-      tx.oncomplete = () => { open.result.close(); resolve() }
-      tx.onerror = () => reject(tx.error)
+      try {
+        const tx = open.result.transaction('snapshots', 'readwrite')
+        tx.objectStore('snapshots').put({ scope, content, watermarks, lastFullPull: at })
+        tx.oncomplete = () => { open.result.close(); resolve() }
+        tx.onerror = tx.onabort = () => reject(tx.error)
+      } catch (error) { reject(error) } // Without this a throw here left the promise pending until the 10-minute timeout.
     }
-  }), content)
+  }), { content, scope: PERF_USER, watermarks, at })
 }
 
 type Action = { click: string; floor?: boolean } | { type: string; value: string }

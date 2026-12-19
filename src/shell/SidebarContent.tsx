@@ -105,64 +105,75 @@ function useSpringSelectionPill(
       return
     }
 
-    const active = body.querySelector<HTMLElement>('.nav-project-views .nav-item[aria-current="page"]')
-    if (!active) {
-      s.init = false
-      pill.style.opacity = '0'
-      setReady(false)
-      return
-    }
-
-    const bodyRect = body.getBoundingClientRect()
-    const rowRect = active.getBoundingClientRect()
-    if (rowRect.height === 0 || rowRect.width === 0) {
-      s.init = false
-      pill.style.opacity = '0'
-      setReady(false)
-      return
-    }
-
-    const targetY = rowRect.top - bodyRect.top + body.scrollTop
-    const leftInset = rowRect.left - bodyRect.left
-    const rightInset = bodyRect.right - rowRect.right
-    pill.style.left = `${leftInset}px`
-    pill.style.right = `${rightInset}px`
-    pill.style.height = `${rowRect.height}px`
-    pill.style.opacity = '1'
-    s.target = targetY
-    setReady(true)
-
-    if (!s.init) {
-      s.init = true
-      s.y = targetY
-      s.v = 0
-      pill.style.transform = `translate3d(0, ${targetY.toFixed(2)}px, 0)`
-      return
-    }
-
-    let last = performance.now()
-    const omega = (2 * Math.PI) / SPRING_RESPONSE
-    pill.style.willChange = 'transform'
-    const step = (now: number) => {
-      const dt = Math.min(0.032, Math.max(0.004, (now - last) / 1000))
-      last = now
-      const x = s.y - s.target
-      const exp = Math.exp(-omega * dt)
-      const nextX = (x + (s.v + omega * x) * dt) * exp
-      s.v = (s.v - (s.v + omega * x) * omega * dt) * exp
-      s.y = s.target + nextX
-      pill.style.transform = `translate3d(0, ${s.y.toFixed(2)}px, 0)`
-      if (Math.abs(s.y - s.target) < 0.25 && Math.abs(s.v) < 1) {
-        s.y = s.target
-        s.v = 0
-        pill.style.transform = `translate3d(0, ${s.y.toFixed(2)}px, 0)`
+    // Measure in the next frame, not in this layout effect. A route change commits the new view in the
+    // same pass, so measuring here forced a synchronous layout of the whole page (BP02's 2,000-cell matrix)
+    // that the rest of the commit then dirtied again, and the frame laid it all out twice. Until the pill
+    // is measured the active row paints its own highlight (stitch.css, data-spring-ready), and on a route
+    // change the pill still sits on the previous row, where its glide starts anyway.
+    s.raf = requestAnimationFrame(() => {
+      s.raf = 0
+      const active = body.querySelector<HTMLElement>('.nav-project-views .nav-item[aria-current="page"]')
+      if (!active) {
+        s.init = false
+        pill.style.opacity = '0'
         pill.style.willChange = ''
-        s.raf = 0
+        setReady(false)
         return
+      }
+
+      const bodyRect = body.getBoundingClientRect()
+      const rowRect = active.getBoundingClientRect()
+      if (rowRect.height === 0 || rowRect.width === 0) {
+        s.init = false
+        pill.style.opacity = '0'
+        pill.style.willChange = ''
+        setReady(false)
+        return
+      }
+
+      const targetY = rowRect.top - bodyRect.top + body.scrollTop
+      pill.style.left = `${rowRect.left - bodyRect.left}px`
+      pill.style.right = `${bodyRect.right - rowRect.right}px`
+      pill.style.height = `${rowRect.height}px`
+      pill.style.opacity = '1'
+      s.target = targetY
+      setReady(true)
+
+      if (!s.init) {
+        s.init = true
+        s.y = targetY
+        s.v = 0
+        pill.style.transform = `translate3d(0, ${targetY.toFixed(2)}px, 0)`
+        return
+      }
+      glide()
+    })
+
+    const glide = () => {
+      let last = performance.now()
+      const omega = (2 * Math.PI) / SPRING_RESPONSE
+      pill.style.willChange = 'transform'
+      const step = (now: number) => {
+        const dt = Math.min(0.032, Math.max(0.004, (now - last) / 1000))
+        last = now
+        const x = s.y - s.target
+        const exp = Math.exp(-omega * dt)
+        const nextX = (x + (s.v + omega * x) * dt) * exp
+        s.v = (s.v - (s.v + omega * x) * omega * dt) * exp
+        s.y = s.target + nextX
+        pill.style.transform = `translate3d(0, ${s.y.toFixed(2)}px, 0)`
+        if (Math.abs(s.y - s.target) < 0.25 && Math.abs(s.v) < 1) {
+          s.y = s.target
+          s.v = 0
+          pill.style.transform = `translate3d(0, ${s.y.toFixed(2)}px, 0)`
+          pill.style.willChange = ''
+          s.raf = 0
+          return
+        }
+        s.raf = requestAnimationFrame(step)
       }
       s.raf = requestAnimationFrame(step)
     }
-    s.raf = requestAnimationFrame(step)
   }, [bodyRef, pillRef, activeKey, disabled])
 
   useEffect(() => () => {

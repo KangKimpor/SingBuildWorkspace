@@ -106,3 +106,50 @@ for (const width of [1280, 820, 393]) for (const theme of ['light'] as const) {
     expect(errors).toEqual([])
   })
 }
+
+test('sidebar spring selection pill settles on the active view across route changes', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Spring geometry is identical across engines')
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' })
+  await page.addInitScript(({ project, activities }) => {
+    if (!localStorage.getItem('kw-workspace-v1')) localStorage.setItem('kw-workspace-v1', JSON.stringify({
+      pages: [], tasks: [], projects: [project], nbc_activities: activities,
+      nbc_submissions: [], nbc_summaries: [], scratchpad: '', taskViews: [],
+    }))
+  }, { project: fixtureProject, activities: fixtureActivities() })
+
+  await page.goto('/projects-progress/nbc-bp03/overview')
+  const sidebar = page.getByTestId('sidebar')
+  const body = sidebar.locator('.sidebar-body')
+  const pill = sidebar.locator('.nav-spring-pill')
+  const children = page.getByRole('list', { name: `${fixtureProject.name} views`, exact: true })
+
+  const expectPillAligned = async (label: string) => {
+    const link = children.getByRole('link', { name: label, exact: true })
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    await expect(body).toHaveAttribute('data-spring-ready', 'true')
+    await expect.poll(async () => {
+      const p = await pill.boundingBox()
+      const r = await link.boundingBox()
+      const state = await pill.evaluate((el) => ({ opacity: getComputedStyle(el).opacity, willChange: (el as HTMLElement).style.willChange }))
+      if (!p || !r || state.opacity !== '1' || state.willChange !== '') return 999
+      return Math.max(Math.abs(p.y - r.y), Math.abs(p.height - r.height))
+    }, { timeout: 5_000 }).toBeLessThan(1.5)
+  }
+
+  await expectPillAligned('Overview')
+  await children.getByRole('link', { name: 'Project Progress', exact: true }).click()
+  await expectPillAligned('Project Progress')
+
+  // Interrupt a glide mid-flight and confirm the pill still settles on the latest active link.
+  await children.getByRole('link', { name: 'Update Progress', exact: true }).click()
+  await children.getByRole('link', { name: 'Overview', exact: true }).click()
+  await expectPillAligned('Overview')
+
+  // Collapsing to the rail tears down the pill; expanding restores it on the current route.
+  await sidebar.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
+  await expect(pill).toHaveCount(0)
+  await expect(body).not.toHaveAttribute('data-spring-ready', 'true')
+  await sidebar.getByRole('button', { name: 'Expand sidebar', exact: true }).click()
+  await expectPillAligned('Overview')
+})

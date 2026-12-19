@@ -65,21 +65,26 @@ export default defineConfig({
         // Never precache HTML or version.json so every refresh/open fetches the newest entry document from the network.
         // Heavy on-demand chunks (PageEditor/BlockNote/emoji data, XLSX exports, Kanban board, QuickAdd, Design, unused brand assets)
         // stay network-fetched on demand rather than inflating post-paint SW precache bandwidth.
+        // Leave out whole chunk families only: a precached chunk whose static import is left out cannot load
+        // offline. scripts/check-budgets.mjs fails the build on that, and on chunks only left-out chunks load.
         globPatterns: ['**/*.{js,css,svg,png,webmanifest,woff2}'],
         globIgnores: [
           '**/index.html',
           '**/version.json',
           '**/ExportWorkbook*',
           '**/workbookExport*',
+          // The Site tracker's export sheet: it imports workbookExport, so it only works online anyway.
+          '**/SiteExportDialog*',
           '**/Design*',
           '**/ProjectBoard*',
           '**/QuickAdd*',
           '**/task-rules*',
           '**/PageEditor*',
           '**/bn-emoji-*',
+          // BlockNote 0.58's emoji picker data, loaded only by PageEditor.
+          '**/emoji-data-*',
           '**/native-*',
           '**/module-*',
-          '**/Avatar-*',
           '**/brand/logo.{png,svg}',
         ],
         navigateFallback: null,

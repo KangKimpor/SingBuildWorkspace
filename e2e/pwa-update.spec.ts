@@ -7,6 +7,55 @@ declare global {
   interface Window { workerRegistrationPaints: string[]; workerRegistrationHasWorkspace: boolean; skipUpdateCooldown: () => void }
 }
 
+const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp' }
+
+/** Serves dist with no-store, so anything the page loads once the server is gone came from the service worker. */
+async function serveDist() {
+  const root = path.resolve('dist')
+  const server = createServer(async (request, response) => {
+    try {
+      let file = new URL(request.url!, 'http://localhost').pathname
+      if (!path.extname(file)) file = '/index.html'
+      const resolved = path.resolve(root, `.${file}`)
+      if (!resolved.startsWith(`${root}${path.sep}`)) throw new Error('Outside fixture')
+      response.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' })
+      response.end(await readFile(resolved))
+    } catch {
+      response.writeHead(404)
+      response.end()
+    }
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const stop = () => { server.closeAllConnections(); return new Promise<void>((resolve) => server.close(() => resolve())) }
+  return { origin: `http://127.0.0.1:${(server.address() as { port: number }).port}`, stop }
+}
+
+test('every precached route chunk loads once the network is gone', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'One engine is enough for what the build put in the precache')
+  const manifest: Record<string, { file: string; isDynamicEntry?: boolean }> = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'))
+  const precached = new Set([...(await readFile('dist/sw.js', 'utf8')).matchAll(/url:"([^"]+)"/g)].map((match) => match[1]))
+  // Lazy routes and dialogs. D-145 queues Material List edits offline, which only helps if the route can open.
+  const chunks = Object.values(manifest).filter((entry) => entry.isDynamicEntry && precached.has(entry.file)).map((entry) => `/${entry.file}`)
+  expect(chunks).toContain(`/${manifest['src/mat/MaterialTracker.tsx']!.file}`)
+  const { origin, stop } = await serveDist()
+  let stopped = false
+  try {
+    await page.goto(origin)
+    // clientsClaim: the worker controls the page only after its install step has filled the precache.
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+    await stop(); stopped = true
+    const failed = await page.evaluate(async (chunks) => {
+      const failures: string[] = []
+      for (const url of chunks) await import(url).catch((error) => failures.push(`${url}: ${error}`))
+      return failures
+    }, chunks)
+    expect(failed).toEqual([])
+  } finally {
+    await page.goto('about:blank')
+    if (!stopped) await stop()
+  }
+})
+
 test('first install is offline-ready and later updates apply automatically', async ({ page }) => {
   await page.addInitScript(() => {
     // Update checks wait 60 s after the last one (D-133); let the test move the page's clock past that cooldown.
