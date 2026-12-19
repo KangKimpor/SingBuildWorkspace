@@ -17,8 +17,9 @@ import {
 } from '@dnd-kit/sortable'
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Copy, GripVertical, Plus, RotateCcw, Trash2, X } from '@/components/icons'
+import { ChevronDown, ChevronUp, Copy, GripVertical, Plus, RotateCcw, Trash2, X } from '@/components/icons'
 import { addDays, weekLabel } from '@/nbc/submissions'
+import { usePhone } from '@/shell/usePhone'
 import { useWorkspaceUI } from '@/shell/workspace'
 import { calcManpower, formatShortDay, previousWeekOf } from './calc'
 import {
@@ -361,10 +362,19 @@ export function SiteManpower({
   week: SiteWeek
   onSaveWeek: (weekStart: string, patch: SiteWeekPatch) => Promise<void>
 }) {
+  const phone = usePhone()
   const [rows, setRows] = useState<ManpowerRow[]>(() => week.manpower)
   const [resetOpen, setResetOpen] = useState(false)
   const [selection, setSelection] = useState<GridSelection | null>(null)
   const [editing, setEditing] = useState<EditingCell | null>(null)
+  const [showPhoneNotes, setShowPhoneNotes] = useState(false)
+  const [selectedDayIdx, setSelectedDayIdx] = useState(() => {
+    const today = todayInPhnomPenh()
+    for (let i = 0; i < 7; i++) {
+      if (addDays(week.weekStart, i) === today) return i
+    }
+    return 0
+  })
   const [gridAnnouncement, setGridAnnouncement] = useState<{ seq: number; text: string }>({ seq: 0, text: '' })
   const [telegramPhase, setTelegramPhase] = useState<TelegramPhase>('idle')
   const [telegramFilledDays, setTelegramFilledDays] = useState(0)
@@ -436,6 +446,15 @@ export function SiteManpower({
     setTelegramPhase('idle')
     setSelectionSync(null)
     setEditingSync(null)
+    const today = todayInPhnomPenh()
+    let nextDay = 0
+    for (let i = 0; i < 7; i++) {
+      if (addDays(week.weekStart, i) === today) {
+        nextDay = i
+        break
+      }
+    }
+    setSelectedDayIdx(nextDay)
   }, [week.weekStart])
 
   useEffect(() => {
@@ -952,7 +971,8 @@ export function SiteManpower({
     const nextIdx = current.length
     persist([...current, next])
     requestAnimationFrame(() => {
-      const el = tableRef.current?.querySelector<HTMLInputElement>(`input[data-mp-trade="${nextIdx}"]`)
+      const selector = phone ? `input[data-mp-m-trade="${nextIdx}"]` : `input[data-mp-trade="${nextIdx}"]`
+      const el = document.querySelector<HTMLInputElement>(selector)
       if (el) {
         el.focus()
         el.select()
@@ -1101,8 +1121,27 @@ export function SiteManpower({
         ? `Filled ${telegramFilledDays} ${telegramFilledDays === 1 ? 'day' : 'days'}`
         : 'Telegram AI'
 
+  const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+  const activeDayIdx = Math.min(6, Math.max(0, selectedDayIdx))
+  const activeDayMeta = dayMeta[activeDayIdx]
+  const activeDayTotal = stats.dailyTotals[activeDayIdx] ?? 0
+  const activeDayNa = naDays[activeDayIdx] === true
+
+  function adjustPhoneDay(rowIdx: number, dayIdx: number, nextValue: number | null) {
+    const currentRows = rowsRef.current
+    const target = currentRows[rowIdx]
+    if (!target || target.days[dayIdx] === nextValue) return
+    const nextRows = currentRows.map((r, i) => {
+      if (i !== rowIdx) return r
+      const days = [...r.days] as ManpowerDays
+      days[dayIdx] = nextValue
+      return { ...r, days }
+    })
+    persist(nextRows)
+  }
+
   return (
-    <div className="nbc-overview site-view">
+    <div className="nbc-overview site-view site-mp-view">
       {/* 4-tile Manpower KPI strip */}
       <section className="nbc-kpis" aria-label="Manpower summary">
         <div className="nbc-kpi">
@@ -1235,7 +1274,9 @@ export function SiteManpower({
                   data-peak={isPeak || undefined}
                   data-today={dayMeta[idx]?.isToday || undefined}
                 >
-                  {dayMeta[idx]?.label ?? ''}
+                  {phone
+                    ? (dayMeta[idx]?.label ?? '').replace(/^(\w+)\s+0?(\d+).*$/, '$1 $2')
+                    : (dayMeta[idx]?.label ?? '')}
                 </span>
               </div>
             )
@@ -1243,115 +1284,296 @@ export function SiteManpower({
         </div>
       </section>
 
-      {/* Editable Sun–Sat Manpower Table */}
-      <div className="site-mp-table-stack">
-        <section className="nbc-wbs-scroll" aria-label="Manpower headcount table">
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <table
-              ref={tableRef}
-              // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- WAI-ARIA data grid pattern uses role="grid" on <table>.
-              role="grid"
-              aria-multiselectable="true"
-              aria-label="Manpower headcount grid"
-              className="site-mp-table"
-            >
-              <thead>
-                <tr>
-                  <th scope="col" className="site-mp-handle-cell" style={{ width: 44 }}>
-                    <span className="sr-only">Reorder</span>
-                  </th>
-                  <th scope="col" className="site-mp-trade-cell">Trade / Company</th>
-                  {dayMeta.map((day, idx) => {
-                    const isPeak = stats.dailyTotals[idx]! > 0 && stats.dailyTotals[idx] === stats.peak.count
-                    return (
-                      <th
-                        scope="col"
-                        data-day
-                        data-peak={isPeak || undefined}
-                        data-in-sel={(selRect !== null && idx >= selRect.left && idx <= selRect.right) || undefined}
-                        data-today={day.isToday || undefined}
-                        data-weekend={day.isWeekend || undefined}
-                        key={day.iso}
-                        style={{ width: 68 }}
+      {/* Manpower: portrait Day Strip + Trade Cards on phone, 12-column Excel grid on desktop */}
+      {phone ? (
+        <div className="site-mp-m">
+          <div className="site-mp-m-daybar">
+            <div className="site-mp-m-days" role="group" aria-label="Select reporting day">
+              {dayMeta.map((day, idx) => {
+                const total = stats.dailyTotals[idx] ?? 0
+                const isNa = naDays[idx] === true
+                const active = idx === activeDayIdx
+                const dayName = DAY_SHORT[weekdayOfIso(day.iso)] ?? day.label.slice(0, 3)
+                return (
+                  <button
+                    key={day.iso}
+                    type="button"
+                    className="site-mp-m-day"
+                    aria-pressed={active}
+                    data-today={day.isToday || undefined}
+                    onClick={() => setSelectedDayIdx(idx)}
+                  >
+                    <span className="site-mp-m-day-name">{dayName}</span>
+                    <span className="site-mp-m-day-num">{Number(day.iso.slice(8, 10))}</span>
+                    <span className="site-mp-m-day-count" data-na={isNa || undefined}>
+                      {isNa ? '—' : total}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="site-mp-m-summary">
+              <div className="site-mp-m-summary-text">
+                <strong>{activeDayMeta?.label ?? ''}</strong>
+                <span>
+                  {activeDayNa ? 'Not reported' : `${activeDayTotal} workers`} · {stats.totalManDays} week total
+                </span>
+              </div>
+              <button
+                type="button"
+                className="site-mp-m-notes-btn"
+                aria-pressed={showPhoneNotes}
+                onClick={() => setShowPhoneNotes((v) => !v)}
+              >
+                {showPhoneNotes ? 'Hide notes' : 'Notes'}
+              </button>
+            </div>
+          </div>
+
+          {rows.length === 0 ? (
+            <div className="site-mp-m-empty">
+              <p className="muted">No trades in {reportLabel}. Tap &ldquo;Add trade&rdquo; to add one.</p>
+            </div>
+          ) : (
+            <div className="site-mp-m-list" aria-label="Trade headcounts">
+              {rows.map((row, rowIdx) => {
+                const rowTotal = stats.rowTotals[rowIdx] ?? 0
+                const allNa = row.days.every((d) => d === null)
+                const reportedDays = row.days.filter((d) => d !== null).length
+                const avg = reportedDays > 0 ? rowTotal / reportedDays : 0
+                const val = row.days[activeDayIdx] ?? null
+                const isNa = val === null
+                const showRemark = showPhoneNotes || row.remark.trim().length > 0
+                const tradeLabel = row.trade || `trade row ${rowIdx + 1}`
+                return (
+                  <article key={row.id} className="site-mp-m-card">
+                    <div className="site-mp-m-card-head">
+                      <input
+                        className="site-mp-m-trade"
+                        data-mp-m-trade={rowIdx}
+                        aria-label={`Trade name row ${rowIdx + 1}`}
+                        value={row.trade}
+                        onChange={(e) => updateField(rowIdx, 'trade', e.target.value)}
+                        onBlur={() => commitRows()}
+                      />
+                      <span className="site-mp-m-stat" data-na={allNa || undefined}>
+                        {allNa ? 'No reports' : `${rowTotal} wk · ${avg.toFixed(1)}/d`}
+                      </span>
+                    </div>
+
+                    <div className="site-mp-m-stepper">
+                      <button
+                        type="button"
+                        className="site-mp-m-step-btn"
+                        aria-label={`Decrease ${tradeLabel} headcount`}
+                        disabled={val === null || val <= 0}
+                        onClick={() => adjustPhoneDay(rowIdx, activeDayIdx, Math.max(0, (val ?? 0) - 1))}
                       >
-                        {day.label}
-                      </th>
-                    )
-                  })}
-                  <th scope="col" data-num style={{ width: 70 }}>Total</th>
-                  <th scope="col" style={{ minWidth: 160 }}>Remark</th>
-                  <th scope="col" style={{ width: 38 }}><span className="sr-only">Remove</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 ? (
+                        −
+                      </button>
+                      <input
+                        className="site-mp-m-count-input"
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="N/A"
+                        data-na={isNa || undefined}
+                        aria-label={`${row.trade} headcount ${activeDayMeta?.label ?? ''}${isNa ? ', not available' : ''}`}
+                        value={isNa ? '' : String(val)}
+                        onChange={(e) => {
+                          const raw = e.target.value
+                          if (!isValidLiveTypingInput(raw)) return
+                          const parsed = parseManpowerCellInput(raw)
+                          if (parsed.ok) {
+                            setCellValueSync(rowIdx, activeDayIdx, parsed.value)
+                          }
+                        }}
+                        onBlur={() => commitRows()}
+                      />
+                      <button
+                        type="button"
+                        className="site-mp-m-step-btn"
+                        aria-label={`Increase ${tradeLabel} headcount`}
+                        onClick={() => adjustPhoneDay(rowIdx, activeDayIdx, (val ?? 0) + 1)}
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        className="site-mp-m-na-btn"
+                        aria-pressed={isNa}
+                        aria-label={`Set ${tradeLabel} ${activeDayMeta?.label ?? ''} to N/A`}
+                        onClick={() => adjustPhoneDay(rowIdx, activeDayIdx, null)}
+                      >
+                        N/A
+                      </button>
+                    </div>
+
+                    {showRemark && (
+                      <input
+                        className="site-mp-m-remark"
+                        aria-label={`Remark for ${row.trade}`}
+                        placeholder="Add trade remark…"
+                        value={row.remark}
+                        onChange={(e) => updateField(rowIdx, 'remark', e.target.value)}
+                        onBlur={() => commitRows()}
+                      />
+                    )}
+
+                    <div className="site-mp-m-actions">
+                      <button
+                        type="button"
+                        className="site-mp-m-icon-btn"
+                        disabled={rowIdx === 0}
+                        aria-label={`Move ${tradeLabel} up`}
+                        onClick={() => moveRowTo(rowIdx, rowIdx - 1)}
+                      >
+                        <ChevronUp size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="site-mp-m-icon-btn"
+                        disabled={rowIdx === rows.length - 1}
+                        aria-label={`Move ${tradeLabel} down`}
+                        onClick={() => moveRowTo(rowIdx, rowIdx + 1)}
+                      >
+                        <ChevronDown size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="site-mp-m-icon-btn"
+                        data-tone="danger"
+                        aria-label={`Remove ${tradeLabel}`}
+                        onClick={() => removeTradeRow(rowIdx)}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+
+          <div
+            className="sr-only"
+            role="status"
+            aria-label="Manpower grid status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <span key={gridAnnouncement.seq}>{gridAnnouncement.text}</span>
+          </div>
+        </div>
+      ) : (
+        <div className="site-mp-table-stack">
+          <section className="nbc-wbs-scroll" aria-label="Manpower headcount table">
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+              <table
+                ref={tableRef}
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- WAI-ARIA data grid pattern uses role="grid" on <table>.
+                role="grid"
+                aria-multiselectable="true"
+                aria-label="Manpower headcount grid"
+                className="site-mp-table"
+              >
+                <thead>
                   <tr>
-                    <td colSpan={12} style={{ textAlign: 'center', padding: 28 }} className="muted">
-                      No trades in {reportLabel}. Click &ldquo;Add trade&rdquo; to add one.
-                    </td>
-                  </tr>
-                ) : (
-                  <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-                    {rows.map((row, rowIdx) => {
-                      const inRowRange = selRect !== null && rowIdx >= selRect.top && rowIdx <= selRect.bottom
+                    <th scope="col" className="site-mp-handle-cell" style={{ width: 44 }}>
+                      <span className="sr-only">Reorder</span>
+                    </th>
+                    <th scope="col" className="site-mp-trade-cell">Trade / Company</th>
+                    {dayMeta.map((day, idx) => {
+                      const isPeak = stats.dailyTotals[idx]! > 0 && stats.dailyTotals[idx] === stats.peak.count
                       return (
-                        <ManpowerTableRow
-                          key={row.id}
-                          row={row}
-                          rowIdx={rowIdx}
-                          rowTotal={stats.rowTotals[rowIdx] ?? 0}
-                          dayMeta={dayMeta}
-                          rowSelLeft={inRowRange ? selRect.left : -1}
-                          rowSelRight={inRowRange ? selRect.right : -1}
-                          selEdgeTop={selRect !== null && rowIdx === selRect.top}
-                          selEdgeBottom={selRect !== null && rowIdx === selRect.bottom}
-                          activeCol={activeCoord && activeCoord.row === rowIdx ? activeCoord.col : -1}
-                          tabStopCol={tabStopCoord.row === rowIdx ? tabStopCoord.col : -1}
-                          editingCol={editing && editing.row === rowIdx ? editing.col : -1}
-                          editingDraft={editing && editing.row === rowIdx ? editing.draft : ''}
-                          isMultiSelect={isMultiSelect}
-                          handlersRef={handlersRef}
-                        />
+                        <th
+                          scope="col"
+                          data-day
+                          data-peak={isPeak || undefined}
+                          data-in-sel={(selRect !== null && idx >= selRect.left && idx <= selRect.right) || undefined}
+                          data-today={day.isToday || undefined}
+                          data-weekend={day.isWeekend || undefined}
+                          key={day.iso}
+                          style={{ width: 68 }}
+                        >
+                          {day.label}
+                        </th>
                       )
                     })}
-                  </SortableContext>
-                )}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td className="site-mp-handle-cell"><span className="sr-only">Reorder</span></td>
-                  <td className="site-mp-trade-cell">Total</td>
-                  {stats.dailyTotals.map((t, i) => (
-                    <td
-                      key={i}
-                      data-day-total
-                      data-na={naDays[i] || undefined}
-                      data-today={dayMeta[i]?.isToday || undefined}
-                      data-weekend={dayMeta[i]?.isWeekend || undefined}
-                    >
-                      {naDays[i] ? '—' : t}
-                    </td>
-                  ))}
-                  <td data-grand="true">{stats.totalManDays}</td>
-                  <td colSpan={2}><span className="sr-only">Total row</span></td>
-                </tr>
-              </tfoot>
-            </table>
-          </DndContext>
-        </section>
-        <p className="site-mp-hint">
-          ↑↓←→ move · Shift+arrows select · Enter down · F2 edit · Del clear (N/A) · Ctrl+C/V copy/paste · Alt+↑↓ reorder row
-        </p>
-        <div
-          className="sr-only"
-          role="status"
-          aria-label="Manpower grid status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          <span key={gridAnnouncement.seq}>{gridAnnouncement.text}</span>
+                    <th scope="col" data-num style={{ width: 70 }}>Total</th>
+                    <th scope="col" style={{ minWidth: 160 }}>Remark</th>
+                    <th scope="col" style={{ width: 38 }}><span className="sr-only">Remove</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={12} style={{ textAlign: 'center', padding: 28 }} className="muted">
+                        No trades in {reportLabel}. Click &ldquo;Add trade&rdquo; to add one.
+                      </td>
+                    </tr>
+                  ) : (
+                    <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
+                      {rows.map((row, rowIdx) => {
+                        const inRowRange = selRect !== null && rowIdx >= selRect.top && rowIdx <= selRect.bottom
+                        return (
+                          <ManpowerTableRow
+                            key={row.id}
+                            row={row}
+                            rowIdx={rowIdx}
+                            rowTotal={stats.rowTotals[rowIdx] ?? 0}
+                            dayMeta={dayMeta}
+                            rowSelLeft={inRowRange ? selRect.left : -1}
+                            rowSelRight={inRowRange ? selRect.right : -1}
+                            selEdgeTop={selRect !== null && rowIdx === selRect.top}
+                            selEdgeBottom={selRect !== null && rowIdx === selRect.bottom}
+                            activeCol={activeCoord && activeCoord.row === rowIdx ? activeCoord.col : -1}
+                            tabStopCol={tabStopCoord.row === rowIdx ? tabStopCoord.col : -1}
+                            editingCol={editing && editing.row === rowIdx ? editing.col : -1}
+                            editingDraft={editing && editing.row === rowIdx ? editing.draft : ''}
+                            isMultiSelect={isMultiSelect}
+                            handlersRef={handlersRef}
+                          />
+                        )
+                      })}
+                    </SortableContext>
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td className="site-mp-handle-cell"><span className="sr-only">Reorder</span></td>
+                    <td className="site-mp-trade-cell">Total</td>
+                    {stats.dailyTotals.map((t, i) => (
+                      <td
+                        key={i}
+                        data-day-total
+                        data-na={naDays[i] || undefined}
+                        data-today={dayMeta[i]?.isToday || undefined}
+                        data-weekend={dayMeta[i]?.isWeekend || undefined}
+                      >
+                        {naDays[i] ? '—' : t}
+                      </td>
+                    ))}
+                    <td data-grand="true">{stats.totalManDays}</td>
+                    <td colSpan={2}><span className="sr-only">Total row</span></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </DndContext>
+          </section>
+          <p className="site-mp-hint">
+            ↑↓←→ move · Shift+arrows select · Enter down · F2 edit · Del clear (N/A) · Ctrl+C/V copy/paste · Alt+↑↓ reorder row
+          </p>
+          <div
+            className="sr-only"
+            role="status"
+            aria-label="Manpower grid status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <span key={gridAnnouncement.seq}>{gridAnnouncement.text}</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Apple-style destructive confirmation sheet for Reset */}
       <Dialog.Root open={resetOpen} onOpenChange={setResetOpen}>

@@ -116,6 +116,8 @@ html {
   font-family: var(--font-sans);
   font-size: 100%;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
   background: var(--bg-workspace, var(--bg-canvas));
   color: var(--text-primary);
   scrollbar-width: thin;
@@ -148,9 +150,17 @@ textarea {
   font: inherit;
   color: inherit;
 }
-button {
+button,
+a,
+[role='button'] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+button,
+[role='button'] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 /* Keep iOS input focus from enlarging the whole app. */
 @media (pointer: coarse) {

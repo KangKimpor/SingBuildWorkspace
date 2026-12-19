@@ -149,9 +149,24 @@ html .swd-root .swd-capsule {
   display: flex;
   width: 100%;
   min-width: 0;
-  height: 40px;
-  min-height: 40px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 12px 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--m-line-strong, rgb(16 24 40 / 0.16));
+  background: rgb(255 255 255 / 0.94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 1px 3px rgb(16 24 40 / 0.06);
+}
+.swd-root[data-phone='true'] .swd-capsule > .swd-aurora,
+.swd-root[data-phone='true'] .swd-capsule::before,
+.swd-root[data-phone='true'] .swd-capsule::after {
+  display: none;
+}
+.swd-root[data-phone='true'] .swd-capsule[data-tone='past'] {
+  border-color: rgb(154 74 6 / 0.32);
+  background: var(--m-warn-wash, #fffbeb);
 }
 
 .swd-root[data-phone='true'] .swd-chev {
@@ -318,9 +333,76 @@ html .swd-root .swd-capsule[aria-expanded='true'] {
   z-index: 80;
   width: 100%;
   max-width: 100%;
-  border-radius: 28px 28px 0 0;
+  border-radius: 20px 20px 0 0;
   padding: 12px 0 calc(16px + env(safe-area-inset-bottom, 0px));
   transform-origin: 50% 100%;
+  background: rgb(255 255 255 / 0.94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--m-line-strong, rgb(16 24 40 / 0.16));
+  box-shadow: var(--m-shadow-sheet, 0 -4px 24px rgb(16 24 40 / 0.14));
+}
+.swd-dial[data-phone='true'] > .swd-aurora,
+.swd-dial[data-phone='true']::before,
+.swd-dial[data-phone='true']::after {
+  display: none;
+}
+.swd-dial[data-phone='true'] .swd-bead {
+  background: var(--m-surface, #ffffff);
+  border: 1px solid var(--m-line-strong, rgb(16 24 40 / 0.16));
+  box-shadow: 0 1px 3px rgb(16 24 40 / 0.06);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.swd-dial[data-phone='true'] .swd-bead > .swd-aurora,
+.swd-dial[data-phone='true'] .swd-bead::before,
+.swd-dial[data-phone='true'] .swd-bead::after {
+  display: none;
+}
+.swd-dial[data-phone='true'] .swd-lens {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 2px solid var(--m-cobalt, #1d4ed8);
+  box-shadow: 0 4px 16px rgb(16 24 40 / 0.08);
+  background: transparent;
+}
+.swd-dial[data-phone='true'][data-tone='past'] .swd-lens {
+  border-color: var(--m-warn, #9a4a06);
+}
+.swd-dial[data-phone='true'] .swd-lens::before {
+  display: none;
+}
+.swd-dial[data-phone='true'] .swd-scrub {
+  height: 44px;
+}
+.swd-dial[data-phone='true'] .swd-scrub-track,
+.swd-dial[data-phone='true'] .swd-scrub-fill {
+  top: 21px;
+}
+.swd-dial[data-phone='true'] .swd-scrub-tick {
+  top: 17px;
+}
+.swd-dial[data-phone='true'] .swd-scrub-knob {
+  top: 13px;
+}
+.swd-dial[data-phone='true'] .swd-focus {
+  background: var(--m-surface-tint, #eef1f6);
+  border: 1px solid var(--m-line, rgb(16 24 40 / 0.09));
+  border-radius: 14px;
+  box-shadow: none;
+}
+.swd-dial[data-phone='true'] .swd-del,
+.swd-dial[data-phone='true'] .swd-go {
+  height: 44px;
+  min-height: 44px;
+}
+.swd-dial[data-phone='true'] .swd-go {
+  background: var(--m-cobalt, #1d4ed8);
+  box-shadow: none;
+}
+.swd-dial[data-phone='true'] .swd-go:disabled {
+  background: var(--m-surface-pressed, #dce2ec);
+  color: var(--m-ink-3, #596579);
 }
 
 .swd-grabber {
@@ -746,6 +828,28 @@ html .swd-root .swd-go:disabled {
   border-radius: 4px;
   background: rgb(0 0 0 / 0.06);
   color: var(--swd-ink-2);
+}
+
+@media (max-width: 767px) {
+  html .swd-root .swd-capsule,
+  html .swd-root .swd-del,
+  html .swd-root .swd-go {
+    height: 44px;
+    min-height: 44px;
+  }
+  .swd-scrub {
+    height: 44px;
+  }
+  .swd-scrub-track,
+  .swd-scrub-fill {
+    top: 21px;
+  }
+  .swd-scrub-tick {
+    top: 17px;
+  }
+  .swd-scrub-knob {
+    top: 13px;
+  }
 }
 
 @media (max-width: 520px) {

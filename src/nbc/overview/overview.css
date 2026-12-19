@@ -45,7 +45,7 @@
 .nbc-week-row .nbc-pill { justify-self: start; }
 .nbc-weeks ul ul { padding-inline-start: 12px; }
 .nbc-linkish { border: 0; background: transparent; padding: 0; color: var(--text-secondary); font: inherit; font-size: var(--fs-small); text-align: start; }
-.nbc-linkish:hover { color: var(--text-primary); }
+@media (hover: hover) and (pointer: fine) { .nbc-linkish:hover { color: var(--text-primary); } }
 .nbc-weeks .nbc-linkish { min-height: 36px; }
 .nbc-breakdown-toggle { justify-self: start; }
 .nbc-breakdowns { display: grid; gap: 8px; margin-top: 0; }
@@ -55,8 +55,9 @@
 .nbc-breakdown ul { list-style: none; margin: 0; padding: 0; }
 .nbc-breakdown a { display: grid; gap: 0; padding: 7px 0; border-bottom: 1px solid var(--border-subtle); color: inherit; text-decoration: none; font-size: 13.5px; }
 .nbc-breakdown li:last-child a { border-bottom: 0; }
-.nbc-breakdown a:hover .nbc-breakdown-name { color: var(--nbc-progress-fill); }
-.nbc-breakdown a:hover .nbc-breakdown-chevron { color: var(--nbc-progress-fill); transform: translateX(2px); }
+@media (hover: hover) and (pointer: fine) { .nbc-breakdown a:hover .nbc-breakdown-name { color: var(--nbc-progress-fill); } }
+@media (hover: hover) and (pointer: fine) { .nbc-breakdown a:hover .nbc-breakdown-chevron { color: var(--nbc-progress-fill); transform: translateX(2px); } }
+.nbc-breakdown a:active .nbc-breakdown-name { color: var(--nbc-progress-fill); }
 .nbc-breakdown-label { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 22px; }
 .nbc-breakdown-name { min-width: 0; overflow-wrap: anywhere; font-weight: 500; line-height: 1.25; }
 .nbc-breakdown-end { display: inline-flex; align-items: center; gap: 4px; flex: none; }
@@ -155,10 +156,11 @@
 /* View switch: the same gray-track, white-key segmented control used across the app. */
 .nbc-trend-seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--ap-fill); }
 .nbc-trend-seg button { min-height: 28px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--ap-label); font: 600 13px/1 var(--font-sans); cursor: pointer; transition: background 160ms ease, box-shadow 160ms ease; }
-.nbc-trend-seg button:hover:not([aria-pressed='true']) { background: rgb(120 120 128 / .1); }
+@media (hover: hover) and (pointer: fine) { .nbc-trend-seg button:hover:not([aria-pressed='true']) { background: rgb(120 120 128 / .1); } }
+.nbc-trend-seg button:active:not([aria-pressed='true']) { background: rgb(120 120 128 / .16); }
 .nbc-trend-seg button[aria-pressed='true'] { background: var(--ap-raised); box-shadow: 0 1px 3px rgb(0 0 0 / .1), 0 0 0 .5px rgb(0 0 0 / .05); }
 .nbc-trend-seg button:focus-visible { outline: 0; box-shadow: var(--ap-ring); }
-@media (pointer: coarse) { .nbc-trend-seg button { min-height: 36px; } }
+@media (pointer: coarse), (max-width: 767px) { .nbc-trend-seg button { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .nbc-trend-seg button { transition: none; } }
 
 /* Table view: hairlines only, numbers right-aligned in tabular figures, change shown as a quiet pill. */
@@ -189,7 +191,8 @@
 .nbc-execution > .row-between { margin-bottom: 8px; }
 .nbc-execution .nbc-seg { display: inline-flex; width: auto; flex: none; padding: 2px; border: 0; border-radius: 9px; background: var(--ap-fill, var(--status-neutral-bg)); }
 .nbc-execution .nbc-seg button { flex: 0 0 auto; border: 0; background: transparent; padding: 0 12px; height: 28px; min-height: 28px; border-radius: 7px; font-size: 12.5px; font-weight: 600; line-height: 1; color: var(--ap-label, var(--text-primary)); cursor: pointer; }
-.nbc-execution .nbc-seg button:hover:not([aria-pressed=true]) { background: rgb(120 120 128 / .1); }
+@media (hover: hover) and (pointer: fine) { .nbc-execution .nbc-seg button:hover:not([aria-pressed=true]) { background: rgb(120 120 128 / .1); } }
+.nbc-execution .nbc-seg button:active:not([aria-pressed=true]) { background: rgb(120 120 128 / .16); }
 .nbc-execution .nbc-seg button[aria-pressed=true] { background: var(--ap-raised, var(--bg-raised)); color: var(--ap-label, var(--text-primary)); border-color: transparent; box-shadow: 0 1px 3px rgb(0 0 0 / .1), 0 0 0 .5px rgb(0 0 0 / .05); font-weight: 600; }
 @media (max-width: 767px) {
   .nbc-trend, .nbc-execution { padding: 14px 16px; }
@@ -291,4 +294,16 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .nbc-trend svg circle, .nbc-trend-tip { transition: none; }
+}
+
+/* Phone: the chart reads by touch. Vertical swipes still scroll the page; a tap pins a week's tooltip (Trend.tsx). */
+@media (max-width: 767px) {
+  .nbc-trend-plot svg { touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  .nbc-trend-tip { padding: 8px 12px; border-radius: 10px; background: var(--m-surface, #fff); box-shadow: 0 6px 20px rgb(16 24 40 / .16), 0 0 0 1px var(--m-line-strong, rgb(16 24 40 / .16)); backdrop-filter: none; }
+  .nbc-trend-tip-pct { font-size: 15px; }
+  .nbc-trend-tip-delta { font-size: 12px; }
+  .nbc-trend-seg button { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+}
+@media (prefers-contrast: more) and (max-width: 767px) {
+  .nbc-trend-tip { box-shadow: 0 0 0 1.5px var(--m-ink, #101828); }
 }

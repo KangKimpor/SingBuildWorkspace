@@ -1,10 +1,146 @@
-/* Phone layout (below 768 px): gutters, type scale, room for the tab bar, and Radix dialogs and
-   popovers presented as bottom sheets. Desktop and tablet never match these rules. */
+/* Phone layout (below 768 px): Architectural Drafting Ledger tokens, gutters, type scale,
+   floating bottom capsule dock, and touch bottom sheets. Desktop and tablet never match these rules. */
 
 @media (max-width: 767px) {
-  :root {
-    --h-tabbar: 64px;
+  :root,
+  html[data-nbc] {
+    /* Architectural Drafting Ledger palette (mobile-only, >= 4.5:1 AA verified) */
+    --m-canvas: #f3f5f8;
+    --m-surface: #ffffff;
+    --m-surface-tint: #eef1f6;
+    --m-surface-hover: #e7ebf2;
+    --m-surface-pressed: #dce2ec;
+    --m-ink: #101828;
+    --m-ink-2: #475467;
+    --m-ink-3: #596579;
+    --m-line: rgb(16 24 40 / 0.09);
+    --m-line-strong: rgb(16 24 40 / 0.16);
+
+    /* Blueprint Cobalt: strictly active nav, primary actions, and changed markers */
+    --m-cobalt: #1d4ed8;
+    --m-cobalt-hover: #1e40af;
+    --m-cobalt-ink: #1e40af;
+    --m-cobalt-wash: #eff4ff;
+    --m-cobalt-line: rgb(29 78 216 / 0.24);
+
+    /* Semantic field tones (data-driven only) */
+    --m-ok: #157347;
+    --m-ok-wash: #ecfdf3;
+    --m-warn: #9a4a06;
+    --m-warn-wash: #fffbeb;
+    --m-bad: #c82820;
+    --m-bad-wash: #fef2f2;
+
+    /* Elevation & geometry */
+    --m-radius-card: 14px;
+    --m-radius-control: 10px;
+    --m-radius-badge: 6px;
+    --m-radius-dock: 20px;
+    --m-shadow-dock: 0 4px 20px rgb(16 24 40 / 0.10), 0 1px 3px rgb(16 24 40 / 0.06);
+    --m-shadow-sheet: 0 -4px 24px rgb(16 24 40 / 0.14);
+
+    /* Map shared workspace & Apple control tokens on phones so all views inherit Architectural Drafting Ledger */
+    --surface-canvas: var(--m-canvas);
+    --surface-raised: var(--m-surface);
+    --accent-blue: var(--m-cobalt);
+    --accent-blue-hover: var(--m-cobalt-hover);
+    --ap-blue: var(--m-cobalt);
+    --ap-blue-text: var(--m-cobalt-ink);
+    --ap-blue-fill: var(--m-cobalt-wash);
+    --ap-green: var(--m-ok);
+    --ap-green-fill: var(--m-ok-wash);
+    --ap-orange: var(--m-warn);
+    --ap-fill: var(--m-surface-tint);
+    --ap-fill-2: var(--m-surface-hover);
+    --ap-label: var(--m-ink);
+    --ap-label-2: var(--m-ink-2);
+    --ap-label-3: var(--m-ink-3);
+    --ap-sep: var(--m-line);
+    --ap-sep-2: var(--m-line);
+    --ap-raised: var(--m-surface);
+    --nbc-progress-fill: var(--m-cobalt);
+    --bg-canvas: var(--m-canvas);
+    --bg-workspace: var(--m-canvas);
+    --bg-raised: var(--m-surface);
+    --bg-hover: var(--m-surface-tint);
+    --bg-pressed: var(--m-surface-pressed);
+    --bg-selected: var(--m-cobalt-wash);
+    --border-subtle: var(--m-line);
+    --border-strong: var(--m-line-strong);
+    --text-primary: var(--m-ink);
+    --text-secondary: var(--m-ink-2);
+    --text-tertiary: var(--m-ink-3);
+    --accent: var(--m-cobalt);
+    --accent-fill: var(--m-cobalt);
+    --accent-text: var(--m-cobalt-ink);
+    --selection: rgb(29 78 216 / 0.16);
+    --danger-text: var(--m-bad);
+    --success-text: var(--m-ok);
+    --pp-accent: var(--m-cobalt);
+    --pp-accent-fill: var(--m-cobalt);
+    --pp-accent-ink: var(--m-cobalt-ink);
+    --pp-done-ink: var(--m-ok);
+    --pp-ink: var(--m-ink);
+    --pp-ink-2: var(--m-ink-2);
+    --pp-ink-muted: var(--m-ink-3);
+    --pp-line: var(--m-line);
+    --pp-line-strong: var(--m-line-strong);
+
+    --h-tabbar: 62px;
+    --m-dock-gap: 8px;
+    --m-dock-clearance: calc(var(--h-tabbar) + var(--m-dock-gap) * 2 + 6px);
     --content-pad: 16px;
+  }
+
+  html,
+  body,
+  html[data-nbc],
+  html[data-nbc] body,
+  .shell[data-bp='compact'],
+  .shell[data-bp='compact'] .main,
+  .shell[data-bp='compact'] .canvas {
+    --surface-canvas: var(--m-canvas);
+    --surface-raised: var(--m-surface);
+    --bg-canvas: var(--m-canvas);
+    --bg-workspace: var(--m-canvas);
+    --accent-blue: var(--m-cobalt);
+    --accent-blue-hover: var(--m-cobalt-hover);
+    --ap-blue: var(--m-cobalt);
+    --ap-blue-text: var(--m-cobalt-ink);
+    --ap-blue-fill: var(--m-cobalt-wash);
+    --ap-green: var(--m-ok);
+    --ap-green-fill: var(--m-ok-wash);
+    --ap-orange: var(--m-warn);
+    --ap-fill: var(--m-surface-tint);
+    --ap-fill-2: var(--m-surface-hover);
+    --ap-label: var(--m-ink);
+    --ap-label-2: var(--m-ink-2);
+    --ap-label-3: var(--m-ink-3);
+    --ap-sep: var(--m-line);
+    --ap-sep-2: var(--m-line);
+    --ap-raised: var(--m-surface);
+    --nbc-progress-fill: var(--m-cobalt);
+    background: var(--m-canvas);
+    color: var(--m-ink);
+  }
+
+  input,
+  textarea,
+  [contenteditable='true'] {
+    caret-color: var(--m-cobalt);
+  }
+
+  /* Keep frosted drafting top bar and floating capsule dock inside html[data-nbc] projects regardless of CSS load order. */
+  html[data-nbc] .shell[data-bp='compact'] .glass.ptopbar {
+    background: rgb(243 245 248 / 0.92);
+    -webkit-backdrop-filter: saturate(160%) blur(12px);
+    backdrop-filter: saturate(160%) blur(12px);
+  }
+  html[data-nbc] .shell[data-bp='compact'] .glass.tabbar {
+    background: rgb(255 255 255 / 0.94);
+    -webkit-backdrop-filter: saturate(160%) blur(16px);
+    backdrop-filter: saturate(160%) blur(16px);
+    box-shadow: var(--m-shadow-dock);
   }
 
   /* Let fixed sheets inside .main stack above the sibling tab bar. */
@@ -12,24 +148,28 @@
     z-index: auto;
   }
 
-  /* 16 px side gutter and 12 px under the top bar. The page ends above the tab bar where there is one. */
+  /* 16 px side gutter and 12 px under the top bar. The page ends cleanly above the floating dock. */
   .canvas {
-    padding: var(--space-12) 0 var(--safe-bottom);
+    padding: var(--space-12) 0 calc(var(--space-16) + var(--safe-bottom));
   }
   .shell[data-tabbar] .canvas {
-    padding-bottom: calc(64px + var(--safe-bottom));
+    padding-bottom: calc(var(--m-dock-clearance) + var(--safe-bottom));
   }
 
   /* Type scale. Scoped through .shell so it outranks the desktop page-heading rules. */
   .shell .canvas :is(.t-title, h1) {
     font-size: 22px;
     line-height: 28px;
-    font-weight: 600;
-    letter-spacing: 0;
+    font-weight: 700;
+    letter-spacing: -0.018em;
+    color: var(--m-ink);
   }
   .shell .canvas h2 {
     font-size: 17px;
     line-height: 24px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    color: var(--m-ink);
   }
 
   kbd,
@@ -45,11 +185,12 @@
     transform: none !important;
   }
   [data-radix-popper-content-wrapper] > [role='dialog'] {
-    box-shadow: 0 0 0 100vmax var(--scrim);
+    background: var(--m-surface);
+    box-shadow: var(--m-shadow-sheet), 0 0 0 100vmax var(--scrim);
   }
 
   [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet) {
-    --glass-radius: 16px 16px 0 0;
+    --glass-radius: 20px 20px 0 0;
     position: fixed;
     inset: auto 0 0;
     width: 100%;
@@ -58,7 +199,9 @@
     max-height: 90dvh;
     margin: 0;
     padding: var(--space-24) var(--space-16) calc(var(--space-16) + var(--safe-bottom));
-    border-radius: 16px 16px 0 0;
+    border-radius: 20px 20px 0 0;
+    background: var(--m-surface);
+    box-shadow: var(--m-shadow-sheet);
     overflow-y: auto;
     overscroll-behavior: contain;
     transform: none;
@@ -72,13 +215,13 @@
   [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet)::before {
     content: '';
     position: absolute;
-    top: var(--space-8);
+    top: 10px;
     left: 50%;
-    width: 36px;
-    height: 5px;
-    margin-left: -18px;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
     border-radius: var(--radius-pill);
-    background: var(--border-strong);
+    background: var(--m-line-strong);
   }
 
   @keyframes phone-sheet-in {
@@ -96,6 +239,15 @@
   }
   html[data-motion='reduced'] [role='dialog'][id^='radix-'][data-state='closed']:not(.bsheet, .drawer, .rsheet) {
     animation: rm-fade-out var(--duration-fast) ease forwards;
+  }
+}
+
+@media (max-width: 767px) and (prefers-contrast: more) {
+  [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet) {
+    border-top: 1px solid var(--m-ink-2);
+  }
+  .bsheet-head {
+    border-bottom-color: var(--m-ink-2);
   }
 }
 

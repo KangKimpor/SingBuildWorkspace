@@ -1551,40 +1551,127 @@
 
 /* ── Mobile & accessibility polish ── */
 @media (max-width: 767px) {
+  .site-view {
+    --site-group: var(--m-surface-tint, #eef1f6);
+    --site-sep: var(--m-line, rgb(16 24 40 / 0.09));
+    --site-sep-strong: var(--m-line-strong, rgb(16 24 40 / 0.16));
+    --site-ink: var(--m-ink, #101828);
+    --site-muted: var(--m-ink-2, #475467);
+    --site-subtle: var(--m-ink-3, #596579);
+    --site-blue: var(--m-cobalt, #1d4ed8);
+    --site-blue-hover: var(--m-cobalt-hover, #1e40af);
+    --site-blue-text: var(--m-cobalt-ink, #1e40af);
+    --site-blue-fill: var(--m-cobalt-wash, #eff4ff);
+    --site-green: var(--m-ok, #157347);
+    --site-green-fill: var(--m-ok-wash, #ecfdf3);
+    --site-red: var(--m-bad, #c82820);
+    --site-red-fill: var(--m-bad-wash, #fef2f2);
+    gap: 12px;
+  }
+  .site-card {
+    border-radius: var(--m-radius-card, 14px);
+    border-color: var(--m-line, rgb(16 24 40 / 0.09));
+    box-shadow: none;
+  }
   .site-card-head {
-    padding: 16px 16px 12px;
+    padding: 14px 16px 12px;
   }
   .site-card-body {
     padding: 0 16px 16px;
   }
+  .site-card-actions {
+    width: 100%;
+  }
+  .site-pill-btn {
+    min-height: 44px;
+    height: auto;
+    padding: 0 14px;
+  }
+  .site-pill-btn[data-size='sm'] {
+    min-height: 44px;
+    height: auto;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .site-pull-link {
+    min-height: 44px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .site-group-label,
+  .site-bullet-col h3,
+  .site-slide-preview-head span {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .site-bullet-row {
+    min-height: 48px;
+    padding: 4px 6px 4px 12px;
+  }
+  .site-bullet-input {
+    height: 44px;
+    font-size: max(16px, 1em);
+  }
+  .site-bullet-remove {
+    width: 44px;
+    height: 44px;
+    opacity: 0.9;
+  }
+  .site-bullet-add-row {
+    min-height: 44px;
+  }
+  .site-edit-row input,
+  .site-scurve-plan-input {
+    min-height: 44px;
+    height: 44px;
+    font-size: max(16px, 1em);
+  }
+  .site-scurve-week-btn {
+    min-height: 44px;
+  }
   .site-mp-bars {
-    padding: 10px 10px 16px;
-    gap: 6px;
-    height: 132px;
+    padding: 10px 8px 14px;
+    gap: 4px;
+    height: auto;
+  }
+  .site-mp-bar-track {
+    height: 76px;
   }
   .site-mp-bar-day {
-    font-size: 10px;
+    font-size: 11px;
+    line-height: 1.25;
+    white-space: nowrap;
   }
 }
 
 @media (pointer: coarse) {
   .site-pill-btn {
-    min-height: 40px;
+    min-height: 44px;
   }
   .site-bullet-row,
   .site-bullet-add-row {
     min-height: 44px;
   }
   .site-bullet-remove {
-    width: 34px;
-    height: 34px;
-    opacity: 0.85;
+    width: 44px;
+    height: 44px;
+    opacity: 0.9;
+  }
+  .site-edit-row input,
+  .site-bullet-input,
+  .site-scurve-plan-input {
+    min-height: 44px;
+    font-size: max(16px, 1em);
   }
   .site-pct-input,
   .site-mp-day-input,
   .site-mp-trade-input,
   .site-mp-remark-input {
-    height: 36px;
+    height: 44px;
+    font-size: max(16px, 1em);
   }
 }
 

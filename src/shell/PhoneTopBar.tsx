@@ -62,17 +62,29 @@ export function PhoneTopBar({ crumb }: { crumb: Crumb }) {
     >
       {searching ? (
         <>
-          <Search {...ic} className="ptopbar-search-icon" />
-          <input
-            className="ptopbar-search"
-            type="search"
-            enterKeyHint="search"
-            autoFocus
-            value={search.value}
-            placeholder={search.placeholder}
-            aria-label={search.placeholder}
-            onChange={(e) => search.onChange(e.target.value)}
-          />
+          <div className="ptopbar-search-field">
+            <Search size={18} strokeWidth={1.75} aria-hidden="true" className="ptopbar-search-icon" />
+            <input
+              className="ptopbar-search"
+              type="search"
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+              value={search.value}
+              placeholder={search.placeholder}
+              aria-label={search.placeholder}
+              onChange={(e) => search.onChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setSearchAt(null)
+                  search.onChange('')
+                }
+              }}
+            />
+          </div>
           <button
             type="button"
             className="ibtn"

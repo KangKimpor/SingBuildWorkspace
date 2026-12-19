@@ -235,20 +235,23 @@ export default function PhoneProgress({ projectId, activities, rollups }: { proj
           {rows.map((r) => {
             const diff = r.progress - r.previous
             const sub = searching
-              ? parentPath(r.activity.parentId) || r.activity.wbs
+              ? parentPath(r.activity.parentId)
               : r.group
-                ? `${r.activity.wbs} · ${r.leafCount} ${r.leafCount === 1 ? 'activity' : 'activities'}`
-                : `${r.activity.wbs} · ${leafHandler(r.activity)}`
+                ? `${r.leafCount} ${r.leafCount === 1 ? 'activity' : 'activities'}`
+                : leafHandler(r.activity)
+            const done = r.progress >= 1 - 1e-9
             return (
               <li key={r.activity.id} className="ph-row">
                 <button
                   type="button"
                   className="ph-row-btn"
+                  data-done={done || undefined}
                   onClick={() => r.group ? navigateAt(r.activity.id) : setPickedId(r.activity.id)}
                 >
+                  <span className="ph-row-idx">{r.activity.wbs}</span>
                   <span className="ph-row-main">
                     <span className="ph-row-name">{r.activity.name}</span>
-                    <span className="ph-row-sub">{sub}</span>
+                    {sub && <span className="ph-row-sub">{sub}</span>}
                   </span>
                   <span className="ph-row-end">
                     <span className="ph-row-pct">
@@ -261,6 +264,7 @@ export default function PhoneProgress({ projectId, activities, rollups }: { proj
                   </span>
                   <span
                     className="ph-bar"
+                    data-done={done || undefined}
                     style={{ '--pct': `${Math.min(100, Math.max(0, r.progress * 100))}%` } as React.CSSProperties}
                     aria-hidden="true"
                   />

@@ -6,7 +6,7 @@ import { materialPackage, projectPackage } from '@/mat/types'
 import { hasProgress, isSiteTracker } from '@/nbc/companyProject'
 import { aliases } from '@/nbc/views'
 
-const ic = { size: 22, strokeWidth: 1.75, 'aria-hidden': true } as const
+const ic = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
 
 const progressTabs = [
   { view: 'overview', label: 'Overview', icon: <Eye {...ic} /> },
@@ -30,7 +30,7 @@ function tabFor(view = 'overview', hasMaterials = false, siteTracker = false) {
   return base.some((t) => t.view === v) ? v : 'overview'
 }
 
-/** Phone navigation inside a progress project: its views, 64 px plus the safe area. Hidden for material-only projects. */
+/** Phone navigation inside a progress project: floating capsule dock (62 px + safe area). Hidden for material-only projects. */
 export function TabBar() {
   const [, , id, view] = useLocation().pathname.split('/')
   const project = useWorkspace((s) => s.projects.find((p) => p.id === id))

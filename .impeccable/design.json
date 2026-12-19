@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T07:15:00Z",
+  "title": "Design System: SingBuild Workspace Mobile — Architectural Drafting Ledger",
+  "extensions": {
+    "colorMeta": {
+      "drafting-linen": {
+        "role": "neutral",
+        "displayName": "Drafting Linen",
+        "canonical": "#f3f5f8",
+        "tonalRamp": ["#101828", "#1f293d", "#344054", "#475467", "#667085", "#98a2b3", "#d0d5dd", "#f3f5f8"]
+      },
+      "work-sheet": {
+        "role": "neutral",
+        "displayName": "Work Sheet White",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#101828", "#273043", "#475467", "#667085", "#98a2b3", "#d0d5dd", "#eef1f6", "#ffffff"]
+      },
+      "structural-graphite": {
+        "role": "neutral",
+        "displayName": "Structural Graphite",
+        "canonical": "#101828",
+        "tonalRamp": ["#0b101b", "#101828", "#1d2939", "#344054", "#475467", "#667085", "#98a2b3", "#eaecf0"]
+      },
+      "blueprint-cobalt": {
+        "role": "primary",
+        "displayName": "Blueprint Cobalt",
+        "canonical": "#1d4ed8",
+        "tonalRamp": ["#102463", "#17338c", "#1e40af", "#1d4ed8", "#3b6ef5", "#7aa0fa", "#c7d9fe", "#eff4ff"]
+      },
+      "field-emerald": {
+        "role": "semantic",
+        "displayName": "Field Emerald",
+        "canonical": "#157347",
+        "tonalRamp": ["#0a3b24", "#0f5434", "#157347", "#1e945d", "#47b580", "#86d3ad", "#c5edd8", "#ecfdf3"]
+      },
+      "caution-amber": {
+        "role": "semantic",
+        "displayName": "Caution Amber",
+        "canonical": "#9a4a06",
+        "tonalRamp": ["#4d2302", "#743604", "#9a4a06", "#c4620b", "#e3882b", "#f3b366", "#fbe0b5", "#fffbeb"]
+      },
+      "signal-vermilion": {
+        "role": "semantic",
+        "displayName": "Signal Vermilion",
+        "canonical": "#c82820",
+        "tonalRamp": ["#63120e", "#941c16", "#c82820", "#e2473f", "#f07a73", "#f7aba6", "#fcd4d1", "#fef2f2"]
+      }
+    },
+    "typographyMeta": {
+      "title": { "displayName": "Screen Title", "purpose": "Top-level portrait mobile page titles." },
+      "topbar-title": { "displayName": "Top Bar Title", "purpose": "Single-line project or route heading inside the sticky mobile top bar." },
+      "metric-figure": { "displayName": "Metric Figure", "purpose": "Tabular headline completion percentages and KPI figures." },
+      "body": { "displayName": "Row Body", "purpose": "Project names, BOQ activity titles, and material descriptions." },
+      "label": { "displayName": "Field Label", "purpose": "KPI labels, status pills, tab labels, and button captions." },
+      "index-code": { "displayName": "Index Code", "purpose": "Monospaced BP package, WBS, and material code badges." }
+    },
+    "shadows": [
+      { "name": "dock-float", "value": "0 4px 20px rgb(16 24 40 / 0.10), 0 1px 3px rgb(16 24 40 / 0.06)", "purpose": "Floating bottom capsule tab bar and floating update confirm bar." },
+      { "name": "sheet-lift", "value": "0 -4px 24px rgb(16 24 40 / 0.14)", "purpose": "Touch bottom sheets rising over the dimmed scrim." }
+    ],
+    "motion": [
+      { "name": "press-instant", "value": "100ms cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Immediate pointer-down press scale and tint feedback on buttons and tabs." },
+      { "name": "sheet-drawer", "value": "340ms cubic-bezier(0.32, 0.72, 0, 1)", "purpose": "Bottom sheet entrance and spring settle." }
+    ],
+    "breakpoints": [
+      { "name": "phone-narrow", "value": "320px" },
+      { "name": "phone-standard", "value": "390px" },
+      { "name": "phone-wide", "value": "430px" },
+      { "name": "phone-max", "value": "767px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary Blueprint Cobalt thumb action for Confirm update and Continue.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Confirm update</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--m-cobalt, #1d4ed8); color: #ffffff; font: 600 14px/1.2 'Inter', system-ui, sans-serif; cursor: pointer; transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1), background 100ms; } .ds-btn-primary:active { transform: scale(0.97); background: var(--m-cobalt-hover, #1e40af); } .ds-btn-primary:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Quick-Step Pill",
+      "kind": "button",
+      "refersTo": "button-step-pill",
+      "description": "One-tap +5 / +10 / 100% increment control inside Update Progress cards.",
+      "html": "<button class=\"ds-step-pill\" type=\"button\">+10</button>",
+      "css": ".ds-step-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 34px; padding: 0 10px; border: 1px solid var(--m-line, rgb(16 24 40 / 0.09)); border-radius: 10px; background: var(--m-surface-tint, #eef1f6); color: var(--m-cobalt-ink, #1e40af); font: 600 13px/1 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1), background 100ms; } .ds-step-pill:active { transform: scale(0.96); background: var(--m-cobalt-wash, #eff4ff); }"
+    },
+    {
+      "name": "Project Ledger Card",
+      "kind": "card",
+      "refersTo": "ledger-card",
+      "description": "Architectural drafting project card with index plate, tabular %, quartered 3px rail, and status footer.",
+      "html": "<article class=\"ds-project-card\"><div class=\"ds-project-top\"><span class=\"ds-index-badge\">BP03</span><div class=\"ds-project-meta\"><strong>NBC BP03</strong><span>Pan Pacific Hotel</span></div><span class=\"ds-pct\">43.75%</span></div><div class=\"ds-rail\" style=\"--pct: 43.75%\"></div><div class=\"ds-status\"><span class=\"ds-pill-bad\">25.92% behind plan</span><span class=\"ds-deadline\">2d left to report</span></div></article>",
+      "css": ".ds-project-card { display: grid; gap: 10px; padding: 16px; border: 1px solid rgb(16 24 40 / 0.09); border-radius: 14px; background: #ffffff; color: #101828; font-family: 'Inter', system-ui, sans-serif; } .ds-project-top { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; } .ds-index-badge { display: grid; place-items: center; min-width: 44px; height: 40px; padding: 0 8px; border-radius: 8px; background: #eff4ff; border: 1px solid rgb(29 78 216 / 0.24); color: #1e40af; font: 700 12px/1 'JetBrains Mono', monospace; } .ds-project-meta { display: grid; min-width: 0; } .ds-project-meta strong { font-size: 16px; font-weight: 700; letter-spacing: -0.015em; } .ds-project-meta span { font-size: 13px; color: #475467; } .ds-pct { font-size: 22px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; } .ds-rail { height: 3px; border-radius: 999px; background: linear-gradient(to right, #1d4ed8 var(--pct), #eef1f6 0); } .ds-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; } .ds-pill-bad { padding: 2px 8px; border-radius: 999px; background: #fef2f2; color: #c82820; font-weight: 600; } .ds-deadline { color: #475467; font-weight: 500; }"
+    },
+    {
+      "name": "Floating Bottom Capsule Dock",
+      "kind": "nav",
+      "refersTo": "dock-tab-active",
+      "description": "4-column floating capsule navigation dock with Blueprint Cobalt active pill.",
+      "html": "<nav class=\"ds-dock\" aria-label=\"Project tabs\"><a class=\"ds-dock-tab\" aria-current=\"page\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><path d=\"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg><span>Overview</span></a><a class=\"ds-dock-tab\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><path d=\"M3 20h18M7 16v-5M12 16V8M17 16v-8\"/></svg><span>Progress</span></a><a class=\"ds-dock-tab\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><path d=\"M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z\"/></svg><span>Update</span></a><a class=\"ds-dock-tab\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\"><rect x=\"3\" y=\"4\" width=\"7\" height=\"16\" rx=\"1\"/><rect x=\"14\" y=\"4\" width=\"7\" height=\"16\" rx=\"1\"/></svg><span>Materials</span></a></nav>",
+      "css": ".ds-dock { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 6px; border: 1px solid rgb(16 24 40 / 0.16); border-radius: 20px; background: rgb(255 255 255 / 0.94); box-shadow: 0 4px 20px rgb(16 24 40 / 0.10), 0 1px 3px rgb(16 24 40 / 0.06); font-family: 'Inter', system-ui, sans-serif; } .ds-dock-tab { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 48px; border-radius: 14px; color: #475467; font-size: 11.5px; font-weight: 500; text-decoration: none; transition: transform 100ms, background 100ms; } .ds-dock-tab[aria-current='page'] { background: #eff4ff; color: #1e40af; font-weight: 600; } .ds-dock-tab:active { transform: scale(0.96); }"
+    },
+    {
+      "name": "WBS Index Badge",
+      "kind": "chip",
+      "refersTo": "index-badge",
+      "description": "Compact monospaced structural code tag leading activity and material rows.",
+      "html": "<span class=\"ds-wbs\">1.6.1.2</span>",
+      "css": ".ds-wbs { display: inline-flex; align-items: center; padding: 3px 8px; border: 1px solid rgb(16 24 40 / 0.09); border-radius: 6px; background: #eef1f6; color: #101828; font: 600 12px/1.2 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Numeric Percentage Input",
+      "kind": "input",
+      "refersTo": "numeric-input",
+      "description": "16px coarse-pointer numeric well preventing iOS Safari zoom.",
+      "html": "<input class=\"ds-num-input\" type=\"text\" inputmode=\"decimal\" value=\"25\" aria-label=\"Percentage\" />",
+      "css": ".ds-num-input { width: 72px; height: 44px; padding: 0 10px; border: 1px solid rgb(16 24 40 / 0.16); border-radius: 10px; background: #eef1f6; color: #101828; font: 700 16px/1 'Inter', system-ui, sans-serif; text-align: right; font-variant-numeric: tabular-nums; } .ds-num-input:focus { outline: none; background: #ffffff; border-color: #1d4ed8; box-shadow: 0 0 0 3px rgb(29 78 216 / 0.14); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Architectural Drafting Ledger",
+    "overview": "SingBuild Workspace's portrait mobile interface (< 768px) is built for one-handed construction operations under bright jobsite light and at site-office desks. Rather than shrinking desktop tables or relying on flat generic grouped-list defaults, every mobile screen pairs a glare-cutting cool drafting-linen ground with crisp white work sheets, measured 1px hairline dividers, and structural code marks (BP02, 13F, 1.6.1.2, PA-04) that orient engineers before they read a word of prose.\n\nColor works strictly on the clock: neutral graphite and slate carry all structure and data, Blueprint Cobalt marks only active navigation, primary actions, and changed-this-week signals, and semantic emerald, amber, and vermilion appear strictly where real progress, deadlines, or procurement states demand immediate recognition. Desktop and tablet viewports (>= 768px) remain strictly isolated on the incumbent Apple Operate-mode system.",
+    "keyCharacteristics": [
+      "Glare-cutting drafting-linen ground behind pure white hairline-bordered work sheets.",
+      "Monospaced architectural index badges (BP02, 1.6.1.2, PA-04) leading rows with right-locked tabular numerals and calibrated 3px progress rails.",
+      "Floating white bottom capsule dock supporting 3, 4, or 5 project views in one crisp row above the home indicator.",
+      "One-handed thumb ergonomics: >= 44px hit targets, 16px+ coarse-pointer inputs (zero iOS Safari zoom), quick-step percentage pills (+5, +10, 100%), and tall drag-dismissible bottom sheets."
+    ],
+    "rules": [
+      { "name": "The Action-Only Cobalt Rule", "body": "Blueprint Cobalt appears only where a control is actionable, currently selected, or signaling a weekly change—never as decorative chrome or background wash on passive content.", "section": "colors" },
+      { "name": "The Tabular Right-Margin Rule", "body": "Every completion percentage, weekly delta, headcount, and material quantity renders in tabular-nums and locks to a consistent right vertical margin for one-glance scanning.", "section": "typography" },
+      { "name": "The Single-Elevation Rule", "body": "Never stack a border and a drop shadow on resting list cards; use 1px hairlines for in-flow sheets and reserve elevation shadows strictly for floating bottom chrome and overlays.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep every mobile token override and layout change strictly scoped below 768px (or behind usePhone()) so desktop and tablet layouts stay untouched.",
+      "Do gate every :hover rule behind @media (hover: hover) and (pointer: fine) and pair it with tactile :active press feedback for touch screens.",
+      "Do keep every interactive control at >= 44px major dimension (>= 32px minor for compact inline pills) and every coarse-pointer text/number input at >= 16px font size.",
+      "Do preserve prefers-reduced-motion: reduce and prefers-contrast: more across all docks, cards, badges, and sheets."
+    ],
+    "donts": [
+      "Don't disable pinch zoom (user-scalable=no or maximum-scale=1); prevent iOS input zoom with 16px+ input font sizing instead.",
+      "Don't nest cards inside cards, add eyebrow kickers above headings, or render nested vertical scroll containers inside mobile <main>.",
+      "Don't hardcode fixed column counts on .tabbar or drop horizontal desktop tables onto 320–430px portrait screens.",
+      "Don't put user-select: none on body (keep content selectable; restrict user-select: none to interactive controls only)."
+    ]
+  }
+}

@@ -2,7 +2,7 @@ import './mobile.css'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
-import { CheckCircle2, ChevronDown, CircleAlert, CloudUpload, LoaderCircle } from '@/components/icons'
+import { CheckCircle2, ChevronDown, CircleAlert, CloudUpload, LoaderCircle, NotebookPen } from '@/components/icons'
 import { useWorkspace } from '@/data'
 import { usePhoneHeaderPatch } from '@/shell/phoneHeader'
 import { confirmationTime, percent } from '../format'
@@ -27,6 +27,7 @@ const STATUS_TEXT = {
   saved: 'Saved',
 } as const
 const points = (n: number) => `${n > 0 ? '+' : '−'}${Number((Math.abs(n) * 100).toFixed(2))}`
+const STEPS = [{ label: '+5', add: 5 }, { label: '+10', add: 10 }, { label: '100%', to: 100 }] as const
 
 function DeleteUpdate({ onDelete, busy }: { onDelete: () => void; busy: boolean }) {
   const [armed, setArmed] = useState(false)
@@ -115,13 +116,37 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
   const beforeFocus = useRef('')
   const listRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
+  const topRef = useRef<HTMLDivElement>(null)
+  const chipsRef = useRef<HTMLDivElement>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
+  const [topHeight, setTopHeight] = useState(0)
 
+  // The virtualizer needs the list's document offset; it moves whenever the sticky controls change height or the window resizes.
   useEffect(() => {
-    const el = listRef.current
-    if (!el) return
-    setScrollMargin(el.getBoundingClientRect().top + window.scrollY)
+    const measure = () => {
+      const el = listRef.current
+      if (el) setScrollMargin(Math.round(el.getBoundingClientRect().top + window.scrollY))
+      if (topRef.current) setTopHeight(Math.round(topRef.current.getBoundingClientRect().height))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    if (topRef.current) watch?.observe(topRef.current)
+    return () => { window.removeEventListener('resize', measure); watch?.disconnect() }
   }, [items.length, roomMode, pressedFloor?.root.id])
+
+  // Keep the pressed floor chip in view when the floor changes.
+  useEffect(() => {
+    const row = chipsRef.current, chip = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (row && chip) row.scrollTo?.({ left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2, behavior: 'smooth' })
+  }, [pressedFloor?.root.id])
+
+  // Floors holding an unconfirmed edit get a dot, so changes are findable without opening every floor.
+  const changedFloors = useMemo(() => {
+    const set = new Set<string>()
+    if (roomMode) for (const id of changedIds) { const root = rootMap.get(id); if (root) set.add(root) }
+    return set
+  }, [roomMode, changedIds, rootMap])
 
   // oxlint-disable-next-line react/incompatible-library -- React Compiler is not enabled; this virtualizer is not memoized.
   const virtualizer = useWindowVirtualizer({
@@ -179,6 +204,14 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
     if (opening) setJump({ id, kind: 'remark' })
   }
 
+  // One-tap quick steps: add to what is typed (or last week's value when the field is empty), capped at 100.
+  function bump(id: string, step: (typeof STEPS)[number], currentValue: number) {
+    const text = draft.text(id).replace('%', '').trim()
+    const typed = text === '' ? NaN : Number(text)
+    const base = Number.isFinite(typed) ? typed : currentValue * 100
+    const next = 'to' in step ? step.to : Math.min(100, Math.round((base + step.add) * 100) / 100)
+    draft.setText(id, String(next))
+  }
   function advance(id: string) {
     const i = activityItems.findIndex((it) => it.id === id)
     const next = activityItems[i + 1]?.id
@@ -224,8 +257,8 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
       : 'No activities match.'
 
   return (
-    <section className="ph-update" aria-label="Weekly progress update">
-      <div className="ph-update-top">
+    <section className="ph-update" aria-label="Weekly progress update" style={topHeight ? ({ '--ph-top-h': `${topHeight}px` } as React.CSSProperties) : undefined}>
+      <div ref={topRef} className="ph-update-top">
         <div className="ph-update-meta">
           <button
             type="button"
@@ -238,11 +271,11 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
           </button>
           {submission?.status === 'confirmed' ? (
             <span className="nbc-deadline" data-tone={submission.late ? 'late' : 'ok'}>
-              {submission.late ? 'Late' : 'On time'}
+              <span className="ph-deadline-text">{submission.late ? 'Late' : 'On time'}</span>
             </span>
           ) : (
             <span className="nbc-deadline" data-tone={deadline.tone} title={deadline.text}>
-              {deadline.text}
+              <span className="ph-deadline-text">{deadline.late ? 'Deadline passed · late' : deadline.text}</span>
             </span>
           )}
         </div>
@@ -256,19 +289,24 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
         </div>
 
         {roomMode && pressedFloor && floors.length > 1 && (
-          <div className="ph-floor-chips" role="group" aria-label={floorPickerLabel(floors)}>
-            {floors.map((f) => (
-              <button
-                key={f.root.id}
-                type="button"
-                className="nbc-chip"
-                aria-pressed={f.root.id === pressedFloor.root.id}
-                aria-label={f.root.name}
-                onClick={() => setFloorId(f.root.id)}
-              >
-                {floorTabName(f.root)}
-              </button>
-            ))}
+          <div ref={chipsRef} className="ph-floor-chips" role="group" aria-label={floorPickerLabel(floors)}>
+            {floors.map((f) => {
+              const hasChanges = changedFloors.has(f.root.id)
+              return (
+                <button
+                  key={f.root.id}
+                  type="button"
+                  className="nbc-chip"
+                  aria-pressed={f.root.id === pressedFloor.root.id}
+                  aria-label={hasChanges ? `${f.root.name}, has changes` : f.root.name}
+                  data-changed={hasChanges || undefined}
+                  onClick={() => setFloorId(f.root.id)}
+                >
+                  {floorTabName(f.root)}
+                  {hasChanges && <span className="ph-floor-dot" aria-hidden="true" />}
+                </button>
+              )
+            })}
           </div>
         )}
       </div>
@@ -336,23 +374,23 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
                   data-changed={changed ? 'true' : undefined}
                   data-problem={invalid ? 'true' : undefined}
                 >
-                  <div className="ph-ucard-main">
-                    <span className="ph-ucard-name">{item.label}</span>
-                    <span className="ph-ucard-sub">
-                      {a.wbs} · was {percent(previousValue)}
-                      {Math.abs(diff) > 1e-12 && (
-                        <>
-                          {' '}
-                          <span className="nbc-delta" data-dir={diff > 0 ? 'up' : 'down'}>{points(diff)}</span>
-                        </>
-                      )}
-                    </span>
+                  <div className="ph-ucard-head">
+                    <span className="ph-ucard-idx">{a.wbs}</span>
+                    <div className="ph-ucard-main">
+                      <span className="ph-ucard-name">{item.label}</span>
+                      <span className="ph-ucard-sub">Prev {percent(previousValue)}</span>
+                    </div>
+                    {Math.abs(diff) > 1e-12 && (
+                      <span className="ph-ucard-delta" data-dir={diff > 0 ? 'up' : 'down'}>{points(diff)}</span>
+                    )}
                   </div>
 
-                  <div className="ph-ucard-ctrl">
-                    {confirmed ? (
+                  {confirmed ? (
+                    <div className="ph-ucard-ctrl">
                       <span className="ph-ucard-locked">{percent(currentValue)}</span>
-                    ) : (
+                    </div>
+                  ) : (
+                    <div className="ph-ucard-ctrl">
                       <label className="ph-ucard-input-wrap">
                         <input
                           ref={(el) => {
@@ -364,11 +402,17 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
                           aria-label={`This week % for ${a.wbs}`}
                           aria-invalid={invalid || undefined}
                           inputMode="decimal"
+                          enterKeyHint="next"
+                          autoComplete="off"
                           value={draft.text(a.id)}
                           onFocus={(event) => {
-                            beforeFocus.current = event.target.value
+                            const input = event.currentTarget
+                            beforeFocus.current = input.value
                             setFocusedId(a.id)
-                            keepAboveBar(event.currentTarget)
+                            // Select on focus so the next keystroke overwrites; mobile browsers need it again after the tap settles.
+                            input.select()
+                            requestAnimationFrame(() => { if (document.activeElement === input) input.select() })
+                            keepAboveBar(input)
                           }}
                           onBlur={() => setFocusedId((old) => (old === a.id ? '' : old))}
                           onChange={(event) => draft.setText(a.id, event.target.value)}
@@ -379,8 +423,31 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
                         />
                         <span className="ph-ucard-unit" aria-hidden="true">%</span>
                       </label>
-                    )}
-                  </div>
+                      {STEPS.map((step) => (
+                        <button
+                          key={step.label}
+                          type="button"
+                          className="ph-step"
+                          disabled={busy || currentValue >= 1 - 1e-9}
+                          aria-label={'to' in step ? `Set ${a.wbs} to 100%` : `Add ${step.add} points to ${a.wbs}`}
+                          onClick={() => bump(a.id, step, currentValue)}
+                        >
+                          {step.label}
+                        </button>
+                      ))}
+                      {!hasRemark && (
+                        <button
+                          type="button"
+                          className="ph-remark-icon"
+                          aria-expanded={false}
+                          aria-label={`Add remark for ${a.wbs}`}
+                          onClick={() => toggleRemark(a.id)}
+                        >
+                          <NotebookPen size={18} strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {!confirmed && tried && invalid && (
                     <p className="ph-ucard-error" role="status">Enter 0 to 100</p>
@@ -388,37 +455,49 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
 
                   {confirmed ? (
                     remarkValue.trim() && <p className="ph-ucard-remark-text">{remarkValue}</p>
-                  ) : (
+                  ) : hasRemark && (
                     <div className="ph-ucard-remark-row">
                       {!remarkOpen.has(a.id) ? (
                         <button
                           type="button"
                           className="ph-remark-btn"
-                          data-filled={hasRemark || undefined}
+                          data-filled={remarkValue.trim() ? true : undefined}
                           aria-expanded={false}
-                          aria-label={`${remarkValue.trim() ? 'Edit' : 'Add'} remark for ${a.wbs}`}
+                          aria-label={`Edit remark for ${a.wbs}`}
                           onClick={() => toggleRemark(a.id)}
                         >
-                          {remarkValue.trim() ? remarkValue : '+ Remark'}
+                          <NotebookPen size={16} strokeWidth={1.75} aria-hidden="true" />
+                          <span>{remarkValue}</span>
                         </button>
                       ) : (
-                        <input
-                          ref={(el) => {
-                            if (el) remarks.current.set(a.id, el)
-                            else remarks.current.delete(a.id)
-                          }}
-                          className="ph-remark-input"
-                          disabled={busy}
-                          aria-label={`Remark for ${a.wbs}`}
-                          placeholder="Add remark…"
-                          maxLength={4000}
-                          value={remarkValue}
-                          onFocus={(event) => keepAboveBar(event.currentTarget)}
-                          onChange={(event) => draft.setRemark(a.id, event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Escape' || event.key === 'Enter') toggleRemark(a.id)
-                          }}
-                        />
+                        <>
+                          <input
+                            ref={(el) => {
+                              if (el) remarks.current.set(a.id, el)
+                              else remarks.current.delete(a.id)
+                            }}
+                            className="ph-remark-input"
+                            disabled={busy}
+                            aria-label={`Remark for ${a.wbs}`}
+                            placeholder="Add remark…"
+                            maxLength={4000}
+                            enterKeyHint="done"
+                            value={remarkValue}
+                            onFocus={(event) => keepAboveBar(event.currentTarget)}
+                            onChange={(event) => draft.setRemark(a.id, event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape' || event.key === 'Enter') toggleRemark(a.id)
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="ph-remark-done"
+                            aria-label={`Done with remark for ${a.wbs}`}
+                            onClick={() => toggleRemark(a.id)}
+                          >
+                            Done
+                          </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -484,6 +563,7 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
           busy={busy}
           onCancel={() => setSheet(false)}
           onConfirm={() => void draft.confirm()}
+          scrim
         />
       )}
     </section>

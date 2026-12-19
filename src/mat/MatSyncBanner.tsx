@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { AlertTriangle, CloudUpload, RefreshCw } from '@/components/icons'
 import type { SaveStatus } from './store'
 
@@ -12,6 +13,12 @@ export interface MatSyncBannerProps {
 
 /** Persistent offline / pending-sync status bar for Material List (desktop and phone). */
 export function MatSyncBanner({ online, pendingCount, saveStatus, queueError, onRetry, onDiscard }: MatSyncBannerProps) {
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+
+  useEffect(() => {
+    if (!queueError || !online || pendingCount === 0) setConfirmDiscard(false)
+  }, [queueError, online, pendingCount])
+
   if (online && pendingCount === 0 && !queueError) return null
 
   const editsLabel = `${pendingCount} ${pendingCount === 1 ? 'edit' : 'edits'}`
@@ -47,13 +54,45 @@ export function MatSyncBanner({ online, pendingCount, saveStatus, queueError, on
       </span>
       {online && pendingCount > 0 && (
         <span className="mat-sync-banner-actions">
-          <button type="button" className="text-link small" disabled={syncing} onClick={() => void onRetry()}>
-            {queueError ? 'Try again' : 'Sync now'}
-          </button>
-          {queueError && (
-            <button type="button" className="text-link small mat-sync-discard" onClick={() => void onDiscard()}>
+          {!confirmDiscard && (
+            <button
+              type="button"
+              className="text-link small mat-sync-action-btn"
+              disabled={syncing}
+              onClick={() => void onRetry()}
+            >
+              {queueError ? 'Try again' : 'Sync now'}
+            </button>
+          )}
+          {queueError && !confirmDiscard && (
+            <button
+              type="button"
+              className="text-link small mat-sync-discard mat-sync-action-btn"
+              onClick={() => setConfirmDiscard(true)}
+            >
               Discard
             </button>
+          )}
+          {queueError && confirmDiscard && (
+            <>
+              <button
+                type="button"
+                className="text-link small mat-sync-discard mat-sync-action-btn mat-sync-confirm-discard"
+                onClick={() => {
+                  setConfirmDiscard(false)
+                  void onDiscard()
+                }}
+              >
+                Confirm discard
+              </button>
+              <button
+                type="button"
+                className="text-link small mat-sync-action-btn mat-sync-cancel"
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Cancel
+              </button>
+            </>
           )}
         </span>
       )}

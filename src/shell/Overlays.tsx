@@ -149,14 +149,20 @@ function SheetBody({
           data-material="thick"
           {...sheet.sheetProps}
         >
-          <div className="grabber" role="presentation" {...sheet.handleProps} />
-          <Dialog.Title
-            className="t-h3"
-            style={{ marginBottom: 'var(--space-12)' }}
-          >
-            {title}
-          </Dialog.Title>
-          {initial === 'large' && <button className="ibtn" aria-label={`Close ${title.toLowerCase()}`} onClick={close} style={{ position: 'absolute', top: 'var(--space-16)', right: 'var(--space-16)' }}><X size={18} /></button>}
+          <div className="bsheet-head">
+            <div className="grabber" role="presentation" {...sheet.handleProps} />
+            <div className="bsheet-title-row">
+              <Dialog.Title className="t-h3 bsheet-title">{title}</Dialog.Title>
+              <button
+                type="button"
+                className="ibtn bsheet-close"
+                aria-label={`Close ${title.toLowerCase()}`}
+                onClick={close}
+              >
+                <X size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
           {children}
         </motion.div>
       </Dialog.Content>

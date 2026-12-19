@@ -812,14 +812,164 @@
 }
 
 @media (max-width: 767px) {
+  .site-ov {
+    min-width: 0;
+  }
+  .site-ov-hero {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--m-radius-card, 14px);
+    border-color: var(--m-line, rgb(16 24 40 / 0.09));
+    box-shadow: none;
+  }
+  .site-ov-hero-body {
+    width: 100%;
+    min-width: 0;
+  }
+  /* Replace decorative circular progress ring on portrait phone with a crisp drafting metric block + 3px rail. */
+  .site-ov-ring {
+    width: 100%;
+    height: auto;
+    padding: 0 0 10px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    position: relative;
+    --ov-ring-color: var(--m-cobalt, #1d4ed8);
+  }
+  .site-ov-ring[data-complete='true'] {
+    --ov-ring-color: var(--m-ok, #157347);
+  }
+  .site-ov-ring::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--ov-ring-color) var(--ov-pct, 0%),
+      var(--m-surface-tint, #eef1f6) 0
+    );
+  }
+  .site-ov-ring-inner {
+    position: static;
+    inset: auto;
+    width: 100%;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+  }
+  .site-ov-ring-value {
+    font-size: 26px;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    order: 2;
+  }
+  .site-ov-ring-caption {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--m-ink-2, #475467);
+    order: 1;
+  }
+  .site-ov-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .site-ov-tile[data-wide-tablet='true'] {
+    grid-column: auto;
+  }
+  .site-ov-tile {
+    border-radius: var(--m-radius-card, 14px);
+    border-color: var(--m-line, rgb(16 24 40 / 0.09));
+    box-shadow: none;
+  }
+  .site-ov-status-pill[data-tone='ok'] {
+    background: var(--m-ok-wash, #ecfdf3);
+    color: var(--m-ok, #157347);
+  }
+  .site-ov-status-pill[data-tone='warn'] {
+    background: var(--m-warn-wash, #fffbeb);
+    color: var(--m-warn, #9a4a06);
+  }
+  .site-ov-status-pill[data-tone='bad'] {
+    background: var(--m-bad-wash, #fef2f2);
+    color: var(--m-bad, #c82820);
+  }
   .site-scurve.nbc-trend {
     padding: 14px 16px;
+    border-radius: var(--m-radius-card, 14px);
+    border-color: var(--m-line, rgb(16 24 40 / 0.09));
+    box-shadow: none;
+  }
+  .site-scurve .nbc-trend-seg button {
+    min-height: 44px;
   }
   .site-ov .site-card-head {
     padding: 14px 16px 10px;
   }
   .site-ov .site-card-body {
     padding: 0 16px 16px;
+  }
+  .site-ov .site-edit-row input,
+  .site-ov .site-bullet-input {
+    height: 44px;
+    min-height: 44px;
+    font-size: max(16px, 1em);
+  }
+  .site-ov .site-bullet-row {
+    min-height: 48px;
+  }
+  .site-ov .site-bullet-add-row {
+    min-height: 44px;
+  }
+  .site-ov .site-bullet-remove {
+    width: 44px;
+    height: 44px;
+  }
+  .site-ov .site-stage-strip {
+    grid-template-columns: minmax(0, 1fr);
+    box-shadow: none;
+    border: 1px solid var(--m-line, rgb(16 24 40 / 0.09));
+  }
+  .site-ov .site-stage-pill + .site-stage-pill::before {
+    left: 14px;
+    right: 0;
+    top: 0;
+    bottom: auto;
+    width: auto;
+    height: 1px;
+  }
+  .site-ov .site-bullet-list,
+  .site-ov .site-kv-list,
+  .site-ov .site-inset-group,
+  .site-ov .site-dates-metrics,
+  .site-ov .site-slide-preview {
+    box-shadow: none;
+    border: 1px solid var(--m-line, rgb(16 24 40 / 0.09));
+  }
+  .site-ov .site-floor-list .site-ov-floor-update {
+    min-height: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .site-ov .site-floor-list .site-ov-floor-main {
+    min-height: 44px;
   }
 }
 
@@ -828,15 +978,24 @@
     display: none;
   }
   .site-ov .site-floor-list .site-ov-floor-update {
-    width: 32px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0;
   }
 }
 
 @media (pointer: coarse) {
+  .site-ov .site-edit-row input,
+  .site-ov .site-bullet-input {
+    min-height: 44px;
+    font-size: max(16px, 1em);
+  }
   .site-ov .site-floor-list .site-ov-floor-update {
-    min-height: 36px;
-    height: 36px;
+    min-height: 44px;
+    min-width: 44px;
+    height: 44px;
     padding: 0 12px;
   }
 }

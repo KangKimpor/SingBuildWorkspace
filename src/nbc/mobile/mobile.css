@@ -6,108 +6,163 @@
   .shell [data-tone='warn'] { --ph-tone: color-mix(in srgb, var(--status-warning) 60%, var(--text-primary)); }
   .shell [data-tone='ok'] { --ph-tone: var(--success-text); }
 
-  /* Projects list: one calm card per project. */
+  /* Projects home: Architectural Drafting Ledger. One white card per project on the drafting-linen canvas,
+     an index plate carrying the package code, a monumental completion figure and a calibrated 3px rail. */
   .ph-projects {
     padding: 0 calc(var(--space-16) + var(--safe-right)) var(--space-24) calc(var(--space-16) + var(--safe-left));
   }
   .ph-cards {
     display: grid;
-    gap: var(--space-12);
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
   .ph-card {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-    grid-template-areas: 'logo name pct' 'bar bar bar' 'status status status';
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: 'idx name pct' 'bar bar bar' 'status status status';
     column-gap: var(--space-12);
     align-items: center;
-    padding: var(--space-16);
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: var(--bg-raised);
-    color: var(--text-primary);
+    padding: 14px var(--space-16);
+    border: 1px solid var(--m-line);
+    border-radius: var(--m-radius-card, 14px);
+    background: var(--m-surface);
+    color: var(--m-ink);
     text-decoration: none;
     -webkit-tap-highlight-color: transparent;
-    transition: background var(--duration-instant) var(--ease-standard);
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    transition: background var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-out);
   }
   .ph-card:active {
-    background: var(--bg-pressed);
+    background: var(--m-surface-tint);
+    transform: scale(0.985);
   }
   .ph-card:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--m-cobalt);
     outline-offset: 2px;
   }
-  .ph-card > .icon-tile {
-    grid-area: logo;
-    width: 40px;
+  /* Index plate: the package code in tabular mono, tinted by the project colour (slate when it has none). */
+  .ph-card-index,
+  .ph-row-idx,
+  .ph-ucard-idx {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    font: 700 12px/1 var(--font-mono, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ph-card-index {
+    grid-area: idx;
+    width: 44px;
     height: 40px;
-    margin: 0;
-    border-radius: 8px;
+    border: 1px solid var(--m-cobalt-line);
+    border-radius: var(--m-radius-badge, 6px);
+    background: var(--m-cobalt-wash);
+    color: var(--m-cobalt-ink);
+    font-size: 12.5px;
+  }
+  .ph-card-mat .ph-card-index {
+    border-color: var(--m-line-strong);
+    background: var(--m-surface-tint);
+    color: var(--m-ink);
   }
   .ph-card-name {
     grid-area: name;
     display: grid;
     min-width: 0;
   }
-  .ph-card-name > * {
+  .ph-card-name > strong {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .ph-card-name strong {
     font-size: 17px;
     line-height: 24px;
     font-weight: 600;
+    letter-spacing: -0.01em;
   }
-  .ph-card-name span {
+  .ph-card-name > span {
     font-size: 13px;
     line-height: 18px;
-    color: var(--text-secondary);
+    color: var(--m-ink-2);
+    overflow-wrap: anywhere;
   }
   .ph-card-pct {
     grid-area: pct;
+    justify-self: end;
     font-size: 22px;
     line-height: 28px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
   }
+  .ph-card[data-done] .ph-card-pct {
+    color: var(--m-ok);
+  }
+  /* Calibrated rail: 3px, with a graduation every quarter. */
   .ph-bar {
+    position: relative;
     grid-area: bar;
-    height: 4px;
+    height: 3px;
     margin-top: var(--space-12);
-    border-radius: var(--radius-pill);
-    background: linear-gradient(to right, var(--accent) var(--pct), var(--bg-pressed) 0);
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--m-cobalt) var(--pct), var(--m-surface-hover) 0);
+    overflow: hidden;
+  }
+  .ph-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), var(--m-surface) calc(25% - 1px) 25%);
+  }
+  .ph-bar[data-done] {
+    background: var(--m-ok);
   }
   .ph-card-status {
     grid-area: status;
-    margin-top: var(--space-8);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-width: 0;
+    margin-top: var(--space-12);
     font-size: 13px;
     line-height: 18px;
-    color: var(--text-secondary);
+    color: var(--m-ink-2);
     font-variant-numeric: tabular-nums;
   }
-  .ph-card-status [data-tone] {
-    color: var(--ph-tone);
-    font-weight: 500;
-  }
-  .ph-card-mat {
-    grid-template-areas: 'logo name pct';
-  }
-  .ph-card-badge {
-    grid-area: pct;
-    padding: 4px 10px;
+  .ph-card-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 2px 8px;
     border-radius: var(--radius-pill);
-    background: var(--bg-hover);
+    background: var(--m-surface-tint);
+    color: var(--m-ink-2);
     font-size: 12.5px;
     line-height: 18px;
     font-weight: 600;
-    color: var(--text-secondary);
+  }
+  .ph-card-pill[data-tone='ok'] { background: var(--m-ok-wash); color: var(--m-ok); }
+  .ph-card-pill[data-tone='warn'] { background: var(--m-warn-wash); color: var(--m-warn); }
+  .ph-card-pill[data-tone='bad'] { background: var(--m-bad-wash); color: var(--m-bad); }
+  .ph-card-due[data-tone='warn'] { color: var(--m-warn); font-weight: 600; }
+  .ph-card-due[data-tone='bad'] { color: var(--m-bad); font-weight: 600; }
+  .ph-card-mat {
+    grid-template-areas: 'idx name pct';
+  }
+  .ph-card-badge {
+    grid-area: pct;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--m-surface-tint);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 600;
+    color: var(--m-ink-2);
   }
   .ph-empty {
     margin: var(--space-24) 0;
@@ -170,9 +225,9 @@
   .shell .nbc-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0;
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: var(--bg-raised);
+    border: 1px solid var(--m-line);
+    border-radius: var(--m-radius-card, 14px);
+    background: var(--m-surface);
     box-shadow: none;
   }
   .shell .nbc-kpi {
@@ -190,19 +245,26 @@
     display: none;
   }
   .shell .nbc-kpi:nth-child(n + 3) {
-    border-top: 1px solid var(--border-subtle);
+    border-top: 1px solid var(--m-line);
   }
   .shell .nbc-kpi-label {
     font-size: 0.75rem;
     line-height: 1.25;
+    font-weight: 500;
     letter-spacing: 0.005em;
+    color: var(--m-ink-2);
   }
   .shell .nbc-kpi-value {
     font-size: 1.125rem;
     line-height: 1.15;
     font-weight: 700;
     letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    color: var(--m-ink);
   }
+  .shell .nbc-kpi [data-tone='ok'] { color: var(--m-ok); }
+  .shell .nbc-kpi [data-tone='warn'] { color: var(--m-warn); }
+  .shell .nbc-kpi [data-tone='bad'] { color: var(--m-bad); }
   .shell .nbc-kpi > .small {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -214,13 +276,13 @@
   }
 
   .ph-group {
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: var(--bg-raised);
+    border: 1px solid var(--m-line);
+    border-radius: var(--m-radius-card, 14px);
+    background: var(--m-surface);
     overflow: hidden;
   }
   .ph-collapsible + .ph-collapsible {
-    border-top: 1px solid var(--border-subtle);
+    border-top: 1px solid var(--m-line);
   }
   .shell .ph-collapsible-head {
     display: flex;
@@ -235,16 +297,20 @@
     font: inherit;
     text-align: start;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .shell .ph-collapsible-head:active {
     transform: none;
-    background: var(--bg-pressed);
+    background: var(--m-surface-tint);
   }
   .ph-collapsible-title {
     flex: none;
     font-size: 15px;
     line-height: 22px;
     font-weight: 600;
+    letter-spacing: -0.01em;
   }
   .ph-collapsible-summary {
     flex: 1;
@@ -345,7 +411,7 @@
   .shell .ph-collapsible-body .nbc-execution > .nbc-seg button {
     flex: 0 0 auto;
     height: auto;
-    min-height: 36px;
+    min-height: 44px;
     padding: 0 12px;
     border: 0;
     border-radius: 7px;
@@ -375,7 +441,7 @@
     font-size: 15px;
   }
 
-  /* Progress drill-down */
+  /* Progress drill-down: a breadcrumb of crisp pills over a ledger of WBS rows. */
   .ph-progress {
     display: grid;
     gap: var(--space-12);
@@ -386,14 +452,20 @@
     gap: var(--space-8);
     min-width: 0;
   }
+  /* The trail bleeds 12px into the gutter so its edge fade sits outside the content column. */
   .ph-trail {
     flex: 1;
     min-width: 0;
     display: flex;
     align-items: center;
+    margin-left: calc(var(--space-12) * -1);
+    padding: 0 28px 0 var(--space-12);
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     white-space: nowrap;
     scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
   }
   .ph-trail::-webkit-scrollbar {
     display: none;
@@ -403,40 +475,66 @@
     align-items: center;
     flex: none;
   }
+  /* 44px hit target; the visible pill is 32px tall inside it. */
   .ph-trail-btn,
   .ph-trail-cur {
+    position: relative;
+    isolation: isolate;
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    padding: 0 var(--space-4);
+    padding: 0 var(--space-12);
     font-size: 13px;
     line-height: 18px;
+    font-variant-numeric: tabular-nums;
     flex: none;
+  }
+  .ph-trail-btn::before,
+  .ph-trail-cur::before {
+    content: '';
+    position: absolute;
+    inset: 6px 0;
+    z-index: -1;
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--radius-pill);
+    background: var(--m-surface);
+    transition: background var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-out);
   }
   .ph-trail-btn {
     border: 0;
     background: transparent;
-    color: var(--accent-text);
+    color: var(--m-ink-2);
     font-family: inherit;
     font-weight: 500;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .ph-trail-btn:active::before {
+    background: var(--m-surface-pressed);
+    transform: scale(0.96);
   }
   .ph-trail-cur {
-    color: var(--text-primary);
+    color: var(--m-cobalt-ink);
     font-weight: 600;
   }
+  .ph-trail-cur::before {
+    border-color: var(--m-cobalt-line);
+    background: var(--m-cobalt-wash);
+  }
   .ph-trail-sep {
-    color: var(--text-tertiary);
+    flex: none;
     padding: 0 var(--space-2);
     font-size: 13px;
-    flex: none;
+    color: var(--m-ink-3);
   }
   .ph-search-label {
     flex: 1;
     min-width: 0;
     font-size: 13px;
     line-height: 18px;
-    color: var(--text-secondary);
+    color: var(--m-ink-2);
     font-variant-numeric: tabular-nums;
   }
   .shell .ph-filter-btn {
@@ -446,7 +544,39 @@
     gap: var(--space-6);
     min-height: 44px;
     padding: 0 var(--space-12);
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--radius-pill);
+    background: var(--m-surface);
+    color: var(--m-ink);
     font-size: 13px;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .shell .ph-filter-btn:active {
+    background: var(--m-surface-pressed);
+    transform: scale(0.97);
+  }
+  .shell .ph-filter-btn:has(.nbc-filters-count) {
+    border-color: var(--m-cobalt-line);
+    background: var(--m-cobalt-wash);
+    color: var(--m-cobalt-ink);
+  }
+  .ph-filter-btn .nbc-filters-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--m-cobalt);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
   }
   .ph-chips {
     display: flex;
@@ -456,42 +586,66 @@
   .shell .ph-chips .nbc-chip {
     min-height: 44px;
     padding: 0 var(--space-12);
+    border: 1px solid var(--m-cobalt-line);
+    border-radius: var(--radius-pill);
+    background: var(--m-cobalt-wash);
+    color: var(--m-cobalt-ink);
     font-size: 13px;
+    font-weight: 600;
+  }
+  .shell .ph-chips .nbc-chip:active {
+    transform: scale(0.97);
   }
   .ph-list {
     display: grid;
     margin: 0;
     padding: 0;
     list-style: none;
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: var(--bg-raised);
+    border: 1px solid var(--m-line);
+    border-radius: var(--m-radius-card, 14px);
+    background: var(--m-surface);
     overflow: hidden;
   }
   .ph-row + .ph-row {
-    border-top: 1px solid var(--border-subtle);
+    border-top: 1px solid var(--m-line);
   }
   .shell .ph-row-btn {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'main end' 'bar bar';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'idx main end' 'bar bar bar';
     column-gap: var(--space-12);
-    row-gap: var(--space-8);
+    row-gap: 10px;
     align-items: start;
     width: 100%;
     min-height: 64px;
-    padding: var(--space-12) var(--space-16);
+    padding: var(--space-12) var(--space-16) 14px;
     border: 0;
     border-radius: 0;
     background: transparent;
-    color: var(--text-primary);
+    color: var(--m-ink);
     font: inherit;
     text-align: start;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .shell .ph-row-btn:active {
     transform: none;
-    background: var(--bg-pressed);
+    background: var(--m-surface-tint);
+  }
+  /* WBS index badge. */
+  .ph-row-idx {
+    grid-area: idx;
+    min-width: 48px;
+    height: 24px;
+    margin-top: 1px;
+    padding: 0 6px;
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--m-radius-badge, 6px);
+    background: var(--m-surface-tint);
+    color: var(--m-ink-2);
+    font-size: 11.5px;
   }
   .ph-row-main {
     grid-area: main;
@@ -506,14 +660,15 @@
     font-weight: 500;
   }
   .ph-row-sub {
-    display: block;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     margin-top: 2px;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: 13px;
     line-height: 18px;
-    color: var(--text-secondary);
+    color: var(--m-ink-2);
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
   .ph-row-end {
@@ -526,14 +681,45 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-4);
-    font-size: 15px;
+    font-size: 16px;
     line-height: 22px;
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: -0.015em;
     font-variant-numeric: tabular-nums;
   }
+  .ph-row-btn[data-done] .ph-row-pct {
+    color: var(--m-ok);
+  }
   .ph-row-pct > svg {
-    color: var(--text-tertiary);
+    color: var(--m-ink-3);
     margin-right: -4px;
+  }
+  .shell .ph-row-end .nbc-delta,
+  .ph-sheet-change,
+  .ph-ucard-delta {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--m-surface-tint);
+    color: var(--m-ink-2);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .shell .ph-row-end .nbc-delta[data-dir='up'],
+  .ph-sheet-change[data-sign='up'],
+  .ph-ucard-delta[data-dir='up'] {
+    background: var(--m-ok-wash);
+    color: var(--m-ok);
+  }
+  .shell .ph-row-end .nbc-delta[data-dir='down'],
+  .ph-sheet-change[data-sign='down'],
+  .ph-ucard-delta[data-dir='down'] {
+    background: var(--m-bad-wash);
+    color: var(--m-bad);
   }
   .ph-row-btn > .ph-bar {
     grid-area: bar;
@@ -562,50 +748,108 @@
     margin: calc(var(--space-8) * -1) 0 0;
     font-size: 13px;
     line-height: 18px;
-    color: var(--text-secondary);
+    color: var(--m-ink-2);
+    overflow-wrap: anywhere;
   }
+  /* Metrics: this week and previous week side by side, the weekly change spanning below. */
   .ph-sheet-stats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-12);
     margin: 0;
-    padding: var(--space-12) var(--space-16);
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: var(--bg-hover);
+    padding: 0;
+    border: 1px solid var(--m-line);
+    border-radius: var(--m-radius-card, 14px);
+    background: var(--m-surface);
+    overflow: hidden;
   }
-  .ph-sheet-stats > div,
-  .ph-sheet-meta > div {
+  .ph-sheet-stats > div {
     display: grid;
+    align-content: start;
     gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-12) var(--space-16);
+  }
+  .ph-sheet-stats > div:nth-child(2) {
+    border-left: 1px solid var(--m-line);
+  }
+  .ph-sheet-stats > div[data-wide] {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-top: 1px solid var(--m-line);
+    background: var(--m-surface-tint);
   }
   .ph-sheet-stats dt,
   .ph-sheet-meta dt {
     font-size: 13px;
     line-height: 18px;
-    color: var(--text-secondary);
+    color: var(--m-ink-2);
   }
   .ph-sheet-stats dd {
     display: flex;
     align-items: center;
     gap: var(--space-8);
     margin: 0;
-    font-size: 20px;
-    line-height: 26px;
-    font-weight: 600;
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
+  }
+  .ph-sheet-stats dd[data-done] {
+    color: var(--m-ok);
+  }
+  .ph-sheet-change {
+    padding: 3px 10px;
+    font-size: 14px;
+    line-height: 20px;
   }
   .ph-sheet-meta {
     display: grid;
-    gap: var(--space-12);
     margin: 0;
+  }
+  .ph-sheet-meta > div {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: var(--space-12);
+    padding: 10px 0;
+    border-bottom: 1px solid var(--m-line);
   }
   .ph-sheet-meta dd {
     margin: 0;
     font-size: 15px;
     line-height: 22px;
-    color: var(--text-primary);
+    color: var(--m-ink);
     overflow-wrap: anywhere;
+  }
+  .ph-sheet-wbs {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .ph-sheet-update {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    min-height: 48px;
+    padding: 0 var(--space-16);
+    border-radius: 12px;
+    background: var(--m-cobalt);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition: background var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-out);
+  }
+  .ph-sheet-update:active {
+    background: var(--m-cobalt-hover);
+    transform: scale(0.98);
+  }
+  .ph-sheet-update:focus-visible {
+    outline: 2px solid var(--m-cobalt);
+    outline-offset: 2px;
   }
 
   .ph-filter-sheet {
@@ -636,27 +880,51 @@
     font-size: 15px;
     line-height: 22px;
   }
+  /* 60x44 tap container; the 52x32 track and thumb are drawn inside it. */
   .shell .ph-switch {
     position: relative;
     flex: none;
-    width: 52px;
-    height: 32px;
-    min-height: 32px;
-    padding: 2px;
+    width: 60px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
     border: 0;
     border-radius: var(--radius-pill);
-    background: var(--border-strong);
+    background: transparent;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .shell .ph-switch::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 4px;
+    width: 52px;
+    height: 32px;
+    border-radius: var(--radius-pill);
+    background: var(--m-ink-3);
     transition: background 200ms ease;
   }
-  .shell .ph-switch[aria-checked='true'] {
-    background: var(--accent);
+  .shell .ph-switch[aria-checked='true']::before {
+    background: var(--m-cobalt);
+  }
+  .shell .ph-switch:active::before {
+    filter: brightness(0.92);
+  }
+  .shell .ph-switch:focus-visible {
+    outline: 2px solid var(--m-cobalt);
+    outline-offset: 0;
   }
   .ph-switch-thumb {
+    position: absolute;
+    top: 8px;
+    left: 6px;
     display: block;
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    background: var(--on-accent);
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(16 24 40 / 0.3);
     transition: transform 200ms var(--ease-out);
   }
   .shell .ph-switch[aria-checked='true'] .ph-switch-thumb {
@@ -735,19 +1003,20 @@
 
   .ph-update {
     display: grid;
-    gap: var(--space-12);
-    padding-bottom: 96px;
+    gap: 10px;
+    padding-bottom: 88px;
   }
+  /* Sticky controls, kept to ~100px (one more row of chips on room projects) so the cards own the screen. */
   .ph-update-top {
     position: sticky;
     top: calc(48px + var(--safe-top));
     z-index: 9;
     display: grid;
-    gap: var(--space-8);
+    gap: 6px;
     margin: calc(var(--space-8) * -1) calc(var(--space-16) * -1) 0;
-    padding: var(--space-8) var(--space-16) var(--space-12);
-    background: var(--bg-canvas);
-    border-bottom: 1px solid var(--border-subtle);
+    padding: 6px var(--space-16) 8px;
+    background: var(--m-canvas);
+    border-bottom: 1px solid var(--m-line);
   }
   .ph-update-meta {
     display: flex;
@@ -760,32 +1029,64 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-4);
+    min-width: 0;
+    max-width: 62%;
     min-height: 44px;
-    padding: 0 var(--space-12);
-    border: 1px solid var(--border-subtle);
+    padding: 0 10px 0 14px;
+    border: 1px solid var(--m-line-strong);
     border-radius: var(--radius-pill);
-    background: var(--bg-raised);
-    color: var(--text-primary);
+    background: var(--m-surface);
+    color: var(--m-ink);
     font: inherit;
     font-size: 15px;
     font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-out);
+  }
+  .shell .ph-handler-btn > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .shell .ph-handler-btn:active {
-    background: var(--bg-pressed);
+    background: var(--m-surface-pressed);
+    transform: scale(0.97);
   }
   .ph-update-meta .nbc-deadline {
-    min-height: 32px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    height: 28px;
+    min-height: 28px;
+    overflow: hidden;
+    padding: 0 10px;
+    background: var(--m-surface-tint);
+    color: var(--m-ink-2);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .ph-deadline-text {
+    display: block;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    padding: 0 var(--space-8);
-    font-size: 12px;
-    font-weight: 500;
+    white-space: nowrap;
   }
+  .ph-update-meta .nbc-deadline[data-tone='soon'] { background: var(--m-warn-wash); color: var(--m-warn); }
+  .ph-update-meta .nbc-deadline[data-tone='late'] { background: var(--m-bad-wash); color: var(--m-bad); }
+  .ph-update-meta .nbc-deadline[data-tone='ok'] { background: var(--m-ok-wash); color: var(--m-ok); }
   .shell .ph-update-seg {
     display: flex;
+    gap: 2px;
     width: 100%;
-    border-radius: 10px;
+    padding: 2px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--m-surface-hover);
   }
   .shell .ph-update-seg button {
     flex: 1 1 auto;
@@ -796,9 +1097,34 @@
     min-width: 0;
     min-height: 44px;
     padding: 0 var(--space-8);
-    border-radius: 8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--m-ink-2);
     font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
     overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background var(--duration-instant) var(--ease-standard);
+  }
+  .shell .ph-update-seg button[aria-pressed='true'] {
+    background: var(--m-surface);
+    color: var(--m-ink);
+    box-shadow: 0 1px 2px rgb(16 24 40 / 0.12), 0 0 0 1px var(--m-line);
+  }
+  .shell .ph-update-seg button:active:not([aria-pressed='true']) {
+    background: var(--m-surface-pressed);
+  }
+  .shell .ph-update-seg .nbc-count {
+    margin: 0;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
   @media (max-width: 359px) {
     .shell .ph-update-seg button {
@@ -806,211 +1132,344 @@
       font-size: 12px;
     }
   }
+  /* Floor chips: a momentum row that fades at both edges; a cobalt dot marks floors holding edits. */
   .ph-floor-chips {
     display: flex;
-    gap: var(--space-8);
+    gap: 6px;
+    margin: 0 calc(var(--space-16) * -1);
+    padding: 0 40px 0 var(--space-16);
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
-    padding-bottom: 2px;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 32px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 32px), transparent 100%);
   }
   .ph-floor-chips::-webkit-scrollbar {
     display: none;
   }
   .shell .ph-floor-chips .nbc-chip {
+    position: relative;
     flex: none;
+    min-width: 44px;
     min-height: 44px;
     padding: 0 var(--space-12);
+    border: 1px solid var(--m-line-strong);
     border-radius: var(--radius-pill);
+    background: var(--m-surface);
+    color: var(--m-ink-2);
     font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-out);
+  }
+  .shell .ph-floor-chips .nbc-chip[data-changed] {
+    padding-right: 20px;
+  }
+  .shell .ph-floor-chips .nbc-chip:active {
+    transform: scale(0.96);
   }
   .shell .ph-floor-chips .nbc-chip[aria-pressed='true'] {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 14%, var(--bg-raised));
-    color: var(--accent-text);
-    font-weight: 600;
+    --ph-ring: var(--m-cobalt-wash);
+    border-color: var(--m-cobalt-line);
+    background: var(--m-cobalt-wash);
+    color: var(--m-cobalt-ink);
+  }
+  .ph-floor-dot {
+    position: absolute;
+    top: 50%;
+    right: 7px;
+    width: 8px;
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background: var(--m-cobalt);
+    box-shadow: 0 0 0 2px var(--ph-ring, var(--m-surface));
   }
 
   .ph-update-list {
     width: 100%;
   }
   .ph-update-heading {
-    padding: var(--space-12) 0 var(--space-4);
-    font-size: 13px;
-    line-height: 18px;
-    font-weight: 500;
-    color: var(--text-secondary);
+    padding: 10px 2px 4px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    color: var(--m-ink-2);
     white-space: normal;
     overflow-wrap: anywhere;
   }
   .ph-update-slot {
     padding-bottom: var(--space-8);
   }
+  /* One-handed editing card: identity row, then value + quick steps on one line (about 125px). */
   .ph-ucard {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'main ctrl' 'err err' 'remark remark';
-    column-gap: var(--space-12);
-    row-gap: var(--space-8);
-    align-items: center;
-    padding: var(--space-12) var(--space-16);
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: var(--bg-raised);
+    gap: 8px;
+    padding: 10px var(--space-12) var(--space-12);
+    border: 1px solid var(--m-line);
+    border-radius: var(--m-radius-card, 14px);
+    background: var(--m-surface);
   }
   .ph-ucard[data-changed='true'] {
-    border-color: color-mix(in srgb, var(--accent) 45%, var(--border-subtle));
-    background: color-mix(in srgb, var(--accent) 5%, var(--bg-raised));
+    border-color: var(--m-cobalt-line);
+    background: var(--m-cobalt-wash);
   }
   .ph-ucard[data-problem='true'] {
-    border-color: var(--danger-text);
-    background: color-mix(in srgb, var(--danger-text) 6%, var(--bg-raised));
+    border-color: var(--m-bad);
+    background: var(--m-bad-wash);
+  }
+  .ph-ucard-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+  }
+  .ph-ucard-idx {
+    min-width: 48px;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--m-radius-badge, 6px);
+    background: var(--m-surface-tint);
+    color: var(--m-ink-2);
+    font-size: 11.5px;
   }
   .ph-ucard-main {
-    grid-area: main;
     min-width: 0;
     display: grid;
-    gap: 2px;
+    gap: 1px;
   }
   .ph-ucard-name {
     display: block;
     white-space: normal;
     overflow-wrap: anywhere;
     font-size: 15px;
-    line-height: 22px;
+    line-height: 20px;
     font-weight: 500;
   }
   .ph-ucard-sub {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-6);
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--text-secondary);
+    display: block;
+    font-size: 12.5px;
+    line-height: 16px;
+    color: var(--m-ink-2);
     font-variant-numeric: tabular-nums;
   }
   .ph-ucard-ctrl {
-    grid-area: ctrl;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
   .ph-ucard-input-wrap {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: var(--space-4);
+    margin-right: var(--space-4);
   }
   .ph-ucard-input {
-    width: 68px;
+    width: 76px;
     min-width: 56px;
     height: 44px;
     padding: 0 var(--space-8);
-    border: 1px solid var(--border-strong);
-    border-radius: 10px;
-    background: var(--bg-canvas);
-    color: var(--text-primary);
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--m-radius-control, 10px);
+    background: var(--m-canvas);
+    color: var(--m-ink);
     font-family: inherit;
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 16px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     text-align: end;
-    scroll-margin-top: calc(48px + var(--safe-top) + 148px);
-    scroll-margin-bottom: 140px;
+    scroll-margin-top: calc(48px + var(--safe-top) + var(--ph-top-h, 150px) + 12px);
+    scroll-margin-bottom: calc(var(--m-dock-clearance, 84px) + 56px + 20px + var(--safe-bottom));
   }
   .ph-ucard-input:focus {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--m-cobalt);
     outline-offset: 1px;
     border-color: transparent;
   }
   .ph-ucard-input[aria-invalid='true'] {
-    border-color: var(--danger-text);
+    border-color: var(--m-bad);
   }
   .ph-ucard-unit {
     font-size: 15px;
-    font-weight: 500;
-    color: var(--text-secondary);
+    font-weight: 600;
+    color: var(--m-ink-2);
   }
   .ph-ucard-locked {
-    font-size: 17px;
-    font-weight: 600;
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
   }
+  /* Quick steps: 44x44 flush with the 44px numeric input for one-handed precision. */
+  .shell .ph-step {
+    flex: 1 1 44px;
+    min-width: 44px;
+    max-width: 68px;
+    min-height: 44px;
+    padding: 0 var(--space-6);
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--m-radius-control, 10px);
+    background: var(--m-surface-tint);
+    color: var(--m-cobalt-ink);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-out);
+  }
+  .shell .ph-step:active:not(:disabled) {
+    background: var(--m-cobalt-wash);
+    border-color: var(--m-cobalt-line);
+    transform: scale(0.95);
+  }
+  .shell .ph-step:disabled {
+    opacity: 0.4;
+  }
+  .shell .ph-remark-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    margin-left: auto;
+    padding: 0;
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--m-radius-control, 10px);
+    background: transparent;
+    color: var(--m-ink-2);
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition: background var(--duration-instant) var(--ease-standard), transform var(--duration-instant) var(--ease-out);
+  }
+  .shell .ph-remark-icon:active {
+    background: var(--m-surface-pressed);
+    transform: scale(0.95);
+  }
   .ph-ucard-error {
-    grid-area: err;
     margin: 0;
     font-size: 13px;
     line-height: 18px;
-    color: var(--danger-text);
+    color: var(--m-bad);
   }
   .ph-ucard-remark-row {
-    grid-area: remark;
     display: flex;
+    align-items: center;
+    gap: var(--space-8);
     min-width: 0;
   }
   .shell .ph-remark-btn {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    min-height: 44px;
-    max-width: 100%;
-    padding: 0 var(--space-4);
-    margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1);
-    border: 0;
-    background: transparent;
-    color: var(--accent-text);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    text-align: start;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .ph-remark-input {
+    gap: 6px;
     width: 100%;
     min-height: 44px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: var(--m-radius-control, 10px);
+    background: var(--m-surface-tint);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: start;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .shell .ph-remark-btn > svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--m-cobalt-ink);
+  }
+  .shell .ph-remark-btn > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .shell .ph-remark-btn:active {
+    background: var(--m-surface-pressed);
+  }
+  .ph-remark-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
     padding: 0 var(--space-12);
-    border: 1px solid var(--border-strong);
-    border-radius: 10px;
-    background: var(--bg-canvas);
-    color: var(--text-primary);
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--m-radius-control, 10px);
+    background: var(--m-canvas);
+    color: var(--m-ink);
     font: inherit;
     font-size: 16px;
-    scroll-margin-top: calc(48px + var(--safe-top) + 148px);
-    scroll-margin-bottom: 140px;
+    scroll-margin-top: calc(48px + var(--safe-top) + var(--ph-top-h, 150px) + 12px);
+    scroll-margin-bottom: calc(var(--m-dock-clearance, 84px) + 56px + 20px + var(--safe-bottom));
   }
   .ph-remark-input:focus {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--m-cobalt);
     outline-offset: 1px;
     border-color: transparent;
   }
+  .shell .ph-remark-done {
+    flex: none;
+    min-width: 56px;
+    min-height: 44px;
+    padding: 0 var(--space-12);
+    border: 0;
+    border-radius: var(--m-radius-control, 10px);
+    background: var(--m-cobalt);
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .shell .ph-remark-done:active {
+    background: var(--m-cobalt-hover);
+  }
   .ph-ucard-remark-text {
-    grid-area: remark;
     margin: 0;
     font-size: 13px;
     line-height: 18px;
-    color: var(--text-secondary);
+    color: var(--m-ink-2);
     overflow-wrap: anywhere;
   }
 
+  /* Floating action capsule: rides above the bottom dock, drops to the screen edge when the keyboard hides the dock. */
   .ph-update-bar {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: calc(64px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+    right: calc(12px + var(--safe-right));
+    bottom: calc(var(--m-dock-clearance, 84px) + var(--safe-bottom));
     z-index: 19;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-12);
-    min-height: 60px;
-    padding: var(--space-8) calc(var(--space-16) + var(--safe-right)) var(--space-8) calc(var(--space-16) + var(--safe-left));
-    background: var(--bg-raised);
-    border-top: 1px solid var(--border-subtle);
+    min-height: 56px;
+    padding: 6px 6px 6px 14px;
+    border: 1px solid var(--m-line-strong);
+    border-radius: 16px;
+    background: var(--m-surface);
+    box-shadow: 0 2px 10px rgb(16 24 40 / 0.08);
+    transition: bottom var(--duration-base) var(--ease-out);
   }
   .shell[data-typing] .ph-update-bar {
-    bottom: var(--safe-bottom);
+    bottom: calc(8px + var(--safe-bottom));
   }
   .ph-update-bar-info {
     display: grid;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
     flex: 1;
   }
@@ -1024,12 +1483,16 @@
   .ph-update-metrics {
     font-size: 13px;
     line-height: 18px;
-    font-weight: 600;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   @media (max-width: 359px) {
     .ph-update-bar {
       gap: var(--space-8);
+      padding-left: 12px;
     }
     .ph-update-metrics {
       font-size: 12px;
@@ -1039,26 +1502,42 @@
       padding: 0 var(--space-12);
       font-size: 14px;
     }
+    .ph-ucard-input {
+      width: 68px;
+    }
   }
   .shell .ph-jump-btn {
     justify-self: start;
-    min-height: 36px;
+    min-height: 44px;
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--danger-text);
+    color: var(--m-bad);
     font: inherit;
     font-size: 13px;
     font-weight: 600;
     text-align: start;
+    -webkit-tap-highlight-color: transparent;
   }
   .shell .ph-confirm-btn {
     flex: none;
     min-height: 44px;
     padding: 0 var(--space-16);
-    border-radius: 10px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--m-cobalt);
+    color: #fff;
     font-size: 15px;
     font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .shell .ph-confirm-btn:active:not(:disabled) {
+    background: var(--m-cobalt-hover);
+    transform: scale(0.97);
+  }
+  .shell .ph-confirm-btn:disabled {
+    opacity: 0.55;
   }
   .ph-update-bar-actions {
     display: flex;
@@ -1071,6 +1550,27 @@
     min-height: 44px;
   }
 
+  /* Confirm sheet on phones: a real scrim (tap to dismiss) behind a bottom sheet. */
+  .nbc-sheet-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    background: var(--scrim);
+    animation: ph-scrim-in var(--duration-base) ease-out;
+  }
+  @keyframes ph-scrim-in {
+    from {
+      opacity: 0;
+    }
+  }
+  .nbc-sheet-grabber {
+    display: block;
+    width: 36px;
+    height: 5px;
+    margin: calc(var(--space-12) * -1) auto var(--space-12);
+    border-radius: 3px;
+    background: var(--m-line-strong);
+  }
   .shell .nbc-sheet {
     left: 0;
     right: 0;
@@ -1080,9 +1580,14 @@
     max-height: 90dvh;
     padding: var(--space-24) var(--space-16) calc(var(--space-16) + var(--safe-bottom));
     border-radius: 16px 16px 0 0;
+    background: var(--m-surface);
     box-shadow: 0 0 0 100vmax var(--scrim);
     z-index: 60;
     animation: ph-sheet-in var(--duration-slow) var(--ease-drawer);
+    overscroll-behavior: contain;
+  }
+  .shell .nbc-sheet[data-scrim] {
+    box-shadow: var(--m-shadow-sheet);
   }
   @keyframes ph-sheet-in {
     from {
@@ -1104,6 +1609,52 @@
   }
 }
 
+@media (max-width: 767px) and (prefers-contrast: more) {
+  .ph-card,
+  .ph-list,
+  .ph-group,
+  .ph-ucard,
+  .ph-update-bar,
+  .ph-sheet-stats,
+  .shell .nbc-kpis {
+    border-color: var(--m-ink-2);
+  }
+  .ph-ucard-input,
+  .ph-remark-input,
+  .shell .ph-step,
+  .shell .ph-remark-icon,
+  .shell .ph-handler-btn,
+  .shell .ph-filter-btn,
+  .ph-trail-btn::before,
+  .ph-trail-cur::before,
+  .shell .ph-floor-chips .nbc-chip,
+  .ph-card-index,
+  .ph-row-idx,
+  .ph-ucard-idx {
+    border-color: var(--m-ink-2);
+  }
+  .ph-card-pill,
+  .ph-card-badge,
+  .ph-sheet-change,
+  .ph-ucard-delta,
+  .shell .ph-row-end .nbc-delta,
+  .ph-update-meta .nbc-deadline {
+    border: 1px solid currentColor;
+  }
+  .ph-bar {
+    outline: 1px solid var(--m-ink-2);
+  }
+  .ph-row + .ph-row,
+  .ph-collapsible + .ph-collapsible,
+  .ph-sheet-meta > div {
+    border-color: var(--m-ink-2);
+  }
+  .shell .nbc-kpi:nth-child(n + 3),
+  .shell .nbc-kpi + .nbc-kpi::before {
+    border-color: var(--m-ink-2);
+  }
+}
+
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   .ph-collapsible-head > svg {
     transition: none;
@@ -1111,7 +1662,37 @@
   .shell .nbc-sheet {
     animation: rm-fade-in var(--duration-fast) ease;
   }
+  .nbc-sheet-scrim {
+    animation: none;
+  }
   .ph-collapsible-body {
     transition: opacity var(--duration-fast) ease;
+  }
+  .ph-card,
+  .ph-card:active,
+  .ph-trail-btn::before,
+  .ph-trail-cur::before,
+  .shell .ph-filter-btn,
+  .shell .ph-handler-btn,
+  .shell .ph-floor-chips .nbc-chip,
+  .shell .ph-step,
+  .shell .ph-remark-icon,
+  .shell .ph-confirm-btn,
+  .ph-sheet-update,
+  .ph-update-bar,
+  .shell .ph-switch::before,
+  .ph-switch-thumb {
+    transition: none;
+  }
+  .ph-card:active,
+  .shell .ph-filter-btn:active,
+  .shell .ph-handler-btn:active,
+  .shell .ph-floor-chips .nbc-chip:active,
+  .shell .ph-step:active:not(:disabled),
+  .shell .ph-remark-icon:active,
+  .shell .ph-confirm-btn:active:not(:disabled),
+  .ph-sheet-update:active,
+  .ph-trail-btn:active::before {
+    transform: none;
   }
 }

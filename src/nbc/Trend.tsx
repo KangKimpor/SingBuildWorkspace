@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import type { NbcWeekSummary } from './types'
 import { delta, percent } from './format'
 import { addDays, weekLabel, weekStart } from './submissions'
@@ -40,6 +40,20 @@ export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries
   const [table, setTable] = useState(false), [hovered, setHovered] = useState<number | null>(null), [planWeek, setPlanWeek] = useState<string | null>(null)
   const sorted = [...summaries].sort((a, b) => a.weekStart.localeCompare(b.weekStart))
   const box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(880), gradient = useId()
+  // Touch has no hover: a tap pins the week's tooltip, a second tap on the same week or a tap outside the chart dismisses it.
+  // Browsers then replay the tap as mouse events; those are ignored for a moment so they cannot reopen what the tap closed.
+  const lastTouch = useRef(-Infinity)
+  const pinned = hovered !== null || planWeek !== null
+  useEffect(() => {
+    if (!pinned) return
+    const outside = (event: globalThis.PointerEvent) => {
+      if (event.pointerType === 'mouse' || box.current?.contains(event.target as Node)) return
+      setHovered(null); setPlanWeek(null)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [pinned])
+  const fromMouse = () => performance.now() - lastTouch.current > 600
   // The chart is drawn at its real pixel width so text keeps its size on every screen.
   useEffect(() => {
     const el = box.current
@@ -85,13 +99,29 @@ export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries
   const planPoint = plan && planEnd && !activePoint ? { cx: x(planEnd), cy: y(plannedProgress(planEnd, plan.points)) } : null
   const planTipLeft = planPoint ? Math.min(Math.max(planPoint.cx, 88), Math.max(88, width - RIGHT - 80)) : 0
   const planTipBelow = planPoint ? planPoint.cy < 86 : false
-  const hoverPlan = (event: MouseEvent<SVGRectElement>) => {
-    if (!plan) return
+  const planWeekAt = (event: MouseEvent<SVGRectElement> | PointerEvent<SVGRectElement>) => {
     const left = event.currentTarget.ownerSVGElement?.getBoundingClientRect().left ?? 0
     const offset = Math.round(span * (event.clientX - left - LEFT) / plotW)
-    const date = [plan.commencement, addDays(start, offset), plan.completion].sort()[1]!
+    return weekStart([plan!.commencement, addDays(start, offset), plan!.completion].sort()[1]!)
+  }
+  const hoverPlan = (event: MouseEvent<SVGRectElement>) => {
+    if (!plan || !fromMouse()) return
     setHovered(null)
-    setPlanWeek(weekStart(date))
+    setPlanWeek(planWeekAt(event))
+  }
+  const tapPlan = (event: PointerEvent<SVGRectElement>) => {
+    if (!plan || event.pointerType === 'mouse') return
+    lastTouch.current = performance.now()
+    const week = planWeekAt(event)
+    setHovered(null)
+    setPlanWeek((old) => old === week ? null : week)
+  }
+  const enterWeek = (i: number) => { if (!fromMouse()) return; setHovered(i); setPlanWeek(null) }
+  const tapWeek = (event: PointerEvent<SVGElement>, i: number) => {
+    if (event.pointerType === 'mouse') return
+    lastTouch.current = performance.now()
+    setPlanWeek(null)
+    setHovered((old) => old === i ? null : i)
   }
   const newestFirst = [...sorted].reverse()
   return <section className="nbc-panel nbc-trend">
@@ -114,18 +144,18 @@ export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries
         {actual.length > 1 && <>
           <path d={`${smooth(actual.map((p) => [p.cx, p.cy]))}L${actual.at(-1)!.cx},${BASE}L${actual[0]!.cx},${BASE}Z`} fill={`url(#${gradient})`}/>
           <path data-series="actual" data-points={actual.map((p) => `${p.cx},${p.cy}`).join(' ')} d={smooth(actual.map((p) => [p.cx, p.cy]))} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/></>}
-        {plan && <rect className="nbc-trend-plan-hit" x={LEFT} y={TOP - 10} width={plotW} height={PLOT + 20} fill="transparent" onMouseMove={hoverPlan}/>}
+        {plan && <rect className="nbc-trend-plan-hit" x={LEFT} y={TOP - 10} width={plotW} height={PLOT + 20} fill="transparent" onMouseMove={hoverPlan} onPointerDown={tapPlan}/>}
         {planPoint && <><line className="nbc-trend-guide" x1={planPoint.cx} x2={planPoint.cx} y1={TOP} y2={BASE} stroke="currentColor" strokeOpacity=".28" strokeWidth="1.25" strokeDasharray="2 3" pointerEvents="none"/>
           <circle cx={planPoint.cx} cy={planPoint.cy} r="4.5" fill="var(--bg-canvas)" stroke="currentColor" strokeOpacity=".55" strokeWidth="2" pointerEvents="none"/></>}
         {activePoint && <line className="nbc-trend-guide" x1={activePoint.cx} x2={activePoint.cx} y1={TOP} y2={BASE} stroke="var(--accent)" strokeOpacity=".32" strokeWidth="1.25" strokeDasharray="2 3"/>}
         {highlightPoint && <ellipse cx={highlightPoint.cx} cy={highlightPoint.cy} rx="11" ry="11" fill="var(--accent)" fillOpacity=".16"/>}
         {actual.map((p, i) => {
           const band = bands[i]!
-          return <rect key={`${p.s.id}-hit`} className="nbc-trend-hit" x={band.x} y={TOP - 10} width={band.width} height={PLOT + 20} fill="transparent" onMouseEnter={() => { setHovered(i); setPlanWeek(null) }}/>
+          return <rect key={`${p.s.id}-hit`} className="nbc-trend-hit" x={band.x} y={TOP - 10} width={band.width} height={PLOT + 20} fill="transparent" onMouseEnter={() => enterWeek(i)} onPointerDown={(event) => tapWeek(event, i)}/>
         })}
         {actual.map((p, i) => {
           const emphasized = activeIndex !== null ? i === activeIndex : i === actual.length - 1
-          return <circle key={p.s.id} cx={p.cx} cy={p.cy} r={emphasized ? 5.5 : 3.5} fill="var(--bg-canvas)" stroke="var(--accent)" strokeWidth={emphasized ? 3 : 2.5} onMouseEnter={() => { setHovered(i); setPlanWeek(null) }}><title>{weekLabel(p.s.weekStart)} · actual {percent(p.s.overall)} · planned {plannedAt(addDays(p.s.weekStart, 6))} · {delta(p.s.overall - p.s.previous)}%</title></circle>
+          return <circle key={p.s.id} cx={p.cx} cy={p.cy} r={emphasized ? 5.5 : 3.5} fill="var(--bg-canvas)" stroke="var(--accent)" strokeWidth={emphasized ? 3 : 2.5} onMouseEnter={() => enterWeek(i)} onPointerDown={(event) => tapWeek(event, i)}><title>{weekLabel(p.s.weekStart)} · actual {percent(p.s.overall)} · planned {plannedAt(addDays(p.s.weekStart, 6))} · {delta(p.s.overall - p.s.previous)}%</title></circle>
         })}
         {lastPoint && activeIndex === null && !planPoint && <g><rect x={Math.min(lastPoint.cx - calloutW / 2, width - calloutW)} y={lastPoint.cy - 40} width={calloutW} height="24" rx="12" fill="var(--text-primary)"/><text x={Math.min(lastPoint.cx, width - calloutW / 2)} y={lastPoint.cy - 24} textAnchor="middle" className="nbc-trend-chip" fill="var(--bg-canvas)">{callout}</text></g>}
       </svg>

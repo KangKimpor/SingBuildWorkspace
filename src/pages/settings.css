@@ -20,4 +20,8 @@
 @media (max-width: 767px) {
   /* The phone top bar already says Settings. */
   .settings-page > .page-heading { display: none; }
+  .settings-page {
+    font-family: var(--font-sans);
+    color: var(--m-ink, var(--text-primary));
+  }
 }

@@ -468,9 +468,9 @@ export function SiteWeekDial({
     }
   }, [activeIndex, mounted, open, phone, positionDesktopDial, renderRail, xFor])
 
-  // Populate Chromium SVG lens displacement map when mounted
+  // Populate Chromium SVG lens displacement map when mounted (desktop only; phone uses crisp 12px frosted surface).
   useEffect(() => {
-    if (!mounted) {
+    if (!mounted || phone) {
       setRefractReady(false)
       return
     }
@@ -484,7 +484,7 @@ export function SiteWeekDial({
     feImage.setAttribute('width', String(map.width))
     feImage.setAttribute('height', String(map.height))
     setRefractReady(true)
-  }, [mounted])
+  }, [mounted, phone])
 
   // Outside pointer-down, Escape, and resize while open
   useEffect(() => {
@@ -722,8 +722,8 @@ export function SiteWeekDial({
 
   return (
     <div className="swd-root" data-phone={phone ? 'true' : undefined}>
-      {/* Hidden SVG filter for Chromium convex droplet refraction (scoped to mounted dial) */}
-      {mounted && (
+      {/* Hidden SVG filter for Chromium convex droplet refraction (desktop only) */}
+      {mounted && !phone && (
         <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
           <filter id="swd-lg-lens" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
             <feImage ref={feImageRef} result="map" preserveAspectRatio="none" />

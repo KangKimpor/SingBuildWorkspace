@@ -19,6 +19,7 @@ import { ChangedDot } from '@/components/ChangedDot'
 import { confirmationTime, percent } from '@/nbc/format'
 import { weekLabel } from '@/nbc/submissions'
 import { MoreMenu } from '@/nbc/ui/MoreMenu'
+import { usePhone } from '@/shell/usePhone'
 import { calcOverall, formatPctInput, parseSitePercent, previousWeekOf, sortWeeks } from './calc'
 import type { ActivityCalc } from './calc'
 import { SiteConfirmSheet } from './SiteConfirmSheet'
@@ -214,6 +215,7 @@ export function SiteProgress({
   week: SiteWeek
   onSaveWeek: (weekStart: string, patch: SiteWeekPatch) => Promise<void>
 }) {
+  const phone = usePhone()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [onlyChanged, setOnlyChanged] = useState(false)
@@ -351,6 +353,82 @@ export function SiteProgress({
     }
   }, [])
 
+  const applyQuickStep = useCallback(
+    (activity: ActivityCalc, target: number | 'add5' | 'add10') => {
+      const base = activity.curr ?? 0
+      const raw = target === 'add5' ? base + 0.05 : target === 'add10' ? base + 0.1 : target
+      const next = Math.max(0, Math.min(1, Math.round(raw * 10000) / 10000))
+      handleCommit(activity.id, next)
+    },
+    [handleCommit],
+  )
+
+  const renderPhoneActivityCard = (a: ActivityCalc, idx: number, allowBlank: boolean) => {
+    const changed = Math.abs(a.delta) > 1e-6
+    const complete = a.curr !== null && a.curr >= 1 - 1e-9
+    const prevText = a.prev === null ? (allowBlank ? 'TBC' : '—') : percent(a.prev)
+    return (
+      <div
+        key={a.id}
+        className="site-prog-m-item"
+        data-changed={changed || undefined}
+        data-done={complete || undefined}
+      >
+        <div className="site-prog-m-item-head">
+          <span className="site-prog-m-name">
+            {changed && <span className="site-prog-m-dot" aria-label="Changed this week" />}
+            <span>{a.name}</span>
+          </span>
+          <DeltaPill value={a.delta} />
+        </div>
+        <div className="site-prog-m-meta">
+          <span>Prev {prevText}</span>
+          {!(mode === 'update' && isEditing) && (
+            <AccumulateBar value={a.curr} blankText={allowBlank ? 'TBC' : '—'} />
+          )}
+        </div>
+        {mode === 'update' && isEditing && (
+          <div className="site-prog-m-controls">
+            <PercentInput
+              activity={a}
+              allowBlank={allowBlank}
+              rowIndex={idx}
+              onCommit={handleCommit}
+              onNavigate={focusIndex}
+            />
+            <div className="site-prog-m-steps" role="group" aria-label={`Quick adjust ${a.name}`}>
+              <button
+                type="button"
+                className="site-prog-m-step"
+                disabled={complete}
+                onClick={() => applyQuickStep(a, 'add5')}
+              >
+                +5
+              </button>
+              <button
+                type="button"
+                className="site-prog-m-step"
+                disabled={complete}
+                onClick={() => applyQuickStep(a, 'add10')}
+              >
+                +10
+              </button>
+              <button
+                type="button"
+                className="site-prog-m-step"
+                data-tone="done"
+                disabled={complete}
+                onClick={() => applyQuickStep(a, 1)}
+              >
+                100%
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   let runningLeafIdx = 0
 
   if (!selectedFloor) return null
@@ -415,7 +493,7 @@ export function SiteProgress({
               ref={searchRef}
               type="search"
               aria-label="Search activities"
-              placeholder="Search activities… (/)"
+              placeholder={phone ? 'Search activities' : 'Search activities… (/)'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -451,16 +529,18 @@ export function SiteProgress({
           )}
 
           <div className="nbc-toolbar-actions">
-            <button
-              type="button"
-              className="nbc-chip nbc-expand-editor"
-              aria-label={expanded ? 'Collapse table' : 'Expand table'}
-              aria-pressed={expanded}
-              onClick={() => setExpanded((v) => !v)}
-            >
-              {expanded ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
-              <span className="nbc-expand-label">{expanded ? 'Collapse' : 'Expand'}</span>
-            </button>
+            {!phone && (
+              <button
+                type="button"
+                className="nbc-chip nbc-expand-editor"
+                aria-label={expanded ? 'Collapse table' : 'Expand table'}
+                aria-pressed={expanded}
+                onClick={() => setExpanded((v) => !v)}
+              >
+                {expanded ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                <span className="nbc-expand-label">{expanded ? 'Collapse' : 'Expand'}</span>
+              </button>
+            )}
             <button
               type="button"
               className="ibtn"
@@ -568,192 +648,279 @@ export function SiteProgress({
         </div>
       )}
 
-      {/* Floor activities table (shares .nbc-wbs-scroll chrome with Project Progress) */}
-      <div className="nbc-wbs-scroll">
-        <table ref={tableRef} className="site-progress-table">
-          <thead>
-            <tr>
-              <th scope="col">Work Activities</th>
-              <th scope="col" data-num style={{ width: 112 }}>Last Week</th>
-              <th scope="col" data-num style={{ width: 112 }}>This Week</th>
-              <th scope="col" data-num style={{ width: mode === 'update' ? 156 : 164 }}>Accumulate</th>
-              <th scope="col" data-num style={{ width: 88 }}>Weight</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredCategories.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="site-empty-cell">
-                  <div className="site-empty-state">
-                    <p className="site-empty-title">{emptyTitle}</p>
-                    <p className="site-empty-desc">
-                      No activities match these filters on {selectedFloor.sheetName}.
-                    </p>
-                    {hasFilters && (
-                      <button type="button" className="site-empty-clear" onClick={clearFilters}>
-                        Clear filters
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ) : (
-              filteredCategories.map((cat) => {
-                const catOpen = !collapsed.has(cat.id)
-                return (
-                  <Fragment key={cat.id}>
-                    <tr data-kind="category" data-stage={cat.stage}>
-                      <td>
-                        <button
-                          type="button"
-                          className="site-cat-toggle"
-                          aria-expanded={catOpen}
-                          onClick={() => toggleGroup(cat.id)}
-                        >
-                          <ChevronDown size={14} aria-hidden="true" />
-                          <span className="site-cat-pill">{cat.name}</span>
-                          <span className="nbc-count">{cat.leafCount}</span>
-                          {cat.stage && !selectedFloor.stage && (
-                            <span className="site-stage-badge">
-                              Overall {Math.round(cat.weight * 100)}%
-                            </span>
-                          )}
-                        </button>
-                      </td>
-                      <td data-num data-prev>{cat.tbc && cat.prev === 0 ? 'TBC' : percent(cat.prev)}</td>
-                      <td data-num><DeltaPill value={cat.delta} /></td>
-                      <td data-num data-full={!cat.tbc && cat.curr >= 1 - 1e-9 ? 'true' : undefined}>
-                        {mode === 'view' ? (
-                          <AccumulateBar value={cat.tbc ? null : cat.curr} tbc={cat.tbc} blankText="TBC" />
-                        ) : (
-                          cat.tbc ? 'TBC' : percent(cat.curr)
-                        )}
-                      </td>
-                      <td data-num>{percent(cat.weight, 1)}</td>
-                    </tr>
+      {/* Floor activities: portrait drafting ledger on phones, 5-column table on desktop/tablet */}
+      {phone ? (
+        <div className="site-prog-m-list" aria-label={`${selectedFloor.sheetName} activities`}>
+          {filteredCategories.length === 0 ? (
+            <div className="site-prog-m-empty">
+              <p className="site-empty-title">{emptyTitle}</p>
+              <p className="site-empty-desc">
+                No activities match these filters on {selectedFloor.sheetName}.
+              </p>
+              {hasFilters && (
+                <button type="button" className="site-empty-clear" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              )}
+            </div>
+          ) : (
+            filteredCategories.map((cat) => {
+              const catOpen = !collapsed.has(cat.id)
+              const catPct = cat.tbc ? 'TBC' : percent(cat.curr)
+              const catDone = !cat.tbc && cat.curr >= 1 - 1e-9
+              return (
+                <section key={cat.id} className="site-prog-m-group" data-stage={cat.stage}>
+                  <button
+                    type="button"
+                    className="site-prog-m-cat-btn"
+                    aria-expanded={catOpen}
+                    onClick={() => toggleGroup(cat.id)}
+                  >
+                    <ChevronDown size={16} className="site-prog-m-chev" aria-hidden="true" />
+                    <span className="site-prog-m-cat-main">
+                      <span className="site-prog-m-cat-title">{cat.name}</span>
+                      <span className="site-prog-m-cat-sub">
+                        {cat.leafCount} {cat.leafCount === 1 ? 'activity' : 'activities'}
+                        {' · '}Weight {percent(cat.weight, 1)}
+                        {cat.stage && !selectedFloor.stage ? ` · Overall ${Math.round(cat.weight * 100)}%` : ''}
+                      </span>
+                    </span>
+                    <span className="site-prog-m-cat-end">
+                      <strong className="site-prog-m-cat-pct" data-done={catDone || undefined}>{catPct}</strong>
+                      <DeltaPill value={cat.delta} />
+                    </span>
+                  </button>
 
-                    {catOpen && cat.subgroups.map((sub) => {
-                      const subOpen = !collapsed.has(sub.id)
-                      return (
-                        <Fragment key={sub.id}>
-                          <tr data-kind="subgroup">
-                            <td className="site-sub-indent">
-                              <button
-                                type="button"
-                                className="site-cat-toggle"
-                                aria-expanded={subOpen}
-                                onClick={() => toggleGroup(sub.id)}
-                              >
-                                <ChevronDown size={13} aria-hidden="true" />
-                                <span className="site-cat-pill">{sub.name}</span>
-                                <span className="nbc-count">{sub.activities.length}</span>
-                              </button>
+                  {catOpen && (
+                    <div className="site-prog-m-body">
+                      {cat.subgroups.map((sub) => {
+                        const subOpen = !collapsed.has(sub.id)
+                        const subDone = sub.curr >= 1 - 1e-9
+                        return (
+                          <div key={sub.id} className="site-prog-m-sub">
+                            <button
+                              type="button"
+                              className="site-prog-m-sub-btn"
+                              aria-expanded={subOpen}
+                              onClick={() => toggleGroup(sub.id)}
+                            >
+                              <ChevronDown size={15} className="site-prog-m-chev" aria-hidden="true" />
+                              <span className="site-prog-m-sub-title">{sub.name}</span>
+                              <span className="site-prog-m-sub-count">{sub.activities.length}</span>
+                              <strong className="site-prog-m-sub-pct" data-done={subDone || undefined}>
+                                {percent(sub.curr)}
+                              </strong>
+                            </button>
+                            {subOpen && (
+                              <div className="site-prog-m-items">
+                                {sub.activities.map((a) => renderPhoneActivityCard(a, runningLeafIdx++, false))}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+
+                      {cat.activities.length > 0 && (
+                        <div className="site-prog-m-items">
+                          {cat.activities.map((a) =>
+                            renderPhoneActivityCard(a, runningLeafIdx++, cat.stage === 'design'),
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )
+            })
+          )}
+        </div>
+      ) : (
+        <div className="nbc-wbs-scroll">
+          <table ref={tableRef} className="site-progress-table">
+            <thead>
+              <tr>
+                <th scope="col">Work Activities</th>
+                <th scope="col" data-num style={{ width: 112 }}>Last Week</th>
+                <th scope="col" data-num style={{ width: 112 }}>This Week</th>
+                <th scope="col" data-num style={{ width: mode === 'update' ? 156 : 164 }}>Accumulate</th>
+                <th scope="col" data-num style={{ width: 88 }}>Weight</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredCategories.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="site-empty-cell">
+                    <div className="site-empty-state">
+                      <p className="site-empty-title">{emptyTitle}</p>
+                      <p className="site-empty-desc">
+                        No activities match these filters on {selectedFloor.sheetName}.
+                      </p>
+                      {hasFilters && (
+                        <button type="button" className="site-empty-clear" onClick={clearFilters}>
+                          Clear filters
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredCategories.map((cat) => {
+                  const catOpen = !collapsed.has(cat.id)
+                  return (
+                    <Fragment key={cat.id}>
+                      <tr data-kind="category" data-stage={cat.stage}>
+                        <td>
+                          <button
+                            type="button"
+                            className="site-cat-toggle"
+                            aria-expanded={catOpen}
+                            onClick={() => toggleGroup(cat.id)}
+                          >
+                            <ChevronDown size={14} aria-hidden="true" />
+                            <span className="site-cat-pill">{cat.name}</span>
+                            <span className="nbc-count">{cat.leafCount}</span>
+                            {cat.stage && !selectedFloor.stage && (
+                              <span className="site-stage-badge">
+                                Overall {Math.round(cat.weight * 100)}%
+                              </span>
+                            )}
+                          </button>
+                        </td>
+                        <td data-num data-prev>{cat.tbc && cat.prev === 0 ? 'TBC' : percent(cat.prev)}</td>
+                        <td data-num><DeltaPill value={cat.delta} /></td>
+                        <td data-num data-full={!cat.tbc && cat.curr >= 1 - 1e-9 ? 'true' : undefined}>
+                          {mode === 'view' ? (
+                            <AccumulateBar value={cat.tbc ? null : cat.curr} tbc={cat.tbc} blankText="TBC" />
+                          ) : (
+                            cat.tbc ? 'TBC' : percent(cat.curr)
+                          )}
+                        </td>
+                        <td data-num>{percent(cat.weight, 1)}</td>
+                      </tr>
+
+                      {catOpen && cat.subgroups.map((sub) => {
+                        const subOpen = !collapsed.has(sub.id)
+                        return (
+                          <Fragment key={sub.id}>
+                            <tr data-kind="subgroup">
+                              <td className="site-sub-indent">
+                                <button
+                                  type="button"
+                                  className="site-cat-toggle"
+                                  aria-expanded={subOpen}
+                                  onClick={() => toggleGroup(sub.id)}
+                                >
+                                  <ChevronDown size={13} aria-hidden="true" />
+                                  <span className="site-cat-pill">{sub.name}</span>
+                                  <span className="nbc-count">{sub.activities.length}</span>
+                                </button>
+                              </td>
+                              <td data-num data-prev>{percent(sub.prev)}</td>
+                              <td data-num><DeltaPill value={sub.delta} /></td>
+                              <td data-num data-full={sub.curr >= 1 - 1e-9 ? 'true' : undefined}>
+                                {mode === 'view' ? (
+                                  <AccumulateBar value={sub.curr} />
+                                ) : (
+                                  percent(sub.curr)
+                                )}
+                              </td>
+                              <td data-num className="muted">—</td>
+                            </tr>
+
+                            {subOpen && sub.activities.map((a) => {
+                              const idx = runningLeafIdx++
+                              const changed = Math.abs(a.delta) > 1e-6
+                                                          return (
+                                <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
+                                  <td className="site-leaf-indent-2">
+                                    <span className="site-leaf-cell">{a.name}</span>
+                                  </td>
+                                  <td data-num data-prev>
+                                    {a.prev === null ? '—' : percent(a.prev)}
+                                  </td>
+                                  <td data-num><DeltaPill value={a.delta} /></td>
+                                  <td className="site-pct-cell" data-num>
+                                    {mode === 'update' ? (
+                                      isEditing ? (
+                                        <PercentInput
+                                          activity={a}
+                                          rowIndex={idx}
+                                          onCommit={handleCommit}
+                                          onNavigate={focusIndex}
+                                        />
+                                      ) : (
+                                        <span
+                                          className="site-pct-value"
+                                          data-done={a.curr !== null && a.curr >= 1 - 1e-9 ? 'true' : undefined}
+                                        >
+                                          {a.curr === null ? '—' : percent(a.curr)}
+                                        </span>
+                                      )
+                                    ) : (
+                                      <AccumulateBar value={a.curr} blankText="—" />
+                                    )}
+                                    {changed && (
+                                      <ChangedDot previous={a.prev === null ? 'Blank' : percent(a.prev)} />
+                                    )}
+                                  </td>
+                                  <td data-num className="muted">—</td>
+                                </tr>
+                              )
+                            })}
+                          </Fragment>
+                        )
+                      })}
+
+                      {catOpen && cat.activities.map((a) => {
+                        const idx = runningLeafIdx++
+                        const changed = Math.abs(a.delta) > 1e-6
+                        const allowBlank = cat.stage === 'design'
+                                              return (
+                          <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
+                            <td className="site-leaf-indent">
+                              <span className="site-leaf-cell">{a.name}</span>
                             </td>
-                            <td data-num data-prev>{percent(sub.prev)}</td>
-                            <td data-num><DeltaPill value={sub.delta} /></td>
-                            <td data-num data-full={sub.curr >= 1 - 1e-9 ? 'true' : undefined}>
-                              {mode === 'view' ? (
-                                <AccumulateBar value={sub.curr} />
+                            <td data-num data-prev>
+                              {a.prev === null ? 'TBC' : percent(a.prev)}
+                            </td>
+                            <td data-num><DeltaPill value={a.delta} /></td>
+                            <td className="site-pct-cell" data-num>
+                              {mode === 'update' ? (
+                                isEditing ? (
+                                  <PercentInput
+                                    activity={a}
+                                    allowBlank={allowBlank}
+                                    rowIndex={idx}
+                                    onCommit={handleCommit}
+                                    onNavigate={focusIndex}
+                                  />
+                                ) : (
+                                  <span
+                                    className="site-pct-value"
+                                    data-done={a.curr !== null && a.curr >= 1 - 1e-9 ? 'true' : undefined}
+                                  >
+                                    {a.curr === null ? (allowBlank ? 'TBC' : '—') : percent(a.curr)}
+                                  </span>
+                                )
                               ) : (
-                                percent(sub.curr)
+                                <AccumulateBar value={a.curr} blankText="TBC" />
+                              )}
+                              {changed && (
+                                <ChangedDot previous={a.prev === null ? 'TBC' : percent(a.prev)} />
                               )}
                             </td>
                             <td data-num className="muted">—</td>
                           </tr>
-
-                          {subOpen && sub.activities.map((a) => {
-                            const idx = runningLeafIdx++
-                            const changed = Math.abs(a.delta) > 1e-6
-                                                        return (
-                              <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
-                                <td className="site-leaf-indent-2">
-                                  <span className="site-leaf-cell">{a.name}</span>
-                                </td>
-                                <td data-num data-prev>
-                                  {a.prev === null ? '—' : percent(a.prev)}
-                                </td>
-                                <td data-num><DeltaPill value={a.delta} /></td>
-                                <td className="site-pct-cell" data-num>
-                                  {mode === 'update' ? (
-                                    isEditing ? (
-                                      <PercentInput
-                                        activity={a}
-                                        rowIndex={idx}
-                                        onCommit={handleCommit}
-                                        onNavigate={focusIndex}
-                                      />
-                                    ) : (
-                                      <span
-                                        className="site-pct-value"
-                                        data-done={a.curr !== null && a.curr >= 1 - 1e-9 ? 'true' : undefined}
-                                      >
-                                        {a.curr === null ? '—' : percent(a.curr)}
-                                      </span>
-                                    )
-                                  ) : (
-                                    <AccumulateBar value={a.curr} blankText="—" />
-                                  )}
-                                  {changed && (
-                                    <ChangedDot previous={a.prev === null ? 'Blank' : percent(a.prev)} />
-                                  )}
-                                </td>
-                                <td data-num className="muted">—</td>
-                              </tr>
-                            )
-                          })}
-                        </Fragment>
-                      )
-                    })}
-
-                    {catOpen && cat.activities.map((a) => {
-                      const idx = runningLeafIdx++
-                      const changed = Math.abs(a.delta) > 1e-6
-                      const allowBlank = cat.stage === 'design'
-                                            return (
-                        <tr key={a.id} data-kind="leaf" data-changed={changed || undefined}>
-                          <td className="site-leaf-indent">
-                            <span className="site-leaf-cell">{a.name}</span>
-                          </td>
-                          <td data-num data-prev>
-                            {a.prev === null ? 'TBC' : percent(a.prev)}
-                          </td>
-                          <td data-num><DeltaPill value={a.delta} /></td>
-                          <td className="site-pct-cell" data-num>
-                            {mode === 'update' ? (
-                              isEditing ? (
-                                <PercentInput
-                                  activity={a}
-                                  allowBlank={allowBlank}
-                                  rowIndex={idx}
-                                  onCommit={handleCommit}
-                                  onNavigate={focusIndex}
-                                />
-                              ) : (
-                                <span
-                                  className="site-pct-value"
-                                  data-done={a.curr !== null && a.curr >= 1 - 1e-9 ? 'true' : undefined}
-                                >
-                                  {a.curr === null ? (allowBlank ? 'TBC' : '—') : percent(a.curr)}
-                                </span>
-                              )
-                            ) : (
-                              <AccumulateBar value={a.curr} blankText="TBC" />
-                            )}
-                            {changed && (
-                              <ChangedDot previous={a.prev === null ? 'TBC' : percent(a.prev)} />
-                            )}
-                          </td>
-                          <td data-num className="muted">—</td>
-                        </tr>
-                      )
-                    })}
-                  </Fragment>
-                )
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                        )
+                      })}
+                    </Fragment>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Footer count + legend (matches NBC Project Progress .nbc-key-bar) */}
       <div className="nbc-key-bar">

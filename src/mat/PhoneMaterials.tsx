@@ -136,10 +136,12 @@ function PhotoTile({
   return (
     <div className="ph-mat-photo-tile">
       <button type="button" className="ph-mat-photo-open" aria-label={`View ${alt}`} onClick={() => onOpen(srcRef, alt)}>
-        {src ? <img loading="lazy" decoding="async" width={72} height={72} src={src} alt={alt} /> : null}
+        {src ? <img loading="lazy" decoding="async" width={96} height={96} src={src} alt={alt} /> : null}
       </button>
       <button type="button" className="ph-mat-photo-remove" aria-label={`Remove ${alt}`} onClick={onRemove}>
-        <X size={13} aria-hidden="true" />
+        <span className="ph-mat-photo-remove-badge" aria-hidden="true">
+          <X size={14} strokeWidth={2.2} />
+        </span>
       </button>
       {isLocalMatRef(srcRef) && <span className="ph-mat-photo-pending">Queued</span>}
     </div>
@@ -151,13 +153,29 @@ function PhotoViewer({ picture, onClose }: { picture: { ref: string; alt: string
   return (
     <Dialog.Root open={!!picture} onOpenChange={(open) => { if (!open) onClose() }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="mat-scrim" />
-        <Dialog.Content className="mat-picture-dialog" aria-describedby={undefined}>
+        <Dialog.Overlay className="ph-mat-lightbox-scrim" />
+        <Dialog.Content
+          className="ph-mat-lightbox"
+          aria-describedby={undefined}
+          onClick={(e) => {
+            if (
+              e.target === e.currentTarget ||
+              (e.target instanceof HTMLElement && e.target.classList.contains('ph-mat-lightbox-stage'))
+            ) {
+              onClose()
+            }
+          }}
+        >
           <Dialog.Title className="sr-only">{picture?.alt ?? 'Material photo'}</Dialog.Title>
-          <Dialog.Close className="mat-picture-close" aria-label="Close photo">
-            <X size={18} aria-hidden="true" />
+          <Dialog.Close className="ph-mat-lightbox-close" aria-label="Close photo">
+            <X size={20} strokeWidth={2.2} aria-hidden="true" />
           </Dialog.Close>
-          {src && <img src={src} alt={picture?.alt ?? ''} />}
+          <div className="ph-mat-lightbox-stage">
+            {src && <img className="ph-mat-lightbox-img" src={src} alt={picture?.alt ?? ''} />}
+          </div>
+          {picture?.alt && (
+            <p className="ph-mat-lightbox-caption">{picture.alt}</p>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -312,11 +330,25 @@ function MaterialDetailSheet({
       : []),
   ]
 
+  const onsiteDirty = onsiteDraft.trim() !== String(qty.onsite)
+  const noteDirty = noteDraft.trim() !== savedNote.trim()
+
   return (
-    <BottomSheet open title={code} onOpenChange={(open) => { if (!open) onClose() }}>
+    <BottomSheet open initial="large" title={code} onOpenChange={(open) => { if (!open) onClose() }}>
       <div className="ph-mat-detail">
         <div className="ph-mat-detail-head">
-          <p className="ph-mat-detail-code">{code}</p>
+          <div className="ph-mat-detail-head-row">
+            <span className="ph-mat-code">{code}</span>
+            <span className="ph-mat-save-pill" data-tone={saving ? 'info' : !online ? 'warn' : (onsiteDirty || noteDirty) ? 'warn' : 'ok'}>
+              {saving
+                ? 'Saving…'
+                : !online
+                  ? 'Offline · saves on device'
+                  : (onsiteDirty || noteDirty)
+                    ? 'Unsaved changes'
+                    : 'Up to date'}
+            </span>
+          </div>
           {description && <p className="ph-mat-detail-desc">{description}</p>}
           {sectionPath && <p className="ph-mat-detail-path">{sectionPath}</p>}
         </div>
@@ -377,7 +409,12 @@ function MaterialDetailSheet({
 
             {(qty.total > 0 || qty.onsite > 0) && (
               <label className="ph-mat-field">
-                <span>On site quantity</span>
+                <span className="ph-mat-field-label">
+                  <span>On site quantity</span>
+                  <span className="ph-mat-field-state" data-tone={onsiteDirty ? 'warn' : 'ok'}>
+                    {onsiteDirty ? 'Unsaved' : 'Saved'}
+                  </span>
+                </span>
                 <div className="ph-mat-qty-row">
                   <input
                     type="number"
@@ -391,8 +428,8 @@ function MaterialDetailSheet({
                   {qty.unit && <span className="ph-mat-qty-unit">/ {QTY.format(qty.total)} {qty.unit}</span>}
                   <button
                     type="button"
-                    className="btn-secondary"
-                    disabled={saving || onsiteDraft.trim() === String(qty.onsite)}
+                    className="btn-secondary ph-mat-action-btn"
+                    disabled={saving || !onsiteDirty}
                     onClick={() => void handleOnsiteSave()}
                   >
                     Save
@@ -470,20 +507,26 @@ function MaterialDetailSheet({
             <button type="button" aria-pressed={noteTeam === 'pm'} onClick={() => setNoteTeam('pm')}>PM team</button>
             <button type="button" aria-pressed={noteTeam === 'purchase'} onClick={() => setNoteTeam('purchase')}>Procurement</button>
           </div>
-          <label className="ph-mat-field">
-            <span>This week ({weekWindow(week)})</span>
+          <div className="ph-mat-field">
+            <label className="ph-mat-field-label" htmlFor="ph-mat-note-input">
+              <span>This week ({weekWindow(week)})</span>
+              <span className="ph-mat-field-state" data-tone={noteDirty ? 'warn' : 'ok'}>
+                {noteDirty ? 'Unsaved draft' : 'Saved'}
+              </span>
+            </label>
             <textarea
+              id="ph-mat-note-input"
               rows={3}
               maxLength={2000}
               placeholder={`Add ${noteTeam === 'pm' ? 'PM' : 'procurement'} note…`}
               value={noteDraft}
               onChange={(e) => setNoteDrafts((old) => ({ ...old, [noteTeam]: e.target.value }))}
             />
-          </label>
+          </div>
           <button
             type="button"
-            className="btn-accent"
-            disabled={saving || noteDraft.trim() === savedNote.trim()}
+            className="btn-accent ph-mat-action-btn"
+            disabled={saving || !noteDirty}
             onClick={() => void handleSaveNote()}
           >
             Save note
@@ -684,23 +727,25 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
       {error && <p className="mat-error" role="alert">Could not refresh. {error}</p>}
 
       <div className="ph-mat-bar">
-        <div className="ph-mat-chips" role="group" aria-label="Quick filters">
-          <button type="button" className="ph-mat-chip" aria-pressed={quick === 'all'} onClick={() => setQuick('all')}>
-            All {COUNT.format(counts.all)}
-          </button>
-          <button type="button" className="ph-mat-chip" data-tone="bad" aria-pressed={quick === 'late'} onClick={() => setQuick((v) => v === 'late' ? 'all' : 'late')}>
-            Late {COUNT.format(counts.late)}
-          </button>
-          <button type="button" className="ph-mat-chip" aria-pressed={quick === 'review'} onClick={() => setQuick((v) => v === 'review' ? 'all' : 'review')}>
-            Review {COUNT.format(counts.review)}
-          </button>
-          <button type="button" className="ph-mat-chip" aria-pressed={quick === 'changed'} onClick={() => setQuick((v) => v === 'changed' ? 'all' : 'changed')}>
-            Changed {COUNT.format(counts.changed)}
-          </button>
+        <div className="ph-mat-chips-wrap">
+          <div className="ph-mat-chips" role="group" aria-label="Quick filters">
+            <button type="button" className="ph-mat-chip" aria-pressed={quick === 'all'} onClick={() => setQuick('all')}>
+              All {COUNT.format(counts.all)}
+            </button>
+            <button type="button" className="ph-mat-chip" data-tone="bad" aria-pressed={quick === 'late'} onClick={() => setQuick((v) => v === 'late' ? 'all' : 'late')}>
+              Late {COUNT.format(counts.late)}
+            </button>
+            <button type="button" className="ph-mat-chip" aria-pressed={quick === 'review'} onClick={() => setQuick((v) => v === 'review' ? 'all' : 'review')}>
+              Review {COUNT.format(counts.review)}
+            </button>
+            <button type="button" className="ph-mat-chip" aria-pressed={quick === 'changed'} onClick={() => setQuick((v) => v === 'changed' ? 'all' : 'changed')}>
+              Changed {COUNT.format(counts.changed)}
+            </button>
+          </div>
         </div>
         <button
           type="button"
-          className="nbc-chip ph-filter-btn"
+          className="nbc-chip ph-filter-btn ph-mat-filter-btn"
           aria-expanded={filterOpen}
           onClick={() => setFilterOpen(true)}
         >
@@ -743,7 +788,9 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
                   const stage = stageOf(item)
                   const next = nextOf(item, today)
                   const imgs = [...effectiveImages(item, 'image'), ...effectiveImages(item, 'sample')]
+                  const qty = qtyOf(item)
                   const qtyText = formatQty(item)
+                  const qtyRatio = qty.total > 0 ? Math.min(1, Math.max(0, qty.onsite / qty.total)) : 0
                   const late = next.diff !== null && next.diff < 0
                   const soon = next.diff !== null && next.diff >= 0 && next.diff <= 14
                   return (
@@ -771,11 +818,20 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
                             <span className="ph-mat-pill" data-tone={stageTone(stage)}>
                               {proc === 'none' ? STAGE[sub].label : stageLabel(proc)}
                             </span>
-                            {qtyText && <span>{qtyText}</span>}
-                            {imgs.length > 0 && <span>{imgs.length} {imgs.length === 1 ? 'photo' : 'photos'}</span>}
+                            {qtyText && <span className="ph-mat-qty-text">{qtyText}</span>}
+                            {imgs.length > 0 && <span className="ph-mat-photo-count">{imgs.length} {imgs.length === 1 ? 'photo' : 'photos'}</span>}
                           </span>
+                          {qty.total > 0 && (
+                            <span className="ph-mat-progress" aria-hidden="true">
+                              <span
+                                className="ph-mat-progress-fill"
+                                data-complete={qtyRatio >= 1 ? 'true' : undefined}
+                                style={{ transform: `scaleX(${qtyRatio.toFixed(4)})` }}
+                              />
+                            </span>
+                          )}
                         </span>
-                        <ChevronRight size={18} strokeWidth={1.75} className="muted" aria-hidden="true" />
+                        <ChevronRight size={18} strokeWidth={1.75} className="ph-mat-chev" aria-hidden="true" />
                       </button>
                     </li>
                   )
