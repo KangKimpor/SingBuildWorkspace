@@ -156,7 +156,7 @@ test('an item shows last week as text and this week in a click-to-edit cell, and
   expect(fetchPackage).toHaveBeenCalledWith('bp03', null, null)
   const last = screen.getByText('Waiting for supplier quote')
   expect(last.closest('textarea, input')).toBeNull()
-  expect(cellButton('XX-01 PM Remarks This week')).toHaveTextContent('Quote received')
+  expect(cellButton('XX-01 PM Notes This week')).toHaveTextContent('Quote received')
   expect(cellButton('XX-01 Procurement This week remark')).toHaveTextContent('')
   expect(screen.getByText('Budget checked')).toBeInTheDocument()
   expect(screen.getByText('Lead time 3 weeks')).toBeInTheDocument()
@@ -189,12 +189,12 @@ test('BP02 has no MEP sheet, so its picker holds ID Material alone, as on the ot
 
 test('typing a remark and leaving the field saves it for that team', async () => {
   await openList()
-  const remark = activate('XX-01 PM Remarks This week')
+  const remark = activate('XX-01 PM Notes This week')
   fireEvent.change(remark, { target: { value: 'Quote approved' } })
   fireEvent.blur(remark)
   await waitFor(() => expect(saveRemark).toHaveBeenCalled())
   expect(saveRemark).toHaveBeenCalledExactlyOnceWith('x1', 'pm', 'Quote approved')
-  expect(cellButton('XX-01 PM Remarks This week')).toHaveTextContent('Quote approved')
+  expect(cellButton('XX-01 PM Notes This week')).toHaveTextContent('Quote approved')
 })
 
 const pctCell = (name: string) => cellButton(name)
@@ -507,12 +507,29 @@ test('the Summary tab is removed and ?s=summary falls back to ID Material', asyn
 
 test('the Procurement group carries three remark weeks, ending in the editable This week remark column', async () => {
   await openList()
-  expect(screen.getByRole('columnheader', { name: '2 weeks ago remark' })).toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: 'Earlier remark' })).toBeInTheDocument()
   expect(screen.getByRole('columnheader', { name: 'Last week remark' })).toBeInTheDocument()
   const headers = screen.getAllByRole('columnheader').map((el) => el.textContent)
-  expect(headers.indexOf('Procurement')).toBeLessThan(headers.indexOf('PM Remarks'))
-  expect(headers.indexOf('2 weeks ago remark')).toBeLessThan(headers.indexOf('Last week remark'))
+  expect(headers.indexOf('Procurement')).toBeLessThan(headers.indexOf('PM Notes'))
+  expect(headers.indexOf('Earlier remark')).toBeLessThan(headers.indexOf('Last week remark'))
   expect(headers.indexOf('Last week remark')).toBeLessThan(headers.indexOf('This week remark'))
+})
+
+test('the Sheet carries a PM note from three weeks ago into Previous with its week tag', async () => {
+  vi.mocked(fetchPackage).mockResolvedValue({
+    ...load(),
+    remarks: [{ itemId: 'x1', team: 'pm', weekStart: '2026-10-25', body: 'Older PM guidance' }],
+  })
+  await openList()
+  expect(screen.getByRole('columnheader', { name: 'PM Notes' })).toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: 'Previous' })).toBeInTheDocument()
+  const clamp = screen.getByText(/Older PM guidance/).closest('.mat-clamp')!
+  expect(clamp.closest('td')).toHaveClass('mat-last')
+  // The carried note shows its start date beside the text and the full window in its tooltip.
+  expect(clamp.querySelector('.mat-wk-tag')).toHaveTextContent('25 Oct ·')
+  expect(clamp).toHaveAttribute('title', '25 – 31 Oct\nOlder PM guidance')
+  // The editable This week cell is separate and stays empty here.
+  expect(cellButton('XX-01 PM Notes This week')).toHaveTextContent('')
 })
 
 test('Material Submission, Sample Submission, Procurement, and Quantity Unit are editable, with a Status selector', async () => {
@@ -569,7 +586,7 @@ test('column view pills filter column groups while keeping No, Code, Description
   fireEvent.click(within(colsGroup).getByRole('button', { name: 'Submission' }))
   expect(screen.getByRole('columnheader', { name: 'Material Submission' })).toBeInTheDocument()
   expect(screen.queryByRole('columnheader', { name: 'Procurement' })).toBeNull()
-  expect(screen.queryByRole('columnheader', { name: 'PM Remarks' })).toBeNull()
+  expect(screen.queryByRole('columnheader', { name: 'PM Notes' })).toBeNull()
   expect(screen.getByText('Sample panel XX-01')).toBeInTheDocument()
 
   fireEvent.click(within(colsGroup).getByRole('button', { name: 'Procurement' }))
@@ -577,7 +594,7 @@ test('column view pills filter column groups while keeping No, Code, Description
   expect(screen.queryByRole('columnheader', { name: 'Material Submission' })).toBeNull()
 
   fireEvent.click(within(colsGroup).getByRole('button', { name: 'Remarks & %' }))
-  expect(screen.getByRole('columnheader', { name: 'PM Remarks' })).toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: 'PM Notes' })).toBeInTheDocument()
   expect(screen.getByRole('columnheader', { name: 'Percentage' })).toBeInTheDocument()
   expect(screen.queryByRole('columnheader', { name: 'Procurement' })).toBeNull()
 

@@ -280,6 +280,12 @@
 .mi-kc-ph img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .mi-kc-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mi-kc-tx .mi-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+/* Board card notes: each team's latest note, compact, two lines at most, muted when older than this week. */
+.mi-kc-notes { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding-top: 7px; border-top: 0.5px solid var(--mi-sep, rgb(60 60 67 / 0.12)); }
+.mi-kc-note { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 12px; line-height: 15px; }
+.mi-kc-note-k { flex: none; font-size: 10px; font-weight: 650; letter-spacing: 0.02em; text-transform: uppercase; color: var(--mi-ink-3); }
+.mi-kc-note-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; color: #000; white-space: pre-line; overflow-wrap: anywhere; }
+.mi-kc-note[data-old] .mi-kc-note-t { color: var(--mi-ink-3); }
 .mi-ghost { position: fixed; left: 0; top: 0; z-index: 50; margin: 0; pointer-events: none; cursor: grabbing; rotate: 1.5deg; scale: 1.03; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 18px 40px rgb(0 0 0 / 0.2), 0 4px 10px rgb(0 0 0 / 0.08); content-visibility: visible; }
 
 /* Popover: a translucent material that grows from its trigger. */

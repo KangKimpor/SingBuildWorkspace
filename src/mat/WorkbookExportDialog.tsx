@@ -82,10 +82,11 @@ export function WorkbookExportDialog({ pkg, state, onDone, onClose }: {
       const missing = result.notFound.length
       const tail = [
         missing ? `${missing} ${missing === 1 ? 'material is' : 'materials are'} not in this workbook.` : '',
+        result.added ? `${result.added} new ${result.added === 1 ? 'material' : 'materials'} added as ${result.added === 1 ? 'a row' : 'rows'}.` : '',
         result.photos ? 'Photos stay in the app.' : '',
       ].filter(Boolean).join(' ')
       const detail = missing ? result.notFound : undefined
-      if (!result.cells) {
+      if (!result.cells && !result.added) {
         onDone({ text: `The workbook already has every change from the app. ${tail}`.trim(), tone: 'success', detail })
         onClose()
         return

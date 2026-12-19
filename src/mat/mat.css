@@ -207,6 +207,7 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 /* Long text stops at three lines; the whole text is in the title. */
 .mat-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .mat-last { color: var(--pp-ink-2); font-size: 12.5px; }
+.mat-last .mat-wk-tag { margin-inline-end: 2px; color: var(--pp-ink-muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
 
 /* Section bands and the sheet-average row: Level 0 sections and Sheet average use soft #f5f5f7 (40px); nested sections use white semibold (36px). */
 .mat-table tr.mat-section > :is(td, th) { background-color: var(--pp-l2); border-top: 1px solid var(--pp-line); }

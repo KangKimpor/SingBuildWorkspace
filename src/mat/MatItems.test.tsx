@@ -727,6 +727,22 @@ test('a Board card shows the material photo', async () => {
   expect(within(card).getByText('2')).toBeInTheDocument()
 })
 
+test('a Board card shows each team’s latest note, muted when older than this week', async () => {
+  open('/admin?v=board')
+  const card = await screen.findByRole('button', { name: 'Sample panel XX-01. Open details' })
+  const pm = within(card).getByText('Quote received').closest<HTMLElement>('.mi-kc-note')!
+  expect(within(pm).getByText('PM')).toBeInTheDocument()
+  expect(pm).not.toHaveAttribute('data-old')
+  expect(within(card).queryByText('Waiting for supplier quote')).toBeNull()
+  const purchase = within(card).getByText('Lead time 3 weeks').closest<HTMLElement>('.mi-kc-note')!
+  expect(within(purchase).getByText('Purchase')).toBeInTheDocument()
+  expect(purchase).toHaveAttribute('data-old', 'true')
+  expect(purchase).toHaveAttribute('title', expect.stringMatching(/^Last week · 8 – 14 Nov\nLead time 3 weeks$/))
+  // A material with no notes shows no note rows.
+  const other = await screen.findByRole('button', { name: 'Sample panel XX-02. Open details' })
+  expect(other.querySelector('.mi-kc-notes')).toBeNull()
+})
+
 test('an entry whose change is no longer in place has nothing to undo', async () => {
   // x1 has no overrides: the logged status change was already put back.
   vi.mocked(fetchPackage).mockResolvedValue({

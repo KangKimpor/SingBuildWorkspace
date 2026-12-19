@@ -18,6 +18,7 @@ import {
 import { useMatImageSrc } from './images'
 import { DateTextCell, NumberCell, RemarkCell, StatusCell, TextCell } from './MatCells'
 import type { CellFailure, CellMove, OnCell, OnRemark } from './MatCells'
+import { shortDate, weekWithWindow } from './MatItems'
 import type { MatPicture } from './MatSourcePanel'
 import { isSheetOverride, sheetValues } from './stage'
 import { remarkKey } from './store'
@@ -59,13 +60,13 @@ const cell = (key: CellKey, label: string, group: string, view: ViewTag): Column
 const remark = (team: Team, week: RemarkWeek, group: string): Column =>
   ({ type: 'remark', key: `${team}-${week}`, team, week, group, view: group === PROC ? 'procurement' : 'remarks',
     label: group === PROC
-      // D-73: each Procurement remark column says which week it holds.
-      ? week === 'now' ? 'This week remark' : week === 'last' ? 'Last week remark' : '2 weeks ago remark'
-      : week === 'now' ? 'This week' : 'Last week',
+      // D-73: each Procurement remark column says which week it holds; Earlier remark carries the newest note before last week.
+      ? week === 'now' ? 'This week remark' : week === 'last' ? 'Last week remark' : 'Earlier remark'
+      : week === 'now' ? 'This week' : 'Previous',
     width: week === 'now' ? REMARK : REMARK_HISTORY })
 
 const MS = 'Material Submission', SS = 'Sample Submission', PROC = 'Procurement', QTY = 'Quantity', PCT = 'Percentage'
-const PM = 'PM Remarks'
+const PM = 'PM Notes'
 /** The workbook's columns, left to right. The first three stay frozen while scrolling sideways. */
 const COLUMNS: Column[] = [
   col('no', 'No', 84, undefined, { source: true }),
@@ -510,7 +511,13 @@ const ItemRow = memo(function ItemRow({
       const body = remarks[`${c.team}-${c.week}`] ?? ''
       const label = `${code} ${c.group} ${c.label}`
       if (c.week !== 'now') {
-        return <td key={c.key} className="mat-last"><div className="mat-clamp" title={body || undefined}>{body}</div></td>
+        const notedWeek = remarks[`${c.team}-${c.week}-week`]
+        const nominal = c.week === 'before' ? addDays(week, -14) : addDays(week, -7)
+        const older = !!notedWeek && notedWeek < nominal
+        const title = older ? `${weekWithWindow(notedWeek, week)}\n${body}` : body || undefined
+        return <td key={c.key} className="mat-last"><div className="mat-clamp" title={title}>
+          {older && <span className="mat-wk-tag">{shortDate(notedWeek)} · </span>}{body}
+        </div></td>
       }
       if (isActive) {
         return <td key={c.key} className="mat-edit" data-active="true">
@@ -542,8 +549,9 @@ const ItemRow = memo(function ItemRow({
   && a.onActivate === b.onActivate && a.onCloseCell === b.onCloseCell && a.onFailCell === b.onFailCell
   && a.onClearFailCell === b.onClearFailCell && a.onRecordRedo === b.onRecordRedo && a.onClearRedo === b.onClearRedo && a.onTabCell === b.onTabCell
   && a.remarks['pm-before'] === b.remarks['pm-before'] && a.remarks['pm-last'] === b.remarks['pm-last'] && a.remarks['pm-now'] === b.remarks['pm-now']
+  && a.remarks['pm-last-week'] === b.remarks['pm-last-week']
   && a.remarks['purchase-before'] === b.remarks['purchase-before'] && a.remarks['purchase-last'] === b.remarks['purchase-last']
-  && a.remarks['purchase-now'] === b.remarks['purchase-now'])
+  && a.remarks['purchase-now'] === b.remarks['purchase-now'] && a.remarks['purchase-before-week'] === b.remarks['purchase-before-week'])
 
 /** One step of the frozen section trail. */
 interface Crumb { id: string; label: string; no: string; name: string; level: number; index: number }
@@ -664,6 +672,29 @@ export const MatTable = memo(function MatTable({
   const toggle = controlledToggle ?? localToggle
   const openPicture = controlledPicture ?? setLocalPicture
   const viewConfig = useMemo(() => buildViewConfig(view, omit), [view, omit])
+  // One index per remarks object: itemId -> team -> non-empty notes newest first. Carried columns use this instead of scanning.
+  const notesByItem = useMemo(() => {
+    const out = new Map<string, Partial<Record<Team, { week: string; body: string }[]>>>()
+    for (const [key, body] of Object.entries(remarks)) {
+      if (!body.trim()) continue
+      const first = key.indexOf(':'), lastColon = key.lastIndexOf(':')
+      if (first <= 0 || lastColon <= first) continue
+      const team = key.slice(first + 1, lastColon)
+      if (team !== 'pm' && team !== 'purchase') continue
+      const id = key.slice(0, first), wk = key.slice(lastColon + 1)
+      let entry = out.get(id)
+      if (!entry) { entry = {}; out.set(id, entry) }
+      let list = entry[team]
+      if (!list) { list = []; entry[team] = list }
+      list.push({ week: wk, body })
+    }
+    for (const entry of out.values()) {
+      for (const team of ['pm', 'purchase'] as const) entry[team]?.sort((a, b) => b.week.localeCompare(a.week))
+    }
+    return out
+  }, [remarks])
+  const carriedNote = (id: string, team: Team, beforeWeek: string) =>
+    notesByItem.get(id)?.[team]?.find((n) => n.week < beforeWeek)
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollLeft = 0
@@ -956,7 +987,6 @@ export const MatTable = memo(function MatTable({
   }, [])
 
   const last = addDays(week, -7)
-  const before = addDays(week, -14)
   const remarkOf = (id: string, team: Team, wk: string) => remarks[remarkKey(id, team, wk)] ?? ''
 
   const headRef = useRef<HTMLTableSectionElement>(null)
@@ -1097,8 +1127,12 @@ export const MatTable = memo(function MatTable({
                 onActivate={onActivate} onCloseCell={onCloseCell} onFailCell={onFailCell} onClearFailCell={onClearFailCell}
                 onRecordRedo={onRecordRedo} onClearRedo={onClearRedo} onTabCell={onTabCell}
                 remarks={{
-                  'pm-before': remarkOf(row.id, 'pm', before), 'pm-last': remarkOf(row.id, 'pm', last), 'pm-now': remarkOf(row.id, 'pm', week),
-                  'purchase-before': remarkOf(row.id, 'purchase', before), 'purchase-last': remarkOf(row.id, 'purchase', last),
+                  'pm-before': '', 'pm-last': carriedNote(row.id, 'pm', week)?.body ?? '',
+                  'pm-last-week': carriedNote(row.id, 'pm', week)?.week ?? '',
+                  'pm-now': remarkOf(row.id, 'pm', week),
+                  'purchase-before': carriedNote(row.id, 'purchase', last)?.body ?? '',
+                  'purchase-before-week': carriedNote(row.id, 'purchase', last)?.week ?? '',
+                  'purchase-last': remarkOf(row.id, 'purchase', last),
                   'purchase-now': remarkOf(row.id, 'purchase', week),
                 }}/>)}
           {padBottom > 0 && <tr className="mat-spacer" aria-hidden="true"><td aria-hidden="true" colSpan={viewConfig.columns.length} style={{ height: padBottom }}/></tr>}

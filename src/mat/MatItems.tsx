@@ -58,7 +58,7 @@ const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month:
 const SHORT_DATE_CACHE = new Map<string, string>()
 const FULL_DATE_CACHE = new Map<string, string>()
 const asDate = (iso: string) => new Date(`${iso}T00:00:00`)
-function shortDate(iso: string | null): string {
+export function shortDate(iso: string | null): string {
   if (!iso) return '—'
   let hit = SHORT_DATE_CACHE.get(iso)
   if (hit === undefined) { hit = DAY_MONTH.format(asDate(iso)); SHORT_DATE_CACHE.set(iso, hit) }
@@ -95,7 +95,7 @@ const weekRelative = (week: string, current: string, lastWeek = lastWeekOf(curre
 const weekName = (week: string, current: string, lastWeek = lastWeekOf(current)) =>
   weekRelative(week, current, lastWeek) ?? weekWindow(week)
 /** "Last week · 8 – 14 Nov" or "22 – 28 Nov": the week's name with its window beside it. */
-const weekWithWindow = (week: string, current: string, lastWeek = lastWeekOf(current)) => {
+export const weekWithWindow = (week: string, current: string, lastWeek = lastWeekOf(current)) => {
   const rel = weekRelative(week, current, lastWeek)
   return rel ? `${rel} · ${weekWindow(week)}` : weekWindow(week)
 }
@@ -1494,13 +1494,13 @@ function BoardView({ list, ctx, onDrop }: { list: MatItem[]; ctx: RowCtx; onDrop
   const ghostStage = drag ? derived.get(drag.id)?.stage : undefined
   return <div className="mi-board">
     {STAGES.map((s) => <BoardColumn key={s.id} stage={s.id} label={s.label} rows={columns[s.id]} over={over === s.id} ghost={ghostStage === s.id ? drag!.id : undefined}
-      derived={derived} changed={ctx.changed} today={ctx.today} onStart={onStart} onOpen={openPanel}/>)}
-    {drag && dragged && <motion.div className="mi-kc mi-ghost" style={{ x: gx, y: gy, width: drag.w }} aria-hidden="true"><BoardCard item={dragged} d={derived.get(dragged.id)!} changed={ctx.changed.has(dragged.id)} today={ctx.today}/></motion.div>}
+      derived={derived} changed={ctx.changed} notes={ctx.notes} week={ctx.week} lastWeek={ctx.lastWeek} today={ctx.today} onStart={onStart} onOpen={openPanel}/>)}
+    {drag && dragged && <motion.div className="mi-kc mi-ghost" style={{ x: gx, y: gy, width: drag.w }} aria-hidden="true"><BoardCard item={dragged} d={derived.get(dragged.id)!} changed={ctx.changed.has(dragged.id)} notes={ctx.notes.get(dragged.id)} week={ctx.week} lastWeek={ctx.lastWeek} today={ctx.today}/></motion.div>}
   </div>
 }
-const BoardColumn = memo(function BoardColumn({ stage, label, rows, over, ghost, derived, changed, today, onStart, onOpen }: {
+const BoardColumn = memo(function BoardColumn({ stage, label, rows, over, ghost, derived, changed, notes, week, lastWeek, today, onStart, onOpen }: {
   stage: StageId; label: string; rows: MatItem[]; over: boolean; ghost: string | undefined; derived: Map<string, Derived>
-  changed: ReadonlyMap<string, ReadonlySet<string>>; today: string
+  changed: ReadonlyMap<string, ReadonlySet<string>>; notes: Map<string, Note[]>; week: string; lastWeek: string; today: string
   onStart: (e: ReactPointerEvent<HTMLDivElement>, id: string) => void; onOpen: (id: string) => void
 }) {
   const onKey = (e: ReactKeyboardEvent<HTMLDivElement>, id: string) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(id) } }
@@ -1508,15 +1508,27 @@ const BoardColumn = memo(function BoardColumn({ stage, label, rows, over, ghost,
     <h3><span className="mi-stage" data-stage={stage}><StageIcon stage={stage} size={16}/><span>{label}</span></span><span className="mi-col-n">{rows.length}</span></h3>
     {rows.map((item) => <div key={item.id} className="mi-kc" role="button" tabIndex={0} aria-label={`${derived.get(item.id)!.name}. Open details`} data-mi-card={item.id} data-ghosted={ghost === item.id || undefined}
       onPointerDown={(e) => onStart(e, item.id)} onKeyDown={(e) => onKey(e, item.id)}>
-      <BoardCard item={item} d={derived.get(item.id)!} changed={changed.has(item.id)} today={today}/>
+      <BoardCard item={item} d={derived.get(item.id)!} changed={changed.has(item.id)} notes={notes.get(item.id)} week={week} lastWeek={lastWeek} today={today}/>
     </div>)}
   </section>
 }, (a, b) => a.stage === b.stage && a.label === b.label && a.rows === b.rows
-  && a.over === b.over && a.ghost === b.ghost && a.today === b.today
+  && a.over === b.over && a.ghost === b.ghost && a.today === b.today && a.week === b.week && a.lastWeek === b.lastWeek
   && a.onStart === b.onStart && a.onOpen === b.onOpen
-  && a.rows.every((item) => a.derived.get(item.id) === b.derived.get(item.id) && a.changed.has(item.id) === b.changed.has(item.id)))
-const BoardCard = memo(function BoardCard({ item, d, changed, today }: { item: MatItem; d: Derived; changed: boolean; today: string }) {
+  && a.rows.every((item) => a.derived.get(item.id) === b.derived.get(item.id) && a.changed.has(item.id) === b.changed.has(item.id)
+    && a.notes.get(item.id) === b.notes.get(item.id)))
+
+function BoardNoteLine({ note, week, lastWeek }: { note: Note; week: string; lastWeek: string }) {
+  return <span className="mi-kc-note" data-old={note.week !== week || undefined}
+    title={`${weekWithWindow(note.week, week, lastWeek)}${note.by ? ` · ${note.by}` : ''}\n${note.body}`}>
+    <span className="mi-kc-note-k">{TEAM_LABEL[note.team]}</span>
+    <span className="mi-kc-note-t">{note.body}</span>
+  </span>
+}
+
+const BoardCard = memo(function BoardCard({ item, d, changed, notes, week, lastWeek, today }: { item: MatItem; d: Derived; changed: boolean; notes: Note[] | undefined; week: string; lastWeek: string; today: string }) {
   const { qty: q, owner, current } = d
+  const pmNote = notes?.find((n) => n.team === 'pm')
+  const purchaseNote = notes?.find((n) => n.team === 'purchase')
   const phRef = useRef<HTMLSpanElement>(null)
   const needsGate = !!d.photo && isStorageRef(d.photo) && typeof IntersectionObserver !== 'undefined'
   const [photoVisible, setPhotoVisible] = useState(!needsGate)
@@ -1537,6 +1549,10 @@ const BoardCard = memo(function BoardCard({ item, d, changed, today }: { item: M
         <span className="mi-s">{d.omitted && <span className="mi-omit-tag">Omitted</span>}{changed && <span className="mi-chg-tag">Changed</span>}{codeOf(item)} · {NUM.format(q.onsite)}/{q.totalText ?? NUM.format(q.total)} {q.unit}</span>
       </span>
     </span>
+    {(pmNote || purchaseNote) && <span className="mi-kc-notes">
+      {pmNote && <BoardNoteLine note={pmNote} week={week} lastWeek={lastWeek}/>}
+      {purchaseNote && <BoardNoteLine note={purchaseNote} week={week} lastWeek={lastWeek}/>}
+    </span>}
     <span className="mi-kc-f">{owner ? <Avatar name={owner}/> : <span/>}<span className="mi-s">{current ? <><span className="mi-kc-step">{current.todo}</span> <StoneStatus stone={current} today={today}/></> : <span className="mi-due" data-tone="done">All on site</span>}</span></span>
   </>
 })

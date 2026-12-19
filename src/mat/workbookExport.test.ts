@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { expect, test } from 'vitest'
-import { excelSerial, exportToWorkbook, shiftFormula, updatedName } from './workbookExport'
+import { columnNumber, excelSerial, exportToWorkbook, runText, shiftFormula, updatedName } from './workbookExport'
+import { findColumns } from './workbookColumns'
 import type { MatItem } from './types'
 
 const s = (ref: string, text: string, style = 1) => `<c r="${ref}" s="${style}" t="inlineStr"><is><t>${text}</t></is></c>`
@@ -280,4 +281,203 @@ test('manual percentage overrides export as typed, and status moves overwrite th
   expect(movedXml).toContain('<c r="AH9"><v>1</v></c>')
   expect(movedXml).toContain('<c r="AJ9"><v>1</v></c>')
   expect(movedXml).toContain('<c r="AK9"><v>1</v></c>')
+})
+
+const letter = (n: number) => { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s }
+const textsOf = (xml: string) => {
+  const out = new Map<string, string>()
+  for (const m of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const ref = /\br="([A-Z]+\d+)"/.exec(m[1]!)?.[1]
+    if (ref) out.set(ref, m[2] ? runText(m[2]) : '')
+  }
+  return out
+}
+
+test('the newest PM note across all weeks is written, even when only a three-week-old note exists', () => {
+  const notes = {
+    'a:pm:2026-10-25': 'Three weeks ago',
+    'a:pm:2026-11-22': 'Older PM note',
+    'a:pm:2026-11-15': '', // an empty note in a newer week does not hide the latest body
+    'a:purchase:2026-11-15': 'Purchase from last week',
+    'a:purchase:2026-11-22': 'Purchase newest',
+  }
+  const xml = sheetOf(exportToWorkbook(workbook(), 'bp04', [item('a', 9, 'ST-01', 'Stone', {})], notes, '2026-11-29', '2026-11-22').bytes)
+  expect(xml).toContain('<t xml:space="preserve">Older PM note</t>')
+  expect(xml).not.toContain('Three weeks ago')
+  expect(xml).toContain('<t xml:space="preserve">Purchase newest</t>')
+  expect(xml).not.toContain('Purchase from last week')
+
+  const older = exportToWorkbook(workbook(), 'bp04', [item('a', 9, 'ST-01', 'Stone', {})], { 'a:pm:2026-10-25': 'Three weeks ago' }, '2026-11-29', '2026-11-22')
+  expect(sheetOf(older.bytes)).toContain('<t xml:space="preserve">Three weeks ago</t>')
+})
+
+test('a Material Master without a PM column gains one with the note, and findColumns maps it on re-import', () => {
+  const fl = { ...item('fl', 10, 'FL-01', 'Vinyl Flooring', {}), package: 'chamkarmon' as const }
+  const res = exportToWorkbook(master(), 'chamkarmon', [fl], { 'fl:pm:2026-12-13': 'Awaiting PM approval' }, '2026-12-13', '2026-12-06')
+  const files = unzipSync(res.bytes)
+  const xml = strFromU8(files['xl/worksheets/sheet2.xml']!)
+  expect(xml).toContain('<c r="AE7" s="1" t="inlineStr"><is><t xml:space="preserve">PM Team Remarks</t></is></c>')
+  expect(xml).toContain('<t xml:space="preserve">Awaiting PM approval</t>')
+  expect(xml).toContain('<mergeCell ref="AE7:AE8"/>')
+  expect(xml).toContain('<col min="31" max="31" width="40" customWidth="1"/>')
+  const texts = textsOf(xml)
+  const merges = [...xml.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)].map((m) => ({ c1: columnNumber(m[1]!), r1: Number(m[2]), c2: columnNumber(m[3]!), r2: Number(m[4]) }))
+  const cols = findColumns((col, row) => texts.get(`${letter(col)}${row}`) ?? '', 40, merges, 'Chamkarmon Material Master', 7)
+  expect(cols.get('pmRemarks')).toBe('AE')
+  expect(texts.get('AE10')).toBe('Awaiting PM approval')
+  expect(cols.get('procRemarks')).toBe('AC')
+})
+
+function insertBook() {
+  const sheet = `<worksheet><dimension ref="A1:AI25"/><sheetData>
+<row r="1">${s('A1', 'PROJECT NAME : CHAMKARMON MIXED USE BUILDING')}</row>
+<row r="7">${s('A7', 'No')}${s('B7', 'Material Code')}${s('C7', 'Description')}${s('D7', 'Size')}${s('I7', 'Supplier / Source')}${s('J7', 'Material Submission (Technical)')}${s('N7', 'Sample Submission')}${s('R7', 'Procurement')}${s('W7', 'Quantity')}${s('AB7', 'Percentage (%)')}${s('AH7', 'Remarks')}${s('AI7', 'Last Updated')}</row>
+<row r="8">${s('J8', 'Plan Submit')}${s('K8', 'Actual Submit')}${s('L8', 'Approved Date')}${s('M8', 'Status')}${s('N8', 'Plan Submit')}${s('O8', 'Actual Submit')}${s('P8', 'Approved Date')}${s('Q8', 'Status')}${s('R8', 'Plan PO')}${s('S8', 'Actual PO')}${s('T8', 'Plan Arrive Site')}${s('U8', 'Actual Arrive Site')}${s('V8', 'Procurement Status')}${s('W8', 'Unit')}${s('X8', 'Total Qty (from Material by Floor)')}${s('Y8', 'PO Qty')}${s('Z8', 'On-site Qty')}${s('AA8', 'Remaining Qty')}${s('AB8', 'Not Yet PO')}${s('AC8', 'Placed Order')}${s('AD8', 'Production In Progress')}${s('AE8', 'Waiting For Shipment')}${s('AF8', 'Shipping On The Way')}${s('AG8', 'Arrived WH & Site')}</row>
+<row r="9">${s('A9', 'FLOOR FINISHING')}</row>
+<row r="10">${s('A10', '6')}${s('B10', 'FL-01')}${s('C10', 'Vinyl Flooring')}${s('D10', '3mm')}${s('W10', 'm2')}<c r="X10"><v>10</v></c><c r="Y10"><v>10</v></c><c r="Z10"><v>0</v></c><c r="AA10"><f>X10-Z10</f><v>10</v></c><c r="AB10"><f>1-AC10</f></c><c r="AC10"><v>0</v></c></row>
+<row r="11">${s('A11', '7')}${s('B11', 'FT-01')}${s('C11', 'Floor Termination')}${s('W11', 'm2')}<c r="X11"><v>5</v></c><c r="Y11"><v>5</v></c><c r="Z11"><v>0</v></c><c r="AA11"><f>X11-Z11</f><v>5</v></c><c r="AB11"><f>1-AC11</f></c><c r="AC11"><v>0</v></c></row>
+<row r="25">${s('A25', 'TOTAL')}<c r="X25"><f>SUM(Y10:Y20)</f></c></row>
+</sheetData><mergeCells count="7"><mergeCell ref="A7:A8"/><mergeCell ref="J7:M7"/><mergeCell ref="N7:Q7"/><mergeCell ref="R7:V7"/><mergeCell ref="W7:AA7"/><mergeCell ref="AB7:AG7"/><mergeCell ref="B12:B13"/></mergeCells></worksheet>`
+  const summary = `<worksheet><sheetData><row r="1"><c r="A1"><f>'Material Master'!Y15</f></c></row></sheetData></worksheet>`
+  const drawing = '<xdr:wsDr xmlns:xdr="x"><xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:row>14</xdr:row></xdr:from><xdr:to><xdr:col>6</xdr:col><xdr:row>14</xdr:row></xdr:to></xdr:twoCellAnchor></xdr:wsDr>'
+  return zipSync({
+    '[Content_Types].xml': strToU8('<Types><Override PartName="/xl/calcChain.xml" ContentType="x"/></Types>'),
+    'xl/workbook.xml': strToU8('<workbook><sheets><sheet name="Read Me" sheetId="1" r:id="rId1"/><sheet name="Material Master" sheetId="2" r:id="rId2"/><sheet name="Summary" sheetId="3" r:id="rId3"/></sheets><definedNames><definedName name="Print_Area">\'Material Master\'!$A$1:$AI$25</definedName></definedNames><calcPr calcId="1"/></workbook>'),
+    'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Target="worksheets/sheet3.xml"/><Relationship Id="rId9" Target="calcChain.xml"/></Relationships>'),
+    'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData/></worksheet>'),
+    'xl/worksheets/sheet2.xml': strToU8(sheet),
+    'xl/worksheets/sheet3.xml': strToU8(summary),
+    'xl/worksheets/_rels/sheet2.xml.rels': strToU8('<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'),
+    'xl/drawings/drawing1.xml': strToU8(drawing),
+    'xl/calcChain.xml': strToU8('<calcChain><c r="X25"/></calcChain>'),
+    'xl/styles.xml': strToU8('<styleSheet><cellXfs count="2"><xf numFmtId="0" fontId="0"/><xf numFmtId="0" fontId="1"/></cellXfs></styleSheet>'),
+  })
+}
+
+test('an app-added material gets a new row, shifts formulas/merges/drawings, and is not duplicated on re-export', () => {
+  const pct = { placed: { v: 1 }, production: { v: 0 }, waiting: { v: 0 }, shipping: { v: 0 }, arrived: { v: 0 } }
+  const fl: MatItem = {
+    ...item('fl', 10, 'FL-01', 'Vinyl Flooring', {}), package: 'chamkarmon',
+    data: { cols: { code: 'FL-01', description: 'Vinyl Flooring' }, cells: { total: { v: 10 }, po: { v: 10 }, onsite: { v: 0 }, ...pct } },
+  }
+  const ft: MatItem = {
+    ...item('ft', 12, 'FT-01', 'Floor Termination', {}), package: 'chamkarmon',
+    data: { cols: { code: 'FT-01', description: 'Floor Termination' }, cells: { total: { v: 5 }, po: { v: 5 }, onsite: { v: 0 }, ...pct } },
+  }
+  const added: MatItem = {
+    id: 'chamkarmon-id-app-1', package: 'chamkarmon', sheet: 'id', pos: 11, kind: 'item',
+    data: {
+      cols: { code: 'NW-01', description: 'New Stone', spec: '20mm', brand: 'Acme', pic: 'Sokha', unit: 'm2', msStatus: 'Not Yet Submit' },
+      cells: {
+        total: { v: 12 }, po: { v: 12 }, shd: { v: 0 }, onsite: { v: 0 }, remaining: { f: 'totalMinusOnsite' },
+        placed: { v: 1 }, production: { v: 0 }, waiting: { v: 0 }, shipping: { v: 0 }, arrived: { v: 0 }, notYetPo: { f: 'notYetPo' },
+      },
+    },
+    edits: {}, updatedAt: '2026-12-13T03:00:00Z',
+  }
+  const items = [fl, added, ft]
+  const res = exportToWorkbook(insertBook(), 'chamkarmon', items, {}, '2026-12-13', '2026-12-06')
+  expect(res).toMatchObject({ added: 1, materials: 1, notFound: [] })
+  const files = unzipSync(res.bytes)
+  const xml = strFromU8(files['xl/worksheets/sheet2.xml']!)
+  const row = (n: number) => new RegExp(`<row r="${n}"[\\s\\S]*?<\\/row>`).exec(xml)?.[0] ?? ''
+  const row11 = row(11), row12 = row(12), row26 = row(26)
+  expect(row(10)).toContain('FL-01')
+  expect(row11).toContain('NW-01')
+  expect(row(11)).toContain('New Stone')
+  expect(row12).toContain('FT-01') // pushed down
+  expect(row11).toContain('20mm')
+  expect(row11).toContain('m2')
+  expect(row11).toContain('<c r="X11"><v>12</v></c>')
+  expect(row11).toContain('<c r="Y11"><v>12</v></c>')
+  // Template formulas are copied to their own row; the kept remaining formula is not overwritten.
+  expect(row11).toContain('<c r="AA11"><f>X11-Z11</f></c>')
+  expect(row11).toContain('<c r="AB11"><f>1-AC11</f></c>')
+  expect(row11).toContain('<c r="AC11"><v>1</v></c>')
+  // A formula below grows a range that spans the insert point; another sheet's reference moves too.
+  expect(row26).toContain('<f>SUM(Y10:Y21)</f>')
+  expect(strFromU8(files['xl/worksheets/sheet3.xml']!)).toContain("'Material Master'!Y16")
+  expect(xml).toContain('<mergeCell ref="B13:B14"/>')
+  expect(xml).toContain('<dimension ref="A1:AI26"/>')
+  expect(strFromU8(files['xl/drawings/drawing1.xml']!)).toContain('<xdr:row>15</xdr:row>')
+  expect(files['xl/calcChain.xml']).toBeUndefined()
+  expect(strFromU8(files['xl/workbook.xml']!)).toContain("'Material Master'!$A$1:$AI$26")
+
+  // Exporting the same items again finds the inserted row by code+description and adds nothing.
+  const again = exportToWorkbook(res.bytes, 'chamkarmon', items, {}, '2026-12-13', '2026-12-06')
+  expect(again).toMatchObject({ added: 0, cells: 0 })
+  // A later edit updates that row without inserting a duplicate.
+  const edited = items.map((i) => i.id === added.id ? { ...i, edits: { spec: '25mm' } } : i)
+  const editedFiles = unzipSync(exportToWorkbook(res.bytes, 'chamkarmon', edited, {}, '2026-12-13', '2026-12-06').bytes)
+  const editedXml = strFromU8(editedFiles['xl/worksheets/sheet2.xml']!)
+  expect((editedXml.match(/NW-01/g) ?? []).length).toBe(1)
+  expect(editedXml).toContain('<t xml:space="preserve">25mm</t>')
+})
+
+test('consecutive app-added materials keep app order and the first lands under a new section row', () => {
+  const fl: MatItem = { ...item('fl', 10, 'FL-01', 'Vinyl Flooring', {}), package: 'chamkarmon' }
+  const ft: MatItem = { ...item('ft', 11, 'FT-01', 'Floor Termination Stainless Steel', {}), package: 'chamkarmon' }
+  const section: MatItem = {
+    id: 'bp04-id-sec-1', package: 'chamkarmon', sheet: 'id', pos: 12, kind: 'section',
+    data: { cols: { no: '8', description: 'PAINTING' }, cells: {}, level: 0, end: 14 }, edits: {}, updatedAt: '2026-12-13T03:00:00Z',
+  }
+  const a: MatItem = {
+    id: 'bp04-id-app-1', package: 'chamkarmon', sheet: 'id', pos: 13, kind: 'item',
+    data: { cols: { code: 'PT-01', description: 'Paint A' }, cells: { total: { v: 5 } } }, edits: {}, updatedAt: '2026-12-13T03:00:00Z',
+  }
+  const b: MatItem = {
+    id: 'bp04-id-app-2', package: 'chamkarmon', sheet: 'id', pos: 14, kind: 'item',
+    data: { cols: { code: 'PT-02', description: 'Paint B' }, cells: { total: { v: 7 } } }, edits: {}, updatedAt: '2026-12-13T03:00:00Z',
+  }
+  const res = exportToWorkbook(master(), 'chamkarmon', [fl, ft, section, a, b], {}, '2026-12-13', '2026-12-06')
+  expect(res).toMatchObject({ added: 2, notFound: [] })
+  const xml = strFromU8(unzipSync(res.bytes)['xl/worksheets/sheet2.xml']!)
+  const rowOf = (code: string) => {
+    const m = new RegExp(`<row r="(\\d+)"[^>]*>(?:(?!<\\/row>)[\\s\\S])*${code}`).exec(xml)
+    return m ? Number(m[1]) : null
+  }
+  expect(rowOf('FT-01')).toBe(11)
+  expect(rowOf('PAINTING')).toBe(12)
+  expect(rowOf('PT-01')).toBe(13)
+  expect(rowOf('PT-02')).toBe(14)
+  expect(xml).toMatch(/<c r="A12"[^>]*>[\s\S]*?<t xml:space="preserve">8<\/t>/)
+  expect(xml).toMatch(/<c r="C12"[^>]*>[\s\S]*?<t xml:space="preserve">PAINTING<\/t>/)
+  // The section row takes its look from the section band above it (row 9's style).
+  expect(xml).toMatch(/<c r="A12" s="1"[^>]*>[\s\S]*?<t xml:space="preserve">8<\/t>/)
+})
+
+test('inserted rows move rules, validations, links, filters, breaks, comments, VML and tables', () => {
+  const files = unzipSync(insertBook())
+  const xml = strFromU8(files['xl/worksheets/sheet2.xml']!)
+    .replace('<mergeCells', '<conditionalFormatting sqref="X10:X25"><cfRule type="expression" priority="1"><formula>X11&gt;0</formula></cfRule></conditionalFormatting>'
+      + '<dataValidation type="list" sqref="D10 D12:D25"><formula1>$A$12:$A$25</formula1></dataValidation>'
+      + '<hyperlink ref="B12" r:id="rId5"/><autoFilter ref="A9:AI25"/>'
+      + '<rowBreaks count="1" manualBreakCount="1"><brk id="25" max="16383" man="1"/></rowBreaks><mergeCells')
+  files['xl/worksheets/sheet2.xml'] = strToU8(xml)
+  files['xl/worksheets/_rels/sheet2.xml.rels'] = strToU8(strFromU8(files['xl/worksheets/_rels/sheet2.xml.rels']!)
+    .replace('</Relationships>', '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/>'
+      + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/>'
+      + '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>'))
+  files['xl/comments1.xml'] = strToU8('<comments><commentList><comment ref="A12" authorId="0"><text><t>Note</t></text></comment></commentList></comments>')
+  files['xl/drawings/vmlDrawing1.vml'] = strToU8('<xml xmlns:x="x"><x:Row>12</x:Row><x:Anchor>1, 0, 12, 0, 2, 0, 13, 0</x:Anchor></xml>')
+  files['xl/tables/table1.xml'] = strToU8('<table id="1" name="T" displayName="T" ref="A9:AI25" totalsRowShown="0"><autoFilter ref="A9:AI25"/></table>')
+  const fl: MatItem = { ...item('fl', 10, 'FL-01', 'Vinyl Flooring', {}), package: 'chamkarmon' }
+  const added: MatItem = {
+    id: 'chamkarmon-id-app-2', package: 'chamkarmon', sheet: 'id', pos: 11, kind: 'item',
+    data: { cols: { code: 'NW-02', description: 'Extra' }, cells: { total: { v: 1 } } }, edits: {}, updatedAt: '2026-12-13T03:00:00Z',
+  }
+  const out = unzipSync(exportToWorkbook(zipSync(files), 'chamkarmon', [fl, added], {}, '2026-12-13', '2026-12-06').bytes)
+  const sheet = strFromU8(out['xl/worksheets/sheet2.xml']!)
+  expect(sheet).toContain('<conditionalFormatting sqref="X10:X26"><cfRule type="expression" priority="1"><formula>X12&gt;0</formula></cfRule></conditionalFormatting>')
+  expect(sheet).toContain('<dataValidation type="list" sqref="D10 D13:D26"><formula1>$A$13:$A$26</formula1></dataValidation>')
+  expect(sheet).toContain('<hyperlink ref="B13" r:id="rId5"/>')
+  expect(sheet).toContain('<autoFilter ref="A9:AI26"/>')
+  expect(sheet).toContain('<brk id="26" max="16383" man="1"/>')
+  expect(strFromU8(out['xl/comments1.xml']!)).toContain('<comment ref="A13" authorId="0">')
+  const vml = strFromU8(out['xl/drawings/vmlDrawing1.vml']!)
+  expect(vml).toContain('<x:Row>13</x:Row>')
+  expect(vml).toContain('<x:Anchor>1, 0, 13, 0, 2, 0, 14, 0</x:Anchor>')
+  const table = strFromU8(out['xl/tables/table1.xml']!)
+  expect(table).toContain('ref="A9:AI26"')
+  expect(table).toContain('<autoFilter ref="A9:AI26"/>')
 })
