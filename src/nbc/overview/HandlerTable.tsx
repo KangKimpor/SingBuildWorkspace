@@ -14,7 +14,7 @@ import { projectHandlers } from '../types'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
 import { SubmissionPeek } from './SubmissionPeek'
 
-export function HandlerTable({ projectId, activities, submissions, now, selectedWeek }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[]; now: number; selectedWeek?: string }) {
+export function HandlerTable({ projectId, activities, submissions, now, selectedWeek, values }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[]; now: number; selectedWeek?: string; values?: ReadonlyMap<string, number> }) {
   const navigate = useNavigate(), openWk = openWeek(new Date(now)), current = selectedWeek ?? openWk, last = addDays(current, -7)
   const isPast = current !== openWk
   const currentLabel = isPast ? 'Selected week' : 'This week'
@@ -22,26 +22,36 @@ export function HandlerTable({ projectId, activities, submissions, now, selected
   const owners = projectHandlers(projectId)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [older, setOlder] = useState<ReadonlySet<string>>(new Set())
   const [peek, setPeek] = useState<NbcSubmission | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  // One pass per activities array: totals, each handler's share and weights by id (BP02 has ~16,500 rows).
-  const { total, shares, weights, unassigned } = useMemo(() => {
+  // Structural pass once per activities array: weights and handler buckets never change across weeks (BP02 has ~16,500 rows).
+  const { weights, mine, known } = useMemo(() => {
     const weights = new Map<string, number>(), mine = new Map<string, NbcActivity[]>()
-    for (const a of activities) { weights.set(a.id, a.globalWeight); const list = mine.get(a.handler); if (list) list.push(a); else mine.set(a.handler, [a]) }
-    const shares = new Map([...mine].map(([h, list]) => [h, summarize(list)]))
-    const known = new Set<string>(projectHandlers(projectId))
+    for (let i = 0; i < activities.length; i++) {
+      const a = activities[i]!
+      weights.set(a.id, a.globalWeight)
+      const list = mine.get(a.handler)
+      if (list) list.push(a)
+      else mine.set(a.handler, [a])
+    }
+    return { weights, mine, known: new Set<string>(projectHandlers(projectId)) }
+  }, [activities, projectId])
+  const { total, shares, unassigned } = useMemo(() => {
+    const shares = new Map<string, ReturnType<typeof summarize>>()
     let total = 0, unassigned = 0
-    for (const [h, s] of shares) {
+    for (const [h, list] of mine) {
+      const s = summarize(list, undefined, undefined, values)
+      shares.set(h, s)
       total += s.contribution
       // Project weight held by activities with no listed handler; normally none, so the footer only mentions it when it exists.
       if (!known.has(h)) unassigned += s.weight
     }
-    return { total, shares, weights, unassigned }
-  }, [activities, projectId])
+    return { total, shares, unassigned }
+  }, [mine, known, values])
   const flip = (set: ReadonlySet<string>, key: string) => { const next = new Set(set); if (next.has(key)) next.delete(key); else next.add(key); return next }
   const find = (handler: Handler, week: string) => submissions.find((s) => s.handler === handler && s.weekStart === week)
   const weighted = (s: NbcSubmission) => s.entries.reduce((sum, e) => sum + (e.progress - e.previous) * (weights.get(e.activityId) ?? 0), 0)
 
   async function edit(s: NbcSubmission) {
-    if (handlerComplete(activities, s.handler)) { setError(`${s.handler} has completed all activities and can no longer update them.`); return }
+    if (handlerComplete(activities, s.handler, values)) { setError(`${s.handler} has completed all activities and can no longer update them.`); return }
     setBusy(true)
     try {
       if (s.status === 'confirmed') await reopenUpdate(s.weekStart, s.handler, projectId)
@@ -68,7 +78,7 @@ export function HandlerTable({ projectId, activities, submissions, now, selected
       <thead className="sr-only"><tr><th scope="col">Handler</th><th scope="col">{currentLabel}</th><th scope="col">{prevLabel}</th><th scope="col" className="nbc-num">Changed</th><th scope="col" className="nbc-num">Contribution</th></tr></thead>
       <tbody>{owners.flatMap((handler) => {
         const now_ = find(handler, current), prev = find(handler, last), expanded = open.has(handler)
-        const complete = handlerComplete(activities, handler)
+        const complete = handlerComplete(activities, handler, values)
         const share = shares.get(handler), scope = share?.progress ?? 0
         const cell = (s: NbcSubmission | undefined, week: string, missing: string) => complete
           ? <span className="nbc-pill" data-status="Complete">Complete</span>

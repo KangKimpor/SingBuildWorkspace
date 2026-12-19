@@ -3,13 +3,18 @@ import type { NbcActivity } from './types'
 export type TagField = 'area' | 'location' | 'trade'
 export type Tags = Record<TagField, string>
 
+const tagsCache = new WeakMap<readonly NbcActivity[], Map<string, Tags>>()
+
 /**
  * Floor, work area and trade of every activity, taken from the nearest row that sets them.
  * BP02 room cells leave these blank and their floor sheet and trade group carry them, so reading
  * a leaf's own fields alone put every room under "Unassigned".
  */
 export function activityTags(activities: readonly NbcActivity[]): Map<string, Tags> {
-  const byId = new Map(activities.map((a) => [a.id, a]))
+  const cached = tagsCache.get(activities)
+  if (cached) return cached
+  const byId = new Map<string, NbcActivity>()
+  for (const a of activities) byId.set(a.id, a)
   const tags = new Map<string, Tags>()
   const resolve = (a: NbcActivity): Tags => {
     const known = tags.get(a.id)
@@ -21,5 +26,6 @@ export function activityTags(activities: readonly NbcActivity[]): Map<string, Ta
     return own
   }
   for (const a of activities) resolve(a)
+  tagsCache.set(activities, tags)
   return tags
 }

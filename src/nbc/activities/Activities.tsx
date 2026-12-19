@@ -224,13 +224,35 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
     </div>
     {syncKind !== 'saved' && pending.size > 0 && <p className="small muted" role="status">{syncKind === 'error' ? <>Save failed · <button className="text-link" onClick={() => void syncWorkspace(false)}>Retry</button></> : `Pending sync · ${pending.size}`}</p>}
     {roomMode && floor
-      ? <RoomMatrix floor={floor} rows={roomRows} rowSignature={(row) => { let sig = ''; for (const [room, l] of row.cells) { const co = row.co.get(room), halves = co ? [l, co] : [l]; sig += `|${halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12) ? 'c' : ''}` } return sig }} caption={`${floor.root.name} activities by room`} collapsed={collapsed} onToggle={toggle} progress={live.progress} previous={before.progress}
-          cell={(l, _row, co) => percent(co ? (l.progress + co.progress) / 2 : l.progress, 0)}
+      ? <RoomMatrix floor={floor} rows={roomRows} rowSignature={(row) => {
+          let sig = ''
+          for (const [room, l] of row.cells) {
+            const co = row.co.get(room)
+            const lp = live.progress.get(l.id) ?? l.progress
+            const lb = before.progress.get(l.id) ?? l.progress
+            if (co) {
+              const cp = live.progress.get(co.id) ?? co.progress
+              const cb = before.progress.get(co.id) ?? co.progress
+              const moved = Math.abs(lp - lb) > 1e-12 || Math.abs(cp - cb) > 1e-12
+              sig += `|${Math.round(((lp + cp) / 2) * 100)}${lp === 1 && cp === 1 ? 'd' : ''}${moved ? `c${Math.round(((lb + cb) / 2) * 100)}` : ''}`
+            } else {
+              const moved = Math.abs(lp - lb) > 1e-12
+              sig += `|${Math.round(lp * 100)}${lp === 1 ? 'd' : ''}${moved ? `c${Math.round(lb * 100)}` : ''}`
+            }
+          }
+          return sig
+        }} caption={`${floor.root.name} activities by room`} collapsed={collapsed} onToggle={toggle} progress={live.progress} previous={before.progress}
+          cell={(l, _row, co) => percent(co ? ((live.progress.get(l.id) ?? l.progress) + (live.progress.get(co.id) ?? co.progress)) / 2 : (live.progress.get(l.id) ?? l.progress), 0)}
           cellAttrs={(l, co) => {
-            const halves = co ? [l, co] : [l], moved = halves.some((h) => Math.abs((live.progress.get(h.id) ?? 0) - (before.progress.get(h.id) ?? 0)) > 1e-12)
-            const prev = moved ? percent(co ? ((before.progress.get(l.id) ?? l.progress) + (before.progress.get(co.id) ?? co.progress)) / 2 : (before.progress.get(l.id) ?? l.progress), 0) : undefined
-            const info = moved ? latestChange(halves) : undefined
-            return { 'data-changed': moved ? 'true' : undefined, 'data-prev': prev, 'data-who': info?.who, 'data-when': info?.when, 'data-done': halves.every((h) => h.progress === 1) ? 'true' : undefined }
+            const lp = live.progress.get(l.id) ?? l.progress
+            const lb = before.progress.get(l.id) ?? l.progress
+            const cp = co ? (live.progress.get(co.id) ?? co.progress) : 0
+            const cb = co ? (before.progress.get(co.id) ?? co.progress) : 0
+            const moved = co ? (Math.abs(lp - lb) > 1e-12 || Math.abs(cp - cb) > 1e-12) : Math.abs(lp - lb) > 1e-12
+            const prev = moved ? percent(co ? (lb + cb) / 2 : lb, 0) : undefined
+            const info = moved ? latestChange(co ? [l, co] : [l]) : undefined
+            const done = co ? (lp === 1 && cp === 1) : lp === 1
+            return { 'data-changed': moved ? 'true' : undefined, 'data-prev': prev, 'data-who': info?.who, 'data-when': info?.when, 'data-done': done ? 'true' : undefined }
           }}
           extra={[{ header: 'Handler', cell: (row) => {
             const names = [...new Set(row.leaves.map((l) => l.handler || 'Unassigned'))]

@@ -1,7 +1,7 @@
 import './nbc.css'
 import '@/styles/apple-controls.css'
 import '@/site/siteWeekGuard.css'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { FileDown, X } from '@/components/icons'
 import type { ProjectSummary } from '@/data'
@@ -131,21 +131,23 @@ function NbcWorkspaceContent({ project, view, current, tabs, phone }: {
   const weekParam = isPastWeek ? selectedWeek.weekStart : undefined
 
   const asOf = useMemo(
-    () => reconstructAsOfWeek(activities, submissions, selectedWeek.weekStart),
-    [activities, submissions, selectedWeek.weekStart],
+    () => reconstructAsOfWeek(activities, submissions, selectedWeek.weekStart, view === 'issues'),
+    [activities, submissions, selectedWeek.weekStart, view],
   )
   // End-of-selected-week calculation; reuses live calculation whenever no later weeks moved anything.
+  // Passing `asOf.endValues` instead of `asOf.activitiesAsOf` keeps `activities` identity intact so
+  // the validated activity graph in calculate() and every structural WeakMap cache stay warm.
   const endCalc = useMemo(() => {
     if (!asOf.endDiffers) return calculation ?? undefined
-    try { return calculate(asOf.activitiesAsOf) } catch { return undefined }
-  }, [asOf.endDiffers, asOf.activitiesAsOf, calculation])
+    try { return calculate(activities, asOf.endValues) } catch { return undefined }
+  }, [asOf.endDiffers, asOf.endValues, activities, calculation])
   // Only Project Progress shows start-of-week values; reuse endCalc when no confirmed update moved anything that week.
   const usesBefore = view === 'activities' || view === 'issues'
   const before = useMemo(() => {
     if (!usesBefore) return undefined
     if (!asOf.beforeDiffers) return endCalc
-    try { return calculate(asOf.activitiesAsOf, asOf.startValues) } catch { return undefined }
-  }, [usesBefore, asOf.beforeDiffers, asOf.activitiesAsOf, asOf.startValues, endCalc])
+    try { return calculate(activities, asOf.startValues) } catch { return undefined }
+  }, [usesBefore, asOf.beforeDiffers, activities, asOf.startValues, endCalc])
   const rollups = useMemo(() => ({ live: endCalc, before }), [endCalc, before])
   const phoneRollups = useMemo(() => (endCalc ? { live: endCalc, before } : null), [endCalc, before])
 
@@ -172,7 +174,7 @@ function NbcWorkspaceContent({ project, view, current, tabs, phone }: {
     const next = new URLSearchParams(params)
     if (weekStart === current) next.delete('week')
     else next.set('week', weekStart)
-    setParams(next, { replace: true })
+    startTransition(() => { setParams(next, { replace: true }) })
   }, [params, current, setParams])
 
   const requestSelectWeek = useCallback((weekStart: string) => {
@@ -317,7 +319,7 @@ function NbcWorkspaceContent({ project, view, current, tabs, phone }: {
     : <>
       {phone && weekDial && <div className="nbc-phone-weekbar"><div className="nbc-head-controls">{weekDial}</div></div>}
       {!calculation && !dismissed && <div className="nbc-banner nbc-warning" role="status"><span>Calculation needs attention. Progress editing is paused.</span>{scope !== 'guest' && <button className="text-link" disabled={reloading} onClick={() => void reloadActivities()}>{reloading ? 'Reloading…' : 'Reload from cloud'}</button>}<button className="ibtn" aria-label="Dismiss calculation warning" onClick={() => setDismissed(true)}><X size={16}/></button></div>}
-      {view === 'overview' && <Overview project={project} activities={asOf.activitiesAsOf} submissions={submissions} summaries={summaries} baseline={asOf.startValues} overall={selectedWeek.actual} selectedWeek={selectedWeek.weekStart}/>}
+      {view === 'overview' && <Overview project={project} activities={activities} submissions={submissions} summaries={summaries} baseline={asOf.startValues} overall={selectedWeek.actual} selectedWeek={selectedWeek.weekStart} values={asOf.endDiffers ? asOf.endValues : undefined}/>}
       {view === 'update' && calculation && (
         phone
           ? <Suspense fallback={null}><PhoneUpdate projectId={project.id} activities={activities} submissions={submissions} week={selectedWeek.weekStart}/></Suspense>
@@ -325,8 +327,8 @@ function NbcWorkspaceContent({ project, view, current, tabs, phone }: {
       )}
       {(view === 'activities' || view === 'issues') && (endCalc || activityView !== 'activities') && (
         phone && activityView === 'activities' && phoneRollups
-          ? <Suspense fallback={null}><PhoneProgress projectId={project.id} activities={asOf.activitiesAsOf} rollups={phoneRollups}/></Suspense>
-          : <Activities projectId={project.id} activities={asOf.activitiesAsOf} baseline={asOf.startValues} view={activityView} rollups={rollups}/>
+          ? <Suspense fallback={null}><PhoneProgress projectId={project.id} activities={activities} rollups={phoneRollups}/></Suspense>
+          : <Activities projectId={project.id} activities={activityView === 'issues' ? asOf.activitiesAsOf : activities} baseline={asOf.startValues} view={activityView} rollups={rollups}/>
       )}
     </>
 

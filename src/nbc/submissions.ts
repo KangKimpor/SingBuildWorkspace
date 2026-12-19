@@ -74,9 +74,14 @@ export function sameDraftIntent(a: NbcSubmission, b: NbcSubmission) {
   }
   return true
 }
+const weekLabelFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const weekLabelCache = new Map<string, string>()
 export function weekLabel(week: string) {
-  const format = (date: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
-  return `${format(week)} – ${format(addDays(week, 6))}`
+  const cached = weekLabelCache.get(week)
+  if (cached) return cached
+  const label = `${weekLabelFmt.format(new Date(`${week}T00:00:00Z`))} – ${weekLabelFmt.format(new Date(`${addDays(week, 6)}T00:00:00Z`))}`
+  if (weekLabelCache.size < 600) weekLabelCache.set(week, label)
+  return label
 }
 // One index per store array (they are replaced, never mutated): the Overview asks for a status per handler and week.
 const indexes = new WeakMap<readonly NbcActivity[], { ids: Set<string>; byId: Map<string, NbcActivity>; assigned: Map<string, Set<string>> }>()

@@ -133,11 +133,18 @@ export function reconstructAsOfWeek(
   activities: NbcActivity[],
   submissions: readonly NbcSubmission[],
   selectedWeek: string,
+  /** Skip cloning `activities` when callers only need `endValues` / `startValues` maps. */
+  includeActivitiesAsOf = true,
 ): AsOfWeekState {
-  const endValues = new Map(activities.map((a) => [a.id, a.progress]))
+  const endValues = new Map<string, number>()
+  for (let i = 0; i < activities.length; i++) {
+    const a = activities[i]!
+    endValues.set(a.id, a.progress)
+  }
   const laterSubs: NbcSubmission[] = []
   const sameWeekSubs: NbcSubmission[] = []
-  for (const s of submissions) {
+  for (let i = 0; i < submissions.length; i++) {
+    const s = submissions[i]!
     if (s.weekStart > selectedWeek) laterSubs.push(s)
     else if (s.weekStart === selectedWeek) sameWeekSubs.push(s)
   }
@@ -145,29 +152,34 @@ export function reconstructAsOfWeek(
   sameWeekSubs.sort(byReverseAppliedOrder)
 
   let endDiffers = false
-  for (const s of laterSubs) {
-    const entries = appliedEntries(s)
+  for (let sIdx = 0; sIdx < laterSubs.length; sIdx++) {
+    const entries = appliedEntries(laterSubs[sIdx]!)
     for (let i = entries.length - 1; i >= 0; i--) {
       const e = entries[i]!
-      if (!endValues.has(e.activityId)) continue
-      if (endValues.get(e.activityId) !== e.previous) endDiffers = true
+      const cur = endValues.get(e.activityId)
+      if (cur === undefined) continue
+      if (cur !== e.previous) endDiffers = true
       endValues.set(e.activityId, e.previous)
     }
   }
 
-  const startValues = new Map(endValues)
+  let startValues = endValues
   let beforeDiffers = false
-  for (const s of sameWeekSubs) {
-    const entries = appliedEntries(s)
-    for (let i = entries.length - 1; i >= 0; i--) {
-      const e = entries[i]!
-      if (!startValues.has(e.activityId)) continue
-      if (startValues.get(e.activityId) !== e.previous) beforeDiffers = true
-      startValues.set(e.activityId, e.previous)
+  if (sameWeekSubs.length > 0) {
+    startValues = new Map(endValues)
+    for (let sIdx = 0; sIdx < sameWeekSubs.length; sIdx++) {
+      const entries = appliedEntries(sameWeekSubs[sIdx]!)
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const e = entries[i]!
+        const cur = startValues.get(e.activityId)
+        if (cur === undefined) continue
+        if (cur !== e.previous) beforeDiffers = true
+        startValues.set(e.activityId, e.previous)
+      }
     }
   }
 
-  const activitiesAsOf = endDiffers
+  const activitiesAsOf = includeActivitiesAsOf && endDiffers
     ? activities.map((a) => {
         const value = endValues.get(a.id)
         return value !== undefined && value !== a.progress ? { ...a, progress: value } : a

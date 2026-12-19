@@ -2,15 +2,38 @@ import type { Handler, NbcActivity } from './types'
 
 /**
  * A handler is complete once every editable activity assigned to them reaches 100%.
- * Completion is derived from confirmed live progress, so it unlocks again if work is reassigned or corrected.
+ * Completion is derived from confirmed live progress (or the selected past week's `values` map),
+ * so it unlocks again if work is reassigned or corrected.
  */
-export function handlerComplete(activities: NbcActivity[], handler: Handler) {
-  return completion(activities).get(handler) ?? false
+export function handlerComplete(activities: NbcActivity[], handler: Handler, values?: ReadonlyMap<string, number>) {
+  if (!values) return completion(activities).get(handler) ?? false
+  const list = leavesByHandler(activities).get(handler)
+  if (!list || list.length === 0) return false
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i]!
+    if ((values.get(a.id) ?? a.progress) < 1 - 1e-9) return false
+  }
+  return true
 }
 
 // Store arrays are replaced, never mutated, so one pass per array answers every handler. Overview,
 // the update gate and the attention list each asked again, and BP02 has about 16,500 activities.
 const completed = new WeakMap<readonly NbcActivity[], Map<string, boolean>>()
+const handlerLeavesCache = new WeakMap<readonly NbcActivity[], Map<string, NbcActivity[]>>()
+function leavesByHandler(activities: NbcActivity[]) {
+  let map = handlerLeavesCache.get(activities)
+  if (!map) {
+    map = new Map()
+    for (const a of activities) {
+      if (!a.editable) continue
+      const list = map.get(a.handler)
+      if (list) list.push(a)
+      else map.set(a.handler, [a])
+    }
+    handlerLeavesCache.set(activities, map)
+  }
+  return map
+}
 function completion(activities: NbcActivity[]) {
   let byHandler = completed.get(activities)
   if (!byHandler) {
