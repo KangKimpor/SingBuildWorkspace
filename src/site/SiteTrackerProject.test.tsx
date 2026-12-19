@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectSummary } from '@/data'
 import { useWorkspace } from '@/data'
 import { useWorkspaceUI } from '@/shell/workspace'
+import * as api from './api'
 import SiteTrackerProject from './SiteTrackerProject'
 import { resetSiteCacheForTests } from './store'
 
@@ -287,5 +288,41 @@ describe('SiteTrackerProject UI', () => {
 
     await waitFor(() => expect(screen.getByDisplayValue('Electrician')).toBeInTheDocument())
     expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('auto week rollover', () => {
+  const realSaveSiteWeek = api.saveSiteWeek
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  test('a signed-in view starts and selects the new reporting week on rollover without clicking Start', async () => {
+    localStorage.clear()
+    sessionStorage.clear()
+    resetSiteCacheForTests()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // Sunday 20 Dec 2026 10:00 in Phnom Penh: the open reporting week is ahead of the latest recorded
+    // seed week (WK-02, 6 Dec), so the tracker should start 20 Dec (WK-03) and select it on its own.
+    vi.setSystemTime(new Date('2026-12-20T10:00:00+07:00'))
+    useWorkspace.setState({ scope: 'user-1', projects: [PROJECT] })
+
+    vi.spyOn(api, 'fetchSiteTracker').mockImplementation(async (projectId) => api.guestSeedPayload(projectId))
+    const save = vi.spyOn(api, 'saveSiteWeek').mockImplementation((projectId, weekStart, patch) =>
+      realSaveSiteWeek(projectId, weekStart, patch, 'guest'),
+    )
+
+    render(
+      <MemoryRouter initialEntries={['/projects-progress/chamkarmon/overview']}>
+        <SiteTrackerProject project={PROJECT} view="overview" tabs={TABS} />
+      </MemoryRouter>,
+    )
+
+    const trigger = await screen.findByRole('combobox', { name: 'Select reporting week' })
+    await waitFor(() => expect(trigger).toHaveTextContent('WK-03 · 20 Dec – 26 Dec'))
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0]![1]).toBe('2026-12-20')
   })
 })

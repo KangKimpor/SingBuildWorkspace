@@ -4,12 +4,14 @@ import '@/nbc/ui/ui.css'
 import '@/nbc/activities/activities.css'
 import '@/nbc/update/update.css'
 import './siteWeekGuard.css'
-import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FileDown } from '@/components/icons'
+import { useWorkspace } from '@/data'
 import type { ProjectSummary } from '@/data'
 import { projectTile, Tile } from '@/components/WorkspaceUI'
-import { addDays, openWeek, weekLabel } from '@/nbc/submissions'
+import { addDays, weekLabel } from '@/nbc/submissions'
+import { useCurrentWeek } from '@/nbc/useCurrentWeek'
 import { usePhone } from '@/shell/usePhone'
 import { useWorkspaceUI } from '@/shell/workspace'
 import { sortWeeks } from './calc'
@@ -44,6 +46,7 @@ export default function SiteTrackerProject({
   tabs: readonly TabEntry[]
 }) {
   const phone = usePhone()
+  const scope = useWorkspace((s) => s.scope)
   const [params, setParams] = useSearchParams()
   const [exportOpen, setExportOpen] = useState(false)
   const [startingWeek, setStartingWeek] = useState(false)
@@ -79,9 +82,8 @@ export default function SiteTrackerProject({
   const activeWeek = sortedWeeks.find((w) => w.weekStart === weekParam) ?? latestWeek
   const isPastWeek = Boolean(activeWeek && latestWeek && activeWeek.weekStart !== latestWeek.weekStart)
 
-  // Suggest opening the current calendar reporting week if it's newer than the latest recorded week,
-  // or otherwise the next Sunday after the latest recorded week.
-  const currentCalWeek = openWeek(new Date())
+  // The open reporting week, re-checked every minute so the selector rolls over on its own.
+  const currentCalWeek = useCurrentWeek()
   const hasNewerCalendarWeek = Boolean(latestWeek && currentCalWeek > latestWeek.weekStart)
   const nextWeekStart = latestWeek
     ? (currentCalWeek > latestWeek.weekStart ? currentCalWeek : addDays(latestWeek.weekStart, 7))
@@ -136,6 +138,17 @@ export default function SiteTrackerProject({
       setStartingWeek(false)
     }
   }
+
+  // D-173: when a new reporting week opens, start it and select it automatically — nobody should have
+  // to click the dashed "Start WK-NN" bead. Once per week per mount; guests cannot write weeks.
+  const autoStartedWeekRef = useRef('')
+  useEffect(() => {
+    if (!tracker || !latestWeek || startingWeek || scope === 'guest') return
+    if (currentCalWeek <= latestWeek.weekStart || autoStartedWeekRef.current === currentCalWeek) return
+    autoStartedWeekRef.current = currentCalWeek
+    void handleStartNextWeek()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleStartNextWeek is recreated each render; its inputs are listed below.
+  }, [currentCalWeek, latestWeek, scope, startingWeek, tracker])
 
   async function confirmDeleteWeek() {
     const target = deleteTarget

@@ -16,8 +16,9 @@ import { issuesEnabled } from './features'
 import Overview from './overview/Overview'
 import Activities from './activities/Activities'
 import UpdateProgress from './update/UpdateProgress'
-import { isEditableWeek, openWeek, weekLabel } from './submissions'
+import { isEditableWeek, weekLabel } from './submissions'
 import { buildNbcWeeks, reconstructAsOfWeek, resolveSelectedWeek } from './weeks'
+import { useCurrentWeek } from './useCurrentWeek'
 import { projectHandlers } from './types'
 import type { NbcActivity, NbcSubmission, NbcWeekSummary } from './types'
 import { aliases } from './views'
@@ -41,19 +42,6 @@ const MaterialTracker = lazy(() => import('@/mat/MaterialTracker'))
 const SiteTrackerProject = lazy(() => import('@/site/SiteTrackerProject'))
 
 type TabEntry = readonly [string, string]
-
-/** Tick once per minute, but only trigger a re-render when the active reporting week actually rolls over. */
-function useCurrentWeek() {
-  const [current, setCurrent] = useState(() => openWeek(new Date()))
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const next = openWeek(new Date())
-      setCurrent((old) => (old === next ? old : next))
-    }, 60_000)
-    return () => clearInterval(timer)
-  }, [])
-  return current
-}
 
 function ProjectHeading({ project, current, tabs, view, materials, canExport, onExport, actionsRef, subtitle, weekControl, weekParam }: {
   project: ProjectSummary

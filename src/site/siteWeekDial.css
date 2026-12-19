@@ -1,6 +1,7 @@
-/* Liquid Glass Week Capsule + Week Dial (D-161).
+/* Week Capsule + Week Dial (D-161, D-173).
    Scoped strictly to .swd-* so glass.css, site.css and other pages stay untouched.
-   Light mode only. Ported from docs/prototypes/chamkarmon-week-dial-liquid-glass.html. */
+   Light mode only. White surfaces with a hairline rim and soft shadow: no backdrop blur,
+   no refraction filter, no pointer-following aurora, so the dial animates on the compositor. */
 
 .swd-root {
   --swd-font: var(--font-sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Roboto, sans-serif);
@@ -37,91 +38,22 @@
   --swd-t-rgb: 255 159 10;
 }
 
-/* ════════════════════ Liquid Glass 5-layer material ════════════════════ */
+/* ════════════════════ White surface ════════════════════ */
 .swd-lg {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   border-radius: var(--swd-r, 20px);
-  /* 2 · milky body, slightly tinted, strongly blurred + saturated */
-  background: linear-gradient(160deg, rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.32));
-  -webkit-backdrop-filter: blur(var(--swd-blur, 22px)) saturate(190%);
-  backdrop-filter: blur(var(--swd-blur, 22px)) saturate(190%);
-  /* 4 · thickness: bright top inner edge, tinted bottom inner edge, coloured contact shadow */
+  background: #fff;
   box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.95),
-    inset 0 -1px 1.5px rgb(var(--swd-t-rgb) / 0.22),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.5),
-    0 10px 30px -10px rgb(var(--swd-t-rgb) / 0.45),
-    0 2px 6px rgb(0 0 0 / 0.06);
-}
-
-/* 1 · aurora (behind the body, clipped by it) — follows pointer, never loops on its own */
-.swd-lg > .swd-aurora {
-  position: absolute;
-  inset: -40%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(38% 46% at var(--mx-ax, 30%) var(--mx-ay, 30%), rgb(var(--swd-t-rgb) / 0.55), transparent 70%),
-    radial-gradient(40% 50% at 78% 72%, color-mix(in srgb, var(--swd-t2) 45%, transparent), transparent 70%),
-    radial-gradient(30% 40% at 18% 86%, color-mix(in srgb, var(--swd-t3) 50%, transparent), transparent 70%);
-  filter: blur(14px);
-  opacity: var(--swd-aurora, 0.55);
-  transition: opacity 300ms ease;
-}
-
-/* 3 · specular rim: 1.25px gradient ring via mask-composite */
-.swd-lg::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.25px;
-  pointer-events: none;
-  z-index: 2;
-  background: linear-gradient(
-    150deg,
-    rgb(255 255 255 / 1),
-    rgb(255 255 255 / 0.15) 38%,
-    rgb(255 255 255 / 0.05) 60%,
-    rgb(255 255 255 / 0.7)
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-/* 5 · pointer sheen: light catching the material under the cursor (fine pointers only) */
-.swd-lg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 2;
-  background: radial-gradient(
-    160px circle at var(--mx, 50%) var(--my, -40%),
-    rgb(255 255 255 / 0.55),
-    transparent 62%
-  );
-  mix-blend-mode: soft-light;
-  opacity: 0;
-  transition: opacity 150ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .swd-lg:hover::after {
-    opacity: 1;
-  }
+    inset 0 0 0 0.5px rgb(15 23 42 / 0.1),
+    0 1px 2px rgb(15 23 42 / 0.05),
+    0 14px 34px -16px rgb(15 23 42 / 0.28);
 }
 
 /* ════════════════════ Trigger: the Week Capsule (header 36px pill) ════════════════════ */
 html .swd-root .swd-capsule {
   --swd-r: 999px;
-  --swd-blur: 18px;
-  --swd-aurora: 0.35;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -136,11 +68,9 @@ html .swd-root .swd-capsule {
   color: var(--swd-ink);
   white-space: nowrap;
   box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.92),
-    inset 0 -1px 1px rgb(var(--swd-t-rgb) / 0.18),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.55),
-    0 4px 12px -6px rgb(var(--swd-t-rgb) / 0.42),
-    0 1px 3px rgb(0 0 0 / 0.06);
+    inset 0 0 0 0.5px rgb(15 23 42 / 0.1),
+    0 1px 2px rgb(15 23 42 / 0.05),
+    0 4px 12px -6px rgb(15 23 42 / 0.16);
   transform-origin: 50% 50%;
   transition: transform 100ms ease-out;
 }
@@ -154,20 +84,15 @@ html .swd-root .swd-capsule {
   padding: 0 14px 0 10px;
   border-radius: 999px;
   border: 0;
-  background: var(--lg-body-control, linear-gradient(160deg, rgb(255 255 255 / 0.86), rgb(248 250 253 / 0.68)));
-  -webkit-backdrop-filter: var(--lg-blur-control, blur(16px) saturate(180%));
-  backdrop-filter: var(--lg-blur-control, blur(16px) saturate(180%));
-  box-shadow: var(--lg-shadow-pill, 0 2px 8px rgb(15 23 42 / 0.08));
-}
-.swd-root[data-phone='true'] .swd-capsule > .swd-aurora,
-.swd-root[data-phone='true'] .swd-capsule::after {
-  display: none;
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 0.5px rgb(15 23 42 / 0.1),
+    0 2px 8px rgb(15 23 42 / 0.08);
 }
 .swd-root[data-phone='true'] .swd-capsule[data-tone='past'] {
-  background: linear-gradient(160deg, rgb(255 251 235 / 0.90), rgb(254 243 199 / 0.72));
+  background: #fff;
   box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.92),
-    inset 0 0 0 0.5px rgb(154 74 6 / 0.28),
+    inset 0 0 0 1px rgb(154 74 6 / 0.28),
     0 2px 10px -3px rgb(154 74 6 / 0.16);
 }
 
@@ -183,14 +108,9 @@ html .swd-root .swd-capsule:active {
 html .swd-root .swd-capsule:focus-visible {
   outline: none;
   box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 0.92),
-    inset 0 -1px 1px rgb(var(--swd-t-rgb) / 0.18),
+    inset 0 0 0 0.5px rgb(15 23 42 / 0.1),
     0 0 0 3px rgb(var(--swd-t-rgb) / 0.35),
-    0 4px 12px -6px rgb(var(--swd-t-rgb) / 0.42);
-}
-
-html .swd-root .swd-capsule[aria-expanded='true'] {
-  --swd-aurora: 0.52;
+    0 4px 12px -6px rgb(15 23 42 / 0.16);
 }
 
 .swd-flag {
@@ -306,8 +226,6 @@ html .swd-root .swd-capsule[aria-expanded='true'] {
 /* ════════════════════ The Dial (popover / phone bottom sheet) ════════════════════ */
 .swd-dial {
   --swd-r: 28px;
-  --swd-blur: 34px;
-  --swd-aurora: 0.42;
   --bw: 104px;
   --gap: 14px;
   position: absolute;
@@ -318,28 +236,12 @@ html .swd-root .swd-capsule[aria-expanded='true'] {
   padding: 18px 0 16px;
   transform-origin: calc(100% - 140px) -12px;
   color: var(--swd-ink);
-  background: linear-gradient(165deg, rgb(255 255 255 / 0.72), rgb(248 249 255 / 0.5));
+  background: #fff;
   will-change: transform, opacity;
 }
 
 .swd-dial[data-closing='true'] {
   pointer-events: none;
-}
-
-.swd-dial[data-moving='true'] .swd-lens {
-  -webkit-backdrop-filter: saturate(150%) brightness(1.03);
-  backdrop-filter: saturate(150%) brightness(1.03);
-}
-
-.swd-dial[data-animating='true'] {
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  backdrop-filter: blur(18px) saturate(165%);
-}
-
-.swd-dial[data-phone='true'][data-animating='true'] {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: rgb(255 255 255 / 0.96);
 }
 
 .swd-dial[data-phone='true'] {
@@ -354,41 +256,22 @@ html .swd-root .swd-capsule[aria-expanded='true'] {
   border-radius: var(--m-radius-sheet, 28px) var(--m-radius-sheet, 28px) 0 0;
   padding: 12px 0 calc(16px + env(safe-area-inset-bottom, 0px));
   transform-origin: 50% 100%;
-  background: var(--lg-body-thick, rgb(255 255 255 / 0.90));
-  -webkit-backdrop-filter: var(--lg-blur-sheet, blur(28px) saturate(185%));
-  backdrop-filter: var(--lg-blur-sheet, blur(28px) saturate(185%));
+  background: #fff;
   border-top: 0;
   box-shadow: var(--m-shadow-sheet, 0 -12px 38px -8px rgb(15 23 42 / 0.18));
-}
-.swd-dial[data-phone='true'] > .swd-aurora,
-.swd-dial[data-phone='true']::before,
-.swd-dial[data-phone='true']::after {
-  display: none;
 }
 .swd-dial[data-phone='true'] .swd-bead {
   background: var(--m-surface, #ffffff);
   border: 1px solid var(--m-line-strong, rgb(16 24 40 / 0.16));
   box-shadow: 0 1px 3px rgb(16 24 40 / 0.06);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.swd-dial[data-phone='true'] .swd-bead > .swd-aurora,
-.swd-dial[data-phone='true'] .swd-bead::before,
-.swd-dial[data-phone='true'] .swd-bead::after {
-  display: none;
 }
 .swd-dial[data-phone='true'] .swd-lens {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
   border: 2px solid var(--m-cobalt, #1d4ed8);
   box-shadow: 0 4px 16px rgb(16 24 40 / 0.08);
   background: transparent;
 }
 .swd-dial[data-phone='true'][data-tone='past'] .swd-lens {
   border-color: var(--m-warn, #9a4a06);
-}
-.swd-dial[data-phone='true'] .swd-lens::before {
-  display: none;
 }
 .swd-dial[data-phone='true'] .swd-scrub {
   height: 44px;
@@ -404,7 +287,7 @@ html .swd-root .swd-capsule[aria-expanded='true'] {
   top: 13px;
 }
 .swd-dial[data-phone='true'] .swd-focus {
-  background: var(--m-surface-tint, #eef1f6);
+  background: #fff;
   border: 1px solid var(--m-line, rgb(16 24 40 / 0.09));
   border-radius: 14px;
   box-shadow: none;
@@ -423,14 +306,6 @@ html .swd-root .swd-capsule[aria-expanded='true'] {
   background: var(--m-surface-pressed, rgb(15 23 42 / 0.11));
   box-shadow: none;
   color: var(--m-ink-3, #5b6474);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .swd-dial[data-phone='true'] {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: #ffffff;
-    border-top: 1px solid var(--m-line-strong, rgb(15 23 42 / 0.14));
-  }
 }
 
 .swd-grabber {
@@ -497,8 +372,27 @@ html .swd-root .swd-capsule[aria-expanded='true'] {
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
-  mask: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+}
+
+/* Soft white edge fades instead of a CSS mask on the moving rail's parent: a mask forces the
+   rail through an extra render pass every frame. The dial is white, so white fades are invisible. */
+.swd-rail-wrap::before,
+.swd-rail-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  z-index: 4;
+  pointer-events: none;
+}
+.swd-rail-wrap::before {
+  left: 0;
+  background: linear-gradient(90deg, #fff, rgb(255 255 255 / 0));
+}
+.swd-rail-wrap::after {
+  right: 0;
+  background: linear-gradient(270deg, #fff, rgb(255 255 255 / 0));
 }
 
 .swd-rail-wrap.is-dragging {
@@ -526,8 +420,6 @@ html .swd-root .swd-rail:focus-visible {
 
 html .swd-root .swd-bead {
   --swd-r: 22px;
-  --swd-blur: 14px;
-  --swd-aurora: 0.28;
   width: var(--bw);
   height: 128px;
   flex: none;
@@ -544,16 +436,9 @@ html .swd-root .swd-bead {
   transform: scale(var(--s, 0.9));
   opacity: var(--o, 0.72);
   transform-origin: 50% 60%;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: linear-gradient(160deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.46));
+  background: #fff;
   will-change: transform, opacity;
   transition: none;
-}
-
-.swd-dial .swd-bead > .swd-aurora {
-  filter: none;
-  opacity: calc(var(--swd-aurora, 0.28) * 0.75);
 }
 
 html .swd-root .swd-bead:active {
@@ -603,10 +488,8 @@ html .swd-root .swd-bead:focus-visible {
 /* Trailing dashed green "Start WK-NN" ghost bead */
 html .swd-root .swd-bead-ghost {
   border-radius: 22px;
-  background: rgb(52 199 89 / 0.04);
+  background: #fff;
   box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
   border: 1.5px dashed rgb(52 199 89 / 0.55);
   color: #1e7d38;
   justify-content: center;
@@ -638,7 +521,7 @@ html .swd-root .swd-bead-ghost {
   color: #1e7d38;
 }
 
-/* Lens: thicker glass droplet over the rail centre */
+/* Lens: raised white plate marking the centred week (no backdrop sampling) */
 .swd-lens {
   --swd-r: 28px;
   position: absolute;
@@ -650,32 +533,12 @@ html .swd-root .swd-bead-ghost {
   pointer-events: none;
   margin-left: calc((var(--bw) + 22px) / -2);
   border-radius: var(--swd-r);
-  -webkit-backdrop-filter: saturate(170%) brightness(1.04) contrast(1.04);
-  backdrop-filter: saturate(170%) brightness(1.04) contrast(1.04);
+  background: #fff;
   box-shadow:
-    inset 0 1.5px 1px rgb(255 255 255 / 0.95),
-    inset 0 -2px 3px rgb(var(--swd-t-rgb) / 0.28),
-    inset 0 0 18px rgb(255 255 255 / 0.35),
-    inset 0 0 0 1px rgb(255 255 255 / 0.55),
-    0 14px 34px -12px rgb(var(--swd-t-rgb) / 0.55),
-    0 0 0 0.5px rgb(0 0 0 / 0.08);
+    inset 0 0 0 1px rgb(var(--swd-t-rgb) / 0.32),
+    0 10px 24px -14px rgb(var(--swd-t-rgb) / 0.5),
+    0 2px 6px rgb(15 23 42 / 0.06);
   transform: scaleX(var(--sx, 1)) scaleY(var(--sy, 1));
-}
-
-.swd-dial[data-refract='true']:not([data-moving='true']) .swd-lens {
-  -webkit-backdrop-filter: url(#swd-lg-lens) saturate(170%) brightness(1.04);
-  backdrop-filter: url(#swd-lg-lens) saturate(170%) brightness(1.04);
-}
-
-.swd-lens::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background:
-    radial-gradient(70% 30% at 50% 100%, rgb(255 255 255 / 0.55), transparent 70%),
-    radial-gradient(60% 22% at 50% 0%, rgb(255 255 255 / 0.65), transparent 70%);
-  mix-blend-mode: soft-light;
 }
 
 /* Scrubber: one tick per item, drag 1:1 */
@@ -746,8 +609,8 @@ html .swd-root .swd-bead-ghost {
   margin: 10px 16px 0;
   padding: 12px 14px 12px 16px;
   border-radius: 18px;
-  background: rgb(255 255 255 / 0.55);
-  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  background: #fff;
+  box-shadow: inset 0 0 0 0.5px rgb(15 23 42 / 0.08);
 }
 
 .swd-focus-info {
@@ -924,9 +787,7 @@ html .swd-root .swd-go:disabled {
   html .swd-root .swd-go,
   html .swd-root .swd-go:active,
   .swd-chev,
-  .swd-scrim,
-  .swd-lg > .swd-aurora,
-  .swd-lg::after {
+  .swd-scrim {
     transition: none !important;
     transform: none !important;
   }
@@ -936,16 +797,6 @@ html .swd-root .swd-go:disabled {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .swd-lg,
-  .swd-dial,
-  .swd-lens {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-    background: #fff !important;
-  }
-  .swd-lg > .swd-aurora {
-    display: none !important;
-  }
   .swd-focus {
     background: #f5f5f7;
   }
@@ -969,18 +820,10 @@ html .swd-root .swd-go:disabled {
   .swd-focus,
   .swd-bead-ghost,
   html .swd-root .swd-del {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
     background: Canvas !important;
     color: CanvasText !important;
     box-shadow: none !important;
     border: 1px solid ButtonBorder !important;
-  }
-  .swd-lg > .swd-aurora,
-  .swd-lg::before,
-  .swd-lg::after,
-  .swd-lens::before {
-    display: none !important;
   }
   .swd-bead[aria-selected='true'] .swd-tag,
   html .swd-root .swd-go:not(:disabled) {

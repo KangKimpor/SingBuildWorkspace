@@ -11,70 +11,6 @@ import type { SiteTracker, SiteWeek } from './types'
 const BW = 104
 const GAP = 14
 const PITCH = BW + GAP
-const LENS_W = BW + 22
-const LENS_H = 172
-const LENS_R = 28
-
-interface LensMapData {
-  dataUrl: string
-  width: number
-  height: number
-}
-
-let cachedLensMap: LensMapData | null | undefined
-
-type NavigatorWithUAData = Navigator & {
-  userAgentData?: { brands?: Array<{ brand: string }> }
-}
-
-/** Generates the convex droplet displacement map once on Chromium (skipped elsewhere & in jsdom). */
-function getLensDisplacementMap(): LensMapData | null {
-  if (cachedLensMap !== undefined) return cachedLensMap
-  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof navigator === 'undefined') {
-    cachedLensMap = null
-    return null
-  }
-  const chromium = Boolean(
-    (navigator as NavigatorWithUAData).userAgentData?.brands?.some((b) => /Chromium/.test(b.brand)),
-  )
-  if (!chromium || prefersReducedMotion()) {
-    cachedLensMap = null
-    return null
-  }
-  try {
-    const c = document.createElement('canvas')
-    c.width = LENS_W
-    c.height = LENS_H
-    const ctx = c.getContext('2d')
-    if (!ctx) {
-      cachedLensMap = null
-      return null
-    }
-    const img = ctx.createImageData(LENS_W, LENS_H)
-    for (let y = 0; y < LENS_H; y++) {
-      for (let x = 0; x < LENS_W; x++) {
-        // Distance to the rounded-rect edge -> bend rises steeply only in the outer rim (squircle bezel)
-        const qx = Math.max(Math.abs(x - LENS_W / 2) - (LENS_W / 2 - LENS_R), 0)
-        const qy = Math.max(Math.abs(y - LENS_H / 2) - (LENS_H / 2 - LENS_R), 0)
-        const inside = Math.min(LENS_W / 2 - Math.abs(x - LENS_W / 2), LENS_H / 2 - Math.abs(y - LENS_H / 2))
-        const edge = Math.max(0, 1 - Math.min(inside, LENS_R - Math.hypot(qx, qy) + LENS_R) / 16)
-        const k = edge ** 2.2
-        const nx = (x - LENS_W / 2) / (LENS_W / 2)
-        const ny = (y - LENS_H / 2) / (LENS_H / 2)
-        const idx = (y * LENS_W + x) * 4
-        img.data[idx] = 128 - nx * k * 127
-        img.data[idx + 1] = 128 - ny * k * 127
-        img.data[idx + 2] = 128
-        img.data[idx + 3] = 255
-      }
-    }
-    ctx.putImageData(img, 0, 0)
-    cachedLensMap = { dataUrl: c.toDataURL(), width: LENS_W, height: LENS_H }
-  } catch {
-    cachedLensMap = null
-  }
-  return cachedLensMap
-}
 
 export interface WeekDialStat {
   label: string
@@ -166,7 +102,6 @@ export function WeekDial({
 
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
-  const [refractReady, setRefractReady] = useState(false)
 
   const activeIndex = useMemo(
     () => Math.max(0, weeks.findIndex((w) => w.weekStart === activeWeekStart)),
@@ -225,7 +160,6 @@ export function WeekDial({
   const scrubRef = useRef<HTMLDivElement | null>(null)
   const scrubFillRef = useRef<HTMLDivElement | null>(null)
   const knobRef = useRef<HTMLDivElement | null>(null)
-  const feImageRef = useRef<SVGFEImageElement | null>(null)
 
   // Cached layout measurements (avoid per-frame clientWidth / getBoundingClientRect reads).
   const wrapWidthRef = useRef(0)
@@ -241,9 +175,6 @@ export function WeekDial({
   const railRafRef = useRef(0)
   const railLastRef = useRef(0)
   const openRafRef = useRef(0)
-  const railMovingRef = useRef(false)
-  const openAnimatingRef = useRef(false)
-  const glowRafMapRef = useRef(new WeakMap<HTMLElement, number>())
 
   // Drag / scrub state refs
   const pointerDownRef = useRef(false)
@@ -256,21 +187,6 @@ export function WeekDial({
   const histRef = useRef<Array<{ x: number; t: number }>>([])
   const scrubbingRef = useRef(false)
   const keyboardLockedRef = useRef(false)
-
-  const syncMovingAttr = useCallback(() => {
-    const dial = dialRef.current
-    if (!dial) return
-    if (railMovingRef.current || openAnimatingRef.current) {
-      if (dial.dataset.moving !== 'true') dial.dataset.moving = 'true'
-    } else if (dial.dataset.moving) {
-      delete dial.dataset.moving
-    }
-    if (openAnimatingRef.current) {
-      if (dial.dataset.animating !== 'true') dial.dataset.animating = 'true'
-    } else if (dial.dataset.animating) {
-      delete dial.dataset.animating
-    }
-  }, [])
 
   const measureGeometry = useCallback(() => {
     wrapWidthRef.current = wrapRef.current?.clientWidth ?? 0
@@ -318,7 +234,12 @@ export function WeekDial({
     const c = getCenter()
     const children = rail.children
     const cache = beadStateRef.current
-    for (let i = 0; i < children.length; i++) {
+    // Only the beads inside the rail viewport are visible; skipping the rest keeps the per-frame
+    // style work constant no matter how many weeks the project has accumulated.
+    const centreIdx = (c - BW / 2 - x) / PITCH
+    const first = Math.max(0, Math.floor(centreIdx) - 3)
+    const last = Math.min(children.length - 1, Math.ceil(centreIdx) + 3)
+    for (let i = first; i <= last; i++) {
       const b = children[i] as HTMLElement
       const d = Math.abs(i * PITCH + BW / 2 + x - c) / PITCH
       const t = Math.max(0, 1 - d)
@@ -382,8 +303,6 @@ export function WeekDial({
 
   const kickRail = useCallback(() => {
     if (railRafRef.current) return
-    railMovingRef.current = true
-    syncMovingAttr()
     const loop = (t: number) => {
       const dt = Math.min(0.05, (t - (railLastRef.current || t)) / 1000)
       railLastRef.current = t
@@ -402,12 +321,10 @@ export function WeekDial({
         renderRail()
         railRafRef.current = 0
         railLastRef.current = 0
-        railMovingRef.current = false
-        syncMovingAttr()
       }
     }
     railRafRef.current = requestAnimationFrame(loop)
-  }, [renderRail, syncMovingAttr])
+  }, [renderRail])
 
   const glideTo = useCallback(
     (index: number, velocity = railXRef.current.v) => {
@@ -468,7 +385,6 @@ export function WeekDial({
       openSRef.current.x = 0
       openSRef.current.target = 0
       openSRef.current.v = 0
-      openAnimatingRef.current = false
       setMounted(false)
     }
   }, [])
@@ -510,16 +426,11 @@ export function WeekDial({
     if (reduced) {
       openS.x = to
       openS.v = 0
-      openAnimatingRef.current = false
-      syncMovingAttr()
       dial.style.opacity = String(to)
       dial.style.transform = ''
       if (to === 0) setMounted(false)
       return
     }
-
-    openAnimatingRef.current = true
-    syncMovingAttr()
 
     let lastT = 0
     const applyFrame = () => {
@@ -542,8 +453,6 @@ export function WeekDial({
         openRafRef.current = 0
         openS.x = to
         openS.v = 0
-        openAnimatingRef.current = false
-        syncMovingAttr()
         if (to === 1) {
           dial.style.opacity = '1'
           dial.style.transform = ''
@@ -558,25 +467,7 @@ export function WeekDial({
       cancelAnimationFrame(openRafRef.current)
       openRafRef.current = 0
     }
-  }, [activeIndex, measureGeometry, mounted, open, phone, positionDesktopDial, renderRail, syncMovingAttr, xFor])
-
-  // Populate Chromium SVG lens displacement map when mounted (desktop only; phone uses crisp frosted surface).
-  useEffect(() => {
-    if (!mounted || phone) {
-      setRefractReady(false)
-      return
-    }
-    const map = getLensDisplacementMap()
-    const feImage = feImageRef.current
-    if (!map || !feImage) {
-      setRefractReady(false)
-      return
-    }
-    feImage.setAttribute('href', map.dataUrl)
-    feImage.setAttribute('width', String(map.width))
-    feImage.setAttribute('height', String(map.height))
-    setRefractReady(true)
-  }, [mounted, phone])
+  }, [activeIndex, measureGeometry, mounted, open, phone, positionDesktopDial, renderRail, xFor])
 
   // Outside pointer-down, Escape, and resize while open
   useEffect(() => {
@@ -626,27 +517,6 @@ export function WeekDial({
   useEffect(() => () => {
     cancelAnimationFrame(railRafRef.current)
     cancelAnimationFrame(openRafRef.current)
-  }, [])
-
-  // Pointer-reactive aurora + sheen (fine mouse pointers only, rAF-throttled)
-  const handleGlassPointerMove = useCallback((e: ReactPointerEvent<HTMLElement>) => {
-    if (e.pointerType !== 'mouse' || prefersReducedMotion()) return
-    const el = e.currentTarget
-    const clientX = e.clientX
-    const clientY = e.clientY
-    const prev = glowRafMapRef.current.get(el)
-    if (prev) cancelAnimationFrame(prev)
-    const id = requestAnimationFrame(() => {
-      const r = el.getBoundingClientRect()
-      if (r.width <= 0 || r.height <= 0) return
-      const x = clientX - r.left
-      const y = clientY - r.top
-      el.style.setProperty('--mx', `${x}px`)
-      el.style.setProperty('--my', `${y}px`)
-      el.style.setProperty('--mx-ax', `${40 + (x / r.width) * 40}%`)
-      el.style.setProperty('--mx-ay', `${40 + (y / r.height) * 40}%`)
-    })
-    glowRafMapRef.current.set(el, id)
   }, [])
 
   // Synchronous commit: calls parent's onChoose or startNext.onStart immediately
@@ -829,17 +699,7 @@ export function WeekDial({
 
   return (
     <div className="swd-root" data-phone={phone ? 'true' : undefined}>
-      {/* Hidden SVG filter for Chromium convex droplet refraction (desktop only) */}
-      {mounted && !phone && (
-        <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
-          <filter id="swd-lg-lens" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
-            <feImage ref={feImageRef} result="map" preserveAspectRatio="none" />
-            <feDisplacementMap in="SourceGraphic" in2="map" scale={38} xChannelSelector="R" yChannelSelector="G" />
-          </filter>
-        </svg>
-      )}
-
-      {/* Trigger: single-line Liquid Glass Week Capsule */}
+      {/* Trigger: single-line Week Capsule */}
       <button
         ref={capsuleRef}
         type="button"
@@ -853,9 +713,7 @@ export function WeekDial({
         title={`${activeWeek.reportNo} · ${activeRange} · ${percent(activeActual)} actual`}
         onClick={() => (open ? closeDial(true) : openDial())}
         onKeyDown={handleCapsuleKeyDown}
-        onPointerMove={handleGlassPointerMove}
       >
-        <span className="swd-aurora" aria-hidden="true" />
         <span className="sr-only">{srPrefix}</span>
         <span className="swd-ring-wrap" aria-hidden="true">
           <span
@@ -905,13 +763,10 @@ export function WeekDial({
           className="swd-lg swd-dial"
           data-phone={phone ? 'true' : undefined}
           data-tone={dialTone}
-          data-refract={refractReady ? 'true' : undefined}
           data-closing={!open ? 'true' : undefined}
           aria-label="Choose reporting week"
           aria-hidden={!open || undefined}
-          onPointerMove={handleGlassPointerMove}
         >
-          <span className="swd-aurora" aria-hidden="true" />
           {phone && <span className="swd-grabber" aria-hidden="true" />}
 
           <div className="swd-dial-head">
@@ -989,13 +844,11 @@ export function WeekDial({
                     aria-label={`${item.reportNo} · ${item.range} · ${percent(item.actual)} actual`}
                     data-tone={item.isLatest ? undefined : 'past'}
                     className="swd-lg swd-bead"
-                    onPointerMove={handleGlassPointerMove}
                     onClick={() => {
                       if (suppressClickRef.current) return
                       chooseItem(i)
                     }}
                   >
-                    <span className="swd-aurora" aria-hidden="true" />
                     <span className="swd-wk">{item.reportNo}</span>
                     <span className="swd-dates">{item.range}</span>
                     <span className="swd-ring-wrap" aria-hidden="true">
