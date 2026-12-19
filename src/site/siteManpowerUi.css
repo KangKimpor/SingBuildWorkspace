@@ -376,27 +376,91 @@ html[data-motion='reduced'] .site-mp-table .site-mp-remark-input {
   }
 }
 
-/* ── Portrait mobile Manpower (below 768 px, Architectural Drafting Ledger) ── */
+/* ── Portrait mobile Manpower (below 768 px, iOS 27 Liquid Glass) ── */
 @media (max-width: 767px) {
   .site-mp-view .nbc-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid rgb(255 255 255 / 0.88);
+    border-radius: var(--m-radius-card, 20px);
+    background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card, none);
   }
   .site-mp-view .nbc-kpi {
-    border-radius: var(--m-radius-card, 14px);
-    border: 1px solid var(--m-line, rgb(16 24 40 / 0.09));
-    background: var(--m-surface, #ffffff);
+    position: relative;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     box-shadow: none;
-    padding: 12px;
+    padding: 12px 14px;
     min-width: 0;
+  }
+  .site-mp-view .nbc-kpi:nth-child(n + 3) {
+    border-top: 1px solid var(--m-line, rgb(15 23 42 / 0.08));
+  }
+  .site-mp-view .nbc-kpi:nth-child(2n)::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 12px;
+    bottom: 12px;
+    width: 1px;
+    background: var(--m-line, rgb(15 23 42 / 0.08));
+    pointer-events: none;
   }
   .site-mp-view .nbc-kpi-value {
     font-size: 20px;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
+  .site-mp-view .site-card {
+    border: 1px solid rgb(255 255 255 / 0.88);
+    border-radius: var(--m-radius-card, 20px);
+    background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card, none);
+  }
+  /* Harmonize Telegram AI & pill controls into Liquid Glass capsules on mobile */
   .site-mp-view .site-tg-ai {
+    height: 44px;
     min-height: 44px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--m-cobalt-ink, #0058c7);
+  }
+  .site-mp-view .site-tg-ai-shell {
+    padding: 0;
+  }
+  .site-mp-view .site-tg-ai-border,
+  .site-mp-view .site-tg-ai-sheen,
+  .site-mp-view .site-tg-ai-sweep {
+    display: none;
+  }
+  .site-mp-view .site-tg-ai-body {
+    background: var(--lg-body-control, rgb(255 255 255 / 0.86));
+    -webkit-backdrop-filter: var(--lg-blur-control, blur(14px) saturate(170%));
+    backdrop-filter: var(--lg-blur-control, blur(14px) saturate(170%));
+    box-shadow: var(--lg-shadow-pill, 0 2px 8px rgb(15 23 42 / 0.08));
+  }
+  .site-mp-view .site-tg-ai-content {
+    color: var(--m-cobalt-ink, #0058c7);
+  }
+  .site-mp-view .site-pill-btn[data-tone='primary'] {
+    border: 0;
+    background: var(--lg-body-cta, var(--m-cobalt, #0071e3));
+    box-shadow: var(--lg-shadow-cta, none);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-transparency: reduce) {
+  .site-mp-view .site-tg-ai-body {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #ffffff;
+    border: 1px solid var(--m-line-strong);
+    box-shadow: none;
   }
 }
 
@@ -707,6 +771,51 @@ html[data-motion='reduced'] .site-mp-table .site-mp-remark-input {
 .site-mp-m-notes-btn:focus-visible {
   outline: 2px solid var(--m-cobalt, #1d4ed8);
   outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .site-mp-m-daybar,
+  .site-mp-m-card {
+    border: 1px solid rgb(255 255 255 / 0.88);
+    border-radius: var(--m-radius-card, 20px);
+    background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card, none);
+  }
+  .site-mp-m-days {
+    gap: 4px;
+  }
+  .site-mp-m-days > button {
+    flex: 1 1 0;
+    min-width: 44px;
+  }
+  .site-mp-m-day {
+    border-radius: 14px;
+    background: var(--m-surface-tint, rgb(15 23 42 / 0.048));
+    box-shadow: inset 0 0 0 0.5px var(--m-line, rgb(15 23 42 / 0.08));
+  }
+  .site-mp-m-day[aria-pressed='true'] {
+    border-color: transparent;
+    background: var(--lg-body-cta, var(--m-cobalt, #0071e3));
+    box-shadow: var(--lg-shadow-cta, none);
+    color: #ffffff;
+  }
+  .site-mp-m-notes-btn {
+    border: 0;
+    background: var(--lg-body-control, var(--m-surface-tint));
+    box-shadow: var(--lg-shadow-pill, inset 0 0 0 1px var(--m-line-strong));
+  }
+  .site-mp-m-notes-btn[aria-pressed='true'] {
+    background: var(--lg-body-lens, var(--m-cobalt-wash));
+    box-shadow: var(--lg-rim-lens, inset 0 0 0 1px var(--m-cobalt-line));
+    color: var(--m-cobalt-ink);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-transparency: reduce) {
+  .site-mp-m-day[aria-pressed='true'] {
+    background: var(--m-cobalt, #0071e3);
+    box-shadow: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

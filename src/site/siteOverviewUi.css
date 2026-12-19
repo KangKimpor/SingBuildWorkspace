@@ -820,24 +820,25 @@
     justify-items: stretch;
     gap: 12px;
     padding: 16px;
-    border-radius: var(--m-radius-card, 14px);
-    border-color: var(--m-line, rgb(16 24 40 / 0.09));
-    box-shadow: none;
+    border-radius: var(--m-radius-card, 20px);
+    border: 1px solid rgb(255 255 255 / 0.88);
+    background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card, none);
   }
   .site-ov-hero-body {
     width: 100%;
     min-width: 0;
   }
-  /* Replace decorative circular progress ring on portrait phone with a crisp drafting metric block + 3px rail. */
+  /* Replace decorative circular progress ring on portrait phone with a crisp metric block + 4px luminous rail. */
   .site-ov-ring {
     width: 100%;
     height: auto;
-    padding: 0 0 10px;
+    padding: 0 0 12px;
     border-radius: 0;
     background: none;
     box-shadow: none;
     position: relative;
-    --ov-ring-color: var(--m-cobalt, #1d4ed8);
+    --ov-ring-color: var(--m-cobalt, #0071e3);
   }
   .site-ov-ring[data-complete='true'] {
     --ov-ring-color: var(--m-ok, #157347);
@@ -848,12 +849,12 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 3px;
+    height: 4px;
     border-radius: 999px;
     background: linear-gradient(
       to right,
       var(--ov-ring-color) var(--ov-pct, 0%),
-      var(--m-surface-tint, #eef1f6) 0
+      var(--m-surface-tint, rgb(15 23 42 / 0.06)) 0
     );
   }
   .site-ov-ring-inner {
@@ -882,20 +883,21 @@
     letter-spacing: 0;
     font-size: 13px;
     font-weight: 600;
-    color: var(--m-ink-2, #475467);
+    color: var(--m-ink-2, #4b5563);
     order: 1;
   }
   .site-ov-tiles {
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
+    gap: 12px;
   }
   .site-ov-tile[data-wide-tablet='true'] {
     grid-column: auto;
   }
   .site-ov-tile {
-    border-radius: var(--m-radius-card, 14px);
-    border-color: var(--m-line, rgb(16 24 40 / 0.09));
-    box-shadow: none;
+    border-radius: var(--m-radius-card, 20px);
+    border: 1px solid rgb(255 255 255 / 0.88);
+    background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card, none);
   }
   .site-ov-status-pill[data-tone='ok'] {
     background: var(--m-ok-wash, #ecfdf3);
@@ -911,9 +913,10 @@
   }
   .site-scurve.nbc-trend {
     padding: 14px 16px;
-    border-radius: var(--m-radius-card, 14px);
-    border-color: var(--m-line, rgb(16 24 40 / 0.09));
-    box-shadow: none;
+    border: 1px solid rgb(255 255 255 / 0.88);
+    border-radius: var(--m-radius-card, 20px);
+    background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card, none);
   }
   .site-scurve .nbc-trend-seg button {
     min-height: 44px;

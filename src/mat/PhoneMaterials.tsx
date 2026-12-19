@@ -39,6 +39,8 @@ import { remarkKey, useMat } from './store'
 import type { FieldKey, FieldValue, ImageSet, MatItem, Pkg, Sheet, Team } from './types'
 import { MARK_LABELS } from './types'
 import { MatLoading } from './MatLoading'
+import { StagePill } from './StagePill'
+import type { ChipStage } from './StagePill'
 
 type Tab = Extract<Sheet, 'id' | 'mep'>
 type QuickFilter = 'all' | 'late' | 'review' | 'changed'
@@ -72,14 +74,6 @@ function searchText(item: MatItem) {
     searchCache.set(item, hay)
   }
   return hay
-}
-
-function stageTone(stage: StageId | ProcStage): 'ok' | 'info' | 'warn' | 'bad' | undefined {
-  if (stage === 'onsite' || stage === 'approved') return 'ok'
-  if (stage === 'revise') return 'bad'
-  if (stage === 'review' || stage === 'waiting' || stage === 'partial') return 'warn'
-  if (stage === 'ordered' || stage === 'production' || stage === 'shipping') return 'info'
-  return undefined
 }
 
 function stageLabel(stage: StageId | ProcStage): string {
@@ -380,6 +374,7 @@ function MaterialDetailSheet({
                 value={subStage}
                 disabled={saving}
                 portalContainer={popContainer}
+                renderOption={(val) => <StagePill stage={val as ChipStage} />}
                 onChange={(e) => void handleSubmissionChange(e.target.value as SubStage)}
               >
                 {SUB_STAGES.map((s) => (
@@ -395,6 +390,7 @@ function MaterialDetailSheet({
                 value={procStage}
                 disabled={saving}
                 portalContainer={popContainer}
+                renderOption={(val) => <StagePill stage={val as ChipStage} />}
                 onChange={(e) => {
                   const val = e.target.value as ProcStage
                   if (val !== 'partial') void handleProcurementChange(val)
@@ -785,7 +781,6 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
                   const brandLocation = [brand, location].filter(Boolean).join(' · ')
                   const sub = submissionOf(item)
                   const proc = procurementOf(item)
-                  const stage = stageOf(item)
                   const next = nextOf(item, today)
                   const imgs = [...effectiveImages(item, 'image'), ...effectiveImages(item, 'sample')]
                   const qty = qtyOf(item)
@@ -815,9 +810,7 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
                           {code && desc && <span className="ph-mat-desc">{desc}</span>}
                           {brandLocation && <span className="ph-mat-sub">{brandLocation}</span>}
                           <span className="ph-mat-row-meta">
-                            <span className="ph-mat-pill" data-tone={stageTone(stage)}>
-                              {proc === 'none' ? STAGE[sub].label : stageLabel(proc)}
-                            </span>
+                            <StagePill stage={proc === 'none' ? sub : proc} />
                             {qtyText && <span className="ph-mat-qty-text">{qtyText}</span>}
                             {imgs.length > 0 && <span className="ph-mat-photo-count">{imgs.length} {imgs.length === 1 ? 'photo' : 'photos'}</span>}
                           </span>
@@ -856,7 +849,13 @@ export default function PhoneMaterials({ pkg }: { pkg: Pkg }) {
         <div className="ph-mat-filter-form">
           <label className="ph-mat-field">
             <span>Stage</span>
-            <GlassSelect aria-label="Stage filter" value={stageFilter} portalContainer={filterPopContainer} onChange={(e) => setStageFilter(e.target.value)}>
+            <GlassSelect
+              aria-label="Stage filter"
+              value={stageFilter}
+              portalContainer={filterPopContainer}
+              renderOption={(val) => (val ? <StagePill stage={val as ChipStage} /> : 'All stages')}
+              onChange={(e) => setStageFilter(e.target.value)}
+            >
               <option value="">All stages</option>
               {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </GlassSelect>

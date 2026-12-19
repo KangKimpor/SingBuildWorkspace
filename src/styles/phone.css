@@ -1,45 +1,68 @@
-/* Phone layout (below 768 px): Architectural Drafting Ledger tokens, gutters, type scale,
-   floating bottom capsule dock, and touch bottom sheets. Desktop and tablet never match these rules. */
+/* Phone layout (below 768 px): iOS 27 Liquid Glass tokens, luminous daylight canvas,
+   floating specular chrome, concentric capsule radii, and frosted bottom sheets.
+   Desktop and tablet (>= 768 px) never match these rules. */
 
 @media (max-width: 767px) {
   :root,
   html[data-nbc] {
-    /* Architectural Drafting Ledger palette (mobile-only, >= 4.5:1 AA verified) */
-    --m-canvas: #f3f5f8;
+    /* iOS 27 Liquid Glass daylight palette (mobile-only, >= 4.5:1 AA verified) */
+    --m-canvas: #eef2f7;
+    --m-canvas-glow: radial-gradient(120% 55% at 50% 0%, rgb(219 234 254 / 0.58) 0%, rgb(238 242 247 / 0) 68%), #eef2f7;
     --m-surface: #ffffff;
-    --m-surface-tint: #eef1f6;
-    --m-surface-hover: #e7ebf2;
-    --m-surface-pressed: #dce2ec;
-    --m-ink: #101828;
-    --m-ink-2: #475467;
-    --m-ink-3: #596579;
-    --m-line: rgb(16 24 40 / 0.09);
-    --m-line-strong: rgb(16 24 40 / 0.16);
+    --m-surface-tint: rgb(15 23 42 / 0.048);
+    --m-surface-hover: rgb(15 23 42 / 0.075);
+    --m-surface-pressed: rgb(15 23 42 / 0.11);
+    --m-ink: #111827;
+    --m-ink-2: #4b5563;
+    --m-ink-3: #5b6474;
+    --m-line: rgb(15 23 42 / 0.08);
+    --m-line-strong: rgb(15 23 42 / 0.14);
 
-    /* Blueprint Cobalt: strictly active nav, primary actions, and changed markers */
-    --m-cobalt: #1d4ed8;
-    --m-cobalt-hover: #1e40af;
-    --m-cobalt-ink: #1e40af;
-    --m-cobalt-wash: #eff4ff;
-    --m-cobalt-line: rgb(29 78 216 / 0.24);
+    /* Liquid System Blue: active glass lenses, primary tinted-glass CTAs, progress & changed marks */
+    --m-cobalt: #0071e3;
+    --m-cobalt-hover: #005fc2;
+    --m-cobalt-ink: #0058c7;
+    --m-cobalt-wash: rgb(0 113 227 / 0.12);
+    --m-cobalt-line: rgb(0 113 227 / 0.24);
 
-    /* Semantic field tones (data-driven only) */
+    /* Semantic field tones (data-driven only, AA verified on white & tinted washes) */
     --m-ok: #157347;
-    --m-ok-wash: #ecfdf3;
+    --m-ok-wash: rgb(21 115 71 / 0.11);
     --m-warn: #9a4a06;
-    --m-warn-wash: #fffbeb;
+    --m-warn-wash: rgb(154 74 6 / 0.11);
     --m-bad: #c82820;
-    --m-bad-wash: #fef2f2;
+    --m-bad-wash: rgb(200 40 32 / 0.10);
 
-    /* Elevation & geometry */
-    --m-radius-card: 14px;
-    --m-radius-control: 10px;
-    --m-radius-badge: 6px;
-    --m-radius-dock: 20px;
-    --m-shadow-dock: 0 4px 20px rgb(16 24 40 / 0.10), 0 1px 3px rgb(16 24 40 / 0.06);
-    --m-shadow-sheet: 0 -4px 24px rgb(16 24 40 / 0.14);
+    /* Authentic Liquid Glass optical material layers (floating chrome & interactive controls) */
+    --lg-body: linear-gradient(160deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.56));
+    --lg-body-bar: linear-gradient(180deg, rgb(244 247 252 / 0.84), rgb(238 242 247 / 0.70));
+    --lg-body-thick: linear-gradient(168deg, rgb(255 255 255 / 0.90), rgb(246 249 253 / 0.82));
+    --lg-body-control: linear-gradient(160deg, rgb(255 255 255 / 0.86), rgb(248 250 253 / 0.68));
+    --lg-body-lens: linear-gradient(160deg, rgb(0 113 227 / 0.16), rgb(10 132 255 / 0.08));
+    --lg-body-cta: linear-gradient(165deg, #0c7be8 0%, #0071e3 55%, #0062cc 100%);
+    --lg-blur: blur(24px) saturate(190%);
+    --lg-blur-bar: blur(22px) saturate(185%);
+    --lg-blur-sheet: blur(28px) saturate(185%);
+    --lg-blur-control: blur(14px) saturate(170%);
 
-    /* Map shared workspace & Apple control tokens on phones so all views inherit Architectural Drafting Ledger */
+    /* Specular rim highlights + thickness shadows (single coherent depth language) */
+    --lg-rim: inset 0 1px 0.5px rgb(255 255 255 / 0.96), inset 0 -1px 1px rgb(15 23 42 / 0.05), inset 0 0 0 0.5px rgb(255 255 255 / 0.65);
+    --lg-rim-lens: inset 0 1px 0.5px rgb(255 255 255 / 0.85), inset 0 -1px 1px rgb(0 113 227 / 0.16), inset 0 0 0 0.5px rgb(0 113 227 / 0.18);
+    --lg-shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.92), 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 14px -6px rgb(15 23 42 / 0.06);
+    --lg-shadow-pill: inset 0 1px 0.5px rgb(255 255 255 / 0.94), inset 0 -0.5px 1px rgb(15 23 42 / 0.06), 0 2px 8px -3px rgb(15 23 42 / 0.10), 0 0 0 0.5px rgb(15 23 42 / 0.08);
+    --lg-shadow-cta: inset 0 1px 0.5px rgb(255 255 255 / 0.42), inset 0 -1px 1px rgb(0 45 120 / 0.24), 0 6px 18px -6px rgb(0 113 227 / 0.44), 0 1px 3px rgb(0 113 227 / 0.20);
+    --m-shadow-dock: inset 0 1.25px 0.5px rgb(255 255 255 / 0.96), inset 0 -1px 1.5px rgb(15 23 42 / 0.07), inset 0 0 0 0.75px rgb(255 255 255 / 0.72), 0 10px 30px -8px rgb(15 23 42 / 0.16), 0 2px 8px rgb(15 23 42 / 0.06);
+    --m-shadow-sheet: inset 0 1.25px 0.5px rgb(255 255 255 / 0.96), inset 0 0 0 0.5px rgb(255 255 255 / 0.6), 0 -12px 38px -8px rgb(15 23 42 / 0.18), 0 -2px 8px rgb(15 23 42 / 0.06);
+
+    /* Concentric iOS 27 geometry */
+    --m-radius-card: 20px;
+    --m-radius-control: 12px;
+    --m-radius-badge: 10px;
+    --m-radius-dock: 28px;
+    --m-radius-dock-pill: 22px;
+    --m-radius-sheet: 28px;
+
+    /* Map shared workspace & Apple control tokens on phones so every view inherits Liquid Glass */
     --surface-canvas: var(--m-canvas);
     --surface-raised: var(--m-surface);
     --accent-blue: var(--m-cobalt);
@@ -59,6 +82,7 @@
     --ap-sep-2: var(--m-line);
     --ap-raised: var(--m-surface);
     --nbc-progress-fill: var(--m-cobalt);
+    --status-neutral-bg: var(--m-surface-tint);
     --bg-canvas: var(--m-canvas);
     --bg-workspace: var(--m-canvas);
     --bg-raised: var(--m-surface);
@@ -73,7 +97,7 @@
     --accent: var(--m-cobalt);
     --accent-fill: var(--m-cobalt);
     --accent-text: var(--m-cobalt-ink);
-    --selection: rgb(29 78 216 / 0.16);
+    --selection: rgb(0 113 227 / 0.16);
     --danger-text: var(--m-bad);
     --success-text: var(--m-ok);
     --pp-accent: var(--m-cobalt);
@@ -88,7 +112,7 @@
 
     --h-tabbar: 62px;
     --m-dock-gap: 8px;
-    --m-dock-clearance: calc(var(--h-tabbar) + var(--m-dock-gap) * 2 + 6px);
+    --m-dock-clearance: calc(var(--h-tabbar) + var(--m-dock-gap) * 2 + 8px);
     --content-pad: 16px;
   }
 
@@ -120,8 +144,39 @@
     --ap-sep-2: var(--m-line);
     --ap-raised: var(--m-surface);
     --nbc-progress-fill: var(--m-cobalt);
+    --status-neutral-bg: var(--m-surface-tint);
     background: var(--m-canvas);
     color: var(--m-ink);
+  }
+
+  /* Subtle luminous sky-tint ambient field behind the canvas so Liquid Glass bars & docks refract real tone. */
+  .shell[data-bp='compact'] {
+    background: var(--m-canvas-glow);
+  }
+  .shell[data-bp='compact'] .main,
+  .shell[data-bp='compact'] .canvas {
+    background: transparent;
+  }
+
+  /* Preserve Liquid Glass top bar, floating dock, and frosted sheets inside html[data-nbc] projects regardless of CSS load order. */
+  html[data-nbc] .shell[data-bp='compact'] .glass.ptopbar {
+    background: var(--lg-body-bar);
+    -webkit-backdrop-filter: var(--lg-blur-bar);
+    backdrop-filter: var(--lg-blur-bar);
+    box-shadow: inset 0 -0.5px 0 rgb(255 255 255 / 0.7), 0 4px 16px -8px rgb(15 23 42 / 0.10);
+  }
+  html[data-nbc] .shell[data-bp='compact'] .glass.tabbar {
+    background: var(--lg-body);
+    -webkit-backdrop-filter: var(--lg-blur);
+    backdrop-filter: var(--lg-blur);
+    box-shadow: var(--m-shadow-dock);
+  }
+  html[data-nbc] .bsheet,
+  html[data-nbc] .glass.bsheet {
+    background: var(--lg-body-thick);
+    -webkit-backdrop-filter: var(--lg-blur-sheet);
+    backdrop-filter: var(--lg-blur-sheet);
+    box-shadow: var(--m-shadow-sheet);
   }
 
   input,
@@ -130,25 +185,12 @@
     caret-color: var(--m-cobalt);
   }
 
-  /* Keep frosted drafting top bar and floating capsule dock inside html[data-nbc] projects regardless of CSS load order. */
-  html[data-nbc] .shell[data-bp='compact'] .glass.ptopbar {
-    background: rgb(243 245 248 / 0.92);
-    -webkit-backdrop-filter: saturate(160%) blur(12px);
-    backdrop-filter: saturate(160%) blur(12px);
-  }
-  html[data-nbc] .shell[data-bp='compact'] .glass.tabbar {
-    background: rgb(255 255 255 / 0.94);
-    -webkit-backdrop-filter: saturate(160%) blur(16px);
-    backdrop-filter: saturate(160%) blur(16px);
-    box-shadow: var(--m-shadow-dock);
-  }
-
   /* Let fixed sheets inside .main stack above the sibling tab bar. */
   .shell[data-bp='compact'] .main {
     z-index: auto;
   }
 
-  /* 16 px side gutter and 12 px under the top bar. The page ends cleanly above the floating dock. */
+  /* 16 px side gutter and 12 px under the top bar. The page ends cleanly above the floating glass dock. */
   .canvas {
     padding: var(--space-12) 0 calc(var(--space-16) + var(--safe-bottom));
   }
@@ -156,19 +198,21 @@
     padding-bottom: calc(var(--m-dock-clearance) + var(--safe-bottom));
   }
 
-  /* Type scale. Scoped through .shell so it outranks the desktop page-heading rules. */
+  /* Type scale with Apple optical sizing & tracking. */
   .shell .canvas :is(.t-title, h1) {
     font-size: 22px;
     line-height: 28px;
     font-weight: 700;
-    letter-spacing: -0.018em;
+    letter-spacing: -0.02em;
+    font-optical-sizing: auto;
     color: var(--m-ink);
   }
   .shell .canvas h2 {
     font-size: 17px;
     line-height: 24px;
     font-weight: 600;
-    letter-spacing: -0.012em;
+    letter-spacing: -0.015em;
+    font-optical-sizing: auto;
     color: var(--m-ink);
   }
 
@@ -177,7 +221,7 @@
     display: none;
   }
 
-  /* Popovers leave their anchor and sit on the bottom edge. Radix positions the wrapper inline. */
+  /* Popovers leave their anchor and materialize as thick Liquid Glass bottom sheets. */
   [data-radix-popper-content-wrapper] {
     position: fixed !important;
     inset: auto 0 0 !important;
@@ -185,12 +229,11 @@
     transform: none !important;
   }
   [data-radix-popper-content-wrapper] > [role='dialog'] {
-    background: var(--m-surface);
     box-shadow: var(--m-shadow-sheet), 0 0 0 100vmax var(--scrim);
   }
 
   [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet) {
-    --glass-radius: 20px 20px 0 0;
+    --glass-radius: var(--m-radius-sheet) var(--m-radius-sheet) 0 0;
     position: fixed;
     inset: auto 0 0;
     width: 100%;
@@ -199,8 +242,11 @@
     max-height: 90dvh;
     margin: 0;
     padding: var(--space-24) var(--space-16) calc(var(--space-16) + var(--safe-bottom));
-    border-radius: 20px 20px 0 0;
-    background: var(--m-surface);
+    border: 0;
+    border-radius: var(--m-radius-sheet) var(--m-radius-sheet) 0 0;
+    background: var(--lg-body-thick);
+    -webkit-backdrop-filter: var(--lg-blur-sheet);
+    backdrop-filter: var(--lg-blur-sheet);
     box-shadow: var(--m-shadow-sheet);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -211,7 +257,7 @@
   [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet)[data-state='closed'] {
     animation: phone-sheet-out var(--duration-base) var(--ease-drawer) forwards;
   }
-  /* Drag handle */
+  /* Translucent glass drag handle */
   [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet)::before {
     content: '';
     position: absolute;
@@ -221,16 +267,18 @@
     height: 4px;
     margin-left: -20px;
     border-radius: var(--radius-pill);
-    background: var(--m-line-strong);
+    background: rgb(15 23 42 / 0.22);
   }
 
   @keyframes phone-sheet-in {
     from {
+      opacity: 0.6;
       transform: translateY(100%);
     }
   }
   @keyframes phone-sheet-out {
     to {
+      opacity: 0.6;
       transform: translateY(100%);
     }
   }
@@ -242,20 +290,59 @@
   }
 }
 
-@media (max-width: 767px) and (prefers-contrast: more) {
-  [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet) {
-    border-top: 1px solid var(--m-ink-2);
-  }
-  .bsheet-head {
-    border-bottom-color: var(--m-ink-2);
-  }
-}
-
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   [role='dialog'][id^='radix-'][data-state='open']:not(.bsheet, .drawer, .rsheet) {
     animation: rm-fade-in var(--duration-fast) ease;
   }
   [role='dialog'][id^='radix-'][data-state='closed']:not(.bsheet, .drawer, .rsheet) {
     animation: rm-fade-out var(--duration-fast) ease forwards;
+  }
+}
+
+/* Reduced transparency fallback (Apple HIG §14): drop blurs and raise backgrounds to solid opaque fills. */
+@media (max-width: 767px) and (prefers-reduced-transparency: reduce) {
+  :root,
+  html[data-nbc] {
+    --lg-body: #ffffff;
+    --lg-body-bar: #eef2f7;
+    --lg-body-thick: #ffffff;
+    --lg-body-control: #ffffff;
+    --lg-body-lens: #e2effd;
+    --lg-blur: none;
+    --lg-blur-bar: none;
+    --lg-blur-sheet: none;
+    --lg-blur-control: none;
+  }
+  html[data-nbc] .shell[data-bp='compact'] .glass.ptopbar,
+  html[data-nbc] .shell[data-bp='compact'] .glass.tabbar,
+  html[data-nbc] .bsheet,
+  html[data-nbc] .glass.bsheet,
+  [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid var(--m-line-strong);
+  }
+}
+
+@media (max-width: 767px) and (prefers-contrast: more) {
+  :root,
+  html[data-nbc] {
+    --m-ink-2: #111827;
+    --m-ink-3: #1f2937;
+    --m-line: rgb(15 23 42 / 0.34);
+    --m-line-strong: rgb(15 23 42 / 0.56);
+    --lg-body: #ffffff;
+    --lg-body-bar: #eef2f7;
+    --lg-body-thick: #ffffff;
+    --lg-body-control: #ffffff;
+    --lg-blur: none;
+    --lg-blur-bar: none;
+    --lg-blur-sheet: none;
+  }
+  [role='dialog'][id^='radix-']:not(.bsheet, .drawer, .rsheet) {
+    border-top: 2px solid var(--m-ink);
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

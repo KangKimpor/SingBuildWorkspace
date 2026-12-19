@@ -535,24 +535,30 @@ html[data-mat-expanded] .topbar { visibility: hidden; }
 .mi-add-no-hint { margin: 2px 0 0; font-size: 11.5px; line-height: 1.35; font-weight: 450; color: #9a4a00; }
 .mi-add-no-hint b { font-weight: 650; font-family: var(--font-mono); }
 
-/* Stage capsules inside the Add material dialog and its portaled Submission status menu (matches mat-items.css). */
-:is(.mat-source-panel, .glass-select-menu) [data-stage] { --st: #8e8e93; --st-fill: #6e6e73; }
-:is(.mat-source-panel, .glass-select-menu) [data-stage='review'] { --st: #f27a0c; --st-fill: #c0560a; }
-:is(.mat-source-panel, .glass-select-menu) [data-stage='revise'] { --st: #e5484d; --st-fill: #d63339; }
-:is(.mat-source-panel, .glass-select-menu) [data-stage='approved'] { --st: #8b5cf6; --st-fill: #7c4ddb; }
-:is(.mat-source-panel, .glass-select-menu) [data-stage='notreq'] { --st: #64748b; --st-fill: #5b6678; }
-:is(.mat-source-panel, .glass-select-menu) .mi-stage {
+/* Stage capsules inside Add material dialog, portaled GlassSelect menus, and mobile Material list (matches mat-items.css). */
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage] { --st: #8e8e93; --st-fill: #6e6e73; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='review'] { --st: #f27a0c; --st-fill: #c0560a; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='revise'] { --st: #e5484d; --st-fill: #d63339; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='approved'] { --st: #8b5cf6; --st-fill: #7c4ddb; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='notreq'] { --st: #64748b; --st-fill: #5b6678; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='ordered'] { --st: #0a6cff; --st-fill: #0a66e0; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='production'] { --st: #a21caf; --st-fill: #9a1aa6; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='waiting'] { --st: #c97a00; --st-fill: #9e6a00; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='shipping'] { --st: #06aed4; --st-fill: #0780a3; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='partial'] { --st: #3b4fd8; --st-fill: #3b4fd8; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) [data-stage='onsite'] { --st: #0a9e6a; --st-fill: #0a7f57; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) .mi-stage {
   --r: 7px;
   display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 24px; box-sizing: border-box; padding: 0 9px 0 5px;
   border: 0; border-radius: var(--r); background: var(--st-fill); color: #fff;
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.22), 0 1px 2px color-mix(in srgb, var(--st-fill) 28%, transparent);
   font-size: 12px; font-weight: 600; letter-spacing: -0.01em; line-height: 1; white-space: nowrap;
 }
-:is(.mat-source-panel, .glass-select-menu) .mi-stage > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
-:is(.mat-source-panel, .glass-select-menu) .mi-sicon { flex: none; width: 15px; height: 15px; color: #fff; overflow: visible; }
-:is(.mat-source-panel, .glass-select-menu) .mi-stage .mi-sicon .b { fill: #fff; }
-:is(.mat-source-panel, .glass-select-menu) .mi-stage .mi-sicon .g { stroke: var(--st-fill); }
-:is(.mat-source-panel, .glass-select-menu) .mi-stage .mi-sicon .d { fill: #fff; stroke: var(--st-fill); stroke-width: 1.4; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) .mi-stage > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) .mi-sicon { flex: none; width: 15px; height: 15px; color: #fff; overflow: visible; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) .mi-stage .mi-sicon .b { fill: #fff; }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) .mi-stage .mi-sicon .g { stroke: var(--st-fill); }
+:is(.mat-source-panel, .glass-select-menu, .ph-mat, .ph-mat-detail, .ph-mat-filter-form) .mi-stage .mi-sicon .d { fill: #fff; stroke: var(--st-fill); stroke-width: 1.4; }
 
 /* D-117: one-tap values under a field in the MEP add form; the chosen one fills, like the overview filters. */
 .mi-add-picks { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -356,14 +356,14 @@ button.account-item:disabled {
   }
   .account-auth-card {
     padding: 20px;
-    border: 1px solid var(--m-line, rgb(16 24 40 / 0.09));
-    border-radius: var(--m-radius-card, 14px);
+    border: 1px solid rgb(255 255 255 / 0.85);
+    border-radius: var(--m-radius-card, 20px);
     background: var(--m-surface, #ffffff);
-    box-shadow: none;
+    box-shadow: var(--lg-shadow-card, 0 1px 2px rgb(15 23 42 / 0.05));
   }
   .account-google {
-    min-height: 46px;
-    border-radius: var(--m-radius-control, 10px);
+    min-height: 48px;
+    border-radius: var(--radius-pill, 999px);
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
@@ -371,42 +371,43 @@ button.account-item:disabled {
   }
   .account-dashboard {
     --acct-group: var(--m-surface, #ffffff);
-    --acct-separator: var(--m-line, rgb(16 24 40 / 0.09));
-    --acct-ink: var(--m-ink, #101828);
-    --acct-muted: var(--m-ink-2, #475467);
-    gap: 20px;
+    --acct-separator: var(--m-line, rgb(15 23 42 / 0.08));
+    --acct-ink: var(--m-ink, #111827);
+    --acct-muted: var(--m-ink-2, #4b5563);
+    gap: 18px;
   }
   .account-profile {
     align-items: flex-start;
     padding: 16px;
     gap: 14px;
-    border: 1px solid var(--m-line, rgb(16 24 40 / 0.09));
-    border-radius: var(--m-radius-card, 14px);
+    border: 1px solid rgb(255 255 255 / 0.85);
+    border-radius: var(--m-radius-card, 20px);
     background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card, none);
   }
   .account-avatar {
     width: 52px;
     height: 52px;
-    border-radius: 12px;
-    background: var(--m-cobalt, #1d4ed8);
-    box-shadow: none;
+    border-radius: 16px;
+    background: var(--lg-body-cta, var(--m-cobalt, #0071e3));
+    box-shadow: var(--lg-shadow-cta, none);
     color: #ffffff;
     font-size: 22px;
     font-weight: 700;
   }
   .account-item-icon,
   .account-item-icon[data-tone] {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--m-radius-badge, 6px);
-    border: 1px solid var(--m-line-strong, rgb(16 24 40 / 0.16));
-    background: var(--m-surface-tint, #eef1f6);
-    color: var(--m-ink-2, #475467);
-    box-shadow: none;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--m-radius-badge, 10px);
+    border: 0;
+    background: var(--lg-body-lens, rgb(0 113 227 / 0.10));
+    box-shadow: var(--lg-rim-lens, inset 0 0 0 0.5px rgb(0 113 227 / 0.18));
+    color: var(--m-cobalt-ink, #0058c7);
   }
   .account-item-icon[data-tone='red'] {
-    border-color: rgb(200 40 32 / 0.24);
-    background: var(--m-bad-wash, #fef2f2);
+    background: var(--m-bad-wash, rgb(200 40 32 / 0.10));
+    box-shadow: inset 0 1px 0.5px rgb(255 255 255 / 0.75), inset 0 0 0 0.5px rgb(200 40 32 / 0.22);
     color: var(--m-bad, #c82820);
   }
   .account-sync-dot {
@@ -419,31 +420,32 @@ button.account-item:disabled {
     background: var(--m-bad, #c82820);
   }
   .account-sync-status[data-tone='busy'] .account-sync-dot {
-    background: var(--m-cobalt, #1d4ed8);
+    background: var(--m-cobalt, #0071e3);
   }
   .account-profile-tags li {
-    background: var(--m-surface-tint, #eef1f6);
-    box-shadow: 0 0 0 1px var(--m-line, rgb(16 24 40 / 0.09));
-    color: var(--m-ink-2, #475467);
+    background: var(--m-surface-tint, rgb(15 23 42 / 0.048));
+    box-shadow: inset 0 0 0 0.5px var(--m-line, rgb(15 23 42 / 0.08));
+    color: var(--m-ink-2, #4b5563);
   }
   .account-group-label {
     margin: 0 0 6px;
-    padding: 0 4px;
+    padding: 0 6px;
     font-size: 13px;
     line-height: 18px;
     font-weight: 600;
     letter-spacing: -0.005em;
     text-transform: none;
-    color: var(--m-ink-2, #475467);
+    color: var(--m-ink-2, #4b5563);
   }
   .account-group-footer {
-    padding: 0 4px;
-    color: var(--m-ink-3, #596579);
+    padding: 0 6px;
+    color: var(--m-ink-3, #5b6474);
   }
   .account-list {
-    border: 1px solid var(--m-line, rgb(16 24 40 / 0.09));
-    border-radius: var(--m-radius-card, 14px);
+    border: 1px solid rgb(255 255 255 / 0.85);
+    border-radius: var(--m-radius-card, 20px);
     background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card, none);
   }
   .account-item {
     min-height: 50px;

@@ -493,7 +493,7 @@
   .ph-trail-cur::before {
     content: '';
     position: absolute;
-    inset: 6px 0;
+    inset: 4px 0;
     z-index: -1;
     border: 1px solid var(--m-line-strong);
     border-radius: var(--radius-pill);
@@ -1601,6 +1601,242 @@
     min-height: 44px;
     font-size: 15px;
   }
+
+  /* ── iOS 27 Liquid Glass refinement layer (< 768 px) ── */
+  .ph-card,
+  .shell .nbc-kpis,
+  .ph-group,
+  .ph-list,
+  .shell .ph-update-gate .nbc-gate-list {
+    border: 1px solid rgb(255 255 255 / 0.88);
+    border-radius: var(--m-radius-card, 20px);
+    background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card);
+  }
+  .ph-ucard {
+    border: 1px solid rgb(255 255 255 / 0.88);
+    border-radius: 18px;
+    background: var(--m-surface, #ffffff);
+    box-shadow: var(--lg-shadow-card);
+  }
+  .ph-ucard[data-changed='true'] {
+    border-color: var(--m-cobalt-line);
+    background: linear-gradient(160deg, rgb(239 246 255 / 0.96), #ffffff);
+  }
+  .ph-card-index {
+    border: 0;
+    border-radius: 12px;
+    background: var(--lg-body-lens);
+    box-shadow: var(--lg-rim-lens);
+    color: var(--m-cobalt-ink);
+  }
+  .ph-card-mat .ph-card-index {
+    background: var(--m-surface-tint);
+    box-shadow: inset 0 1px 0.5px rgb(255 255 255 / 0.8), inset 0 0 0 0.5px var(--m-line-strong);
+    color: var(--m-ink);
+  }
+  .ph-bar {
+    height: 4px;
+  }
+
+  /* Specular Liquid Glass floating pills & breadcrumbs (on canvas) */
+  .ph-trail-btn::before,
+  .ph-trail-cur::before,
+  .shell .ph-filter-btn,
+  .shell .ph-handler-btn,
+  .shell .ph-floor-chips .nbc-chip {
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--lg-body-control);
+    box-shadow: var(--lg-shadow-pill);
+  }
+  /* Controls inside solid white .ph-ucard cards use tinted lens / recessed slate so boundaries stay >= 3:1 */
+  .shell .ph-step {
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: rgb(0 113 227 / 0.09);
+    box-shadow:
+      inset 0 1px 0.5px rgb(255 255 255 / 0.8),
+      inset 0 0 0 1px rgb(0 113 227 / 0.24);
+    color: var(--m-cobalt-ink);
+  }
+  .shell .ph-remark-icon {
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--m-surface-tint);
+    box-shadow: inset 0 0 0 1px var(--m-line-strong);
+    color: var(--m-ink-2);
+  }
+  .ph-trail-cur::before,
+  .shell .ph-floor-chips .nbc-chip[aria-pressed='true'],
+  .shell .ph-filter-btn[aria-expanded='true'] {
+    background: var(--lg-body-lens);
+    box-shadow: var(--lg-rim-lens);
+    color: var(--m-cobalt-ink);
+  }
+  .shell .ph-step:active:not(:disabled) {
+    background: var(--lg-body-lens);
+    box-shadow: var(--lg-rim-lens);
+    transform: scale(0.94);
+  }
+  .shell .ph-remark-icon:active,
+  .shell .ph-handler-btn:active,
+  .shell .ph-filter-btn:active {
+    background: var(--m-surface-pressed);
+    transform: scale(0.95);
+  }
+
+  /* Liquid Glass segmented controls */
+  .shell .ph-update-seg,
+  .shell .ph-collapsible-body .nbc-execution > .nbc-seg {
+    padding: 3px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: rgb(15 23 42 / 0.06);
+    box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.06);
+  }
+  .shell .ph-update-seg button,
+  .shell .ph-collapsible-body .nbc-execution > .nbc-seg button {
+    border-radius: var(--radius-pill);
+  }
+  .shell .ph-update-seg button[aria-pressed='true'],
+  .shell .ph-collapsible-body .nbc-execution > .nbc-seg button[aria-pressed='true'] {
+    background: var(--lg-body-control);
+    box-shadow: var(--lg-shadow-pill);
+    color: var(--m-ink);
+  }
+
+  /* Translucent Liquid Glass sticky update controls */
+  .ph-update-top {
+    background: var(--lg-body-bar);
+    -webkit-backdrop-filter: var(--lg-blur-bar);
+    backdrop-filter: var(--lg-blur-bar);
+    border-bottom: 0;
+    box-shadow:
+      inset 0 -0.5px 0 rgb(255 255 255 / 0.72),
+      0 6px 16px -10px rgb(15 23 42 / 0.12);
+  }
+
+  /* Floating Liquid Glass Confirm Capsule riding above the dock */
+  .ph-update-bar {
+    position: fixed;
+    isolation: isolate;
+    left: max(10px, var(--safe-left));
+    right: max(10px, var(--safe-right));
+    border: 0;
+    border-radius: 24px;
+    padding: 6px 6px 6px 16px;
+    background: var(--lg-body);
+    -webkit-backdrop-filter: var(--lg-blur);
+    backdrop-filter: var(--lg-blur);
+    box-shadow:
+      inset 0 1px 0.5px rgb(255 255 255 / 0.96),
+      inset 0 -1px 1px rgb(15 23 42 / 0.06),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.70),
+      0 6px 22px -8px rgb(15 23 42 / 0.14),
+      0 1px 4px rgb(15 23 42 / 0.05);
+  }
+  .ph-update-bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    z-index: 2;
+    background: linear-gradient(155deg, rgb(255 255 255 / 0.96), rgb(255 255 255 / 0.16) 42%, rgb(255 255 255 / 0.65));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+
+  /* Tinted Liquid Glass primary pill CTAs */
+  html .shell .ph-confirm-btn,
+  .ph-sheet-update,
+  html .shell .ph-update-gate .nbc-gate-go,
+  .shell .nbc-sheet-actions .btn-accent {
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--lg-body-cta);
+    box-shadow: var(--lg-shadow-cta);
+    color: #ffffff;
+  }
+  .shell .nbc-sheet-actions .btn-secondary {
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--lg-body-control);
+    box-shadow: var(--lg-shadow-pill);
+    color: var(--m-ink);
+  }
+
+  /* Thick Liquid Glass ConfirmSheet */
+  .shell .nbc-sheet {
+    border-radius: var(--m-radius-sheet, 28px) var(--m-radius-sheet, 28px) 0 0;
+    background: var(--lg-body-thick);
+    -webkit-backdrop-filter: var(--lg-blur-sheet);
+    backdrop-filter: var(--lg-blur-sheet);
+    box-shadow: var(--m-shadow-sheet), 0 0 0 100vmax var(--scrim);
+  }
+  .shell .nbc-sheet[data-scrim] {
+    box-shadow: var(--m-shadow-sheet);
+  }
+  /* Crisp solid white data surfaces inside frosted Liquid Glass sheets (no light-glass-on-light-glass) */
+  .shell .ph-sheet-stats,
+  .shell .nbc-sheet-stats {
+    border: 1px solid var(--m-line);
+    border-radius: 16px;
+    background: var(--m-surface, #ffffff);
+    box-shadow: 0 1px 3px rgb(15 23 42 / 0.05);
+  }
+  .shell .nbc-sheet-note textarea {
+    border: 1px solid var(--m-line-strong);
+    border-radius: var(--m-radius-control, 12px);
+    background: var(--m-surface, #ffffff);
+    color: var(--m-ink);
+  }
+  .shell .nbc-sheet-note textarea:focus {
+    border-color: var(--m-cobalt);
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(0 113 227 / 0.16);
+  }
+  .ph-menu > button {
+    border: 0;
+    border-radius: 16px;
+    background: var(--lg-body-control);
+    box-shadow: var(--lg-shadow-pill);
+  }
+  .ph-ucard-input,
+  .ph-remark-input {
+    border-radius: var(--m-radius-control, 12px);
+    background: rgb(15 23 42 / 0.045);
+    border-color: rgb(15 23 42 / 0.12);
+  }
+  .ph-ucard-input:focus,
+  .ph-remark-input:focus {
+    background: #ffffff;
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-transparency: reduce) {
+  .ph-update-top,
+  .ph-update-bar,
+  .shell .nbc-sheet {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .ph-update-top {
+    background: var(--m-canvas);
+    border-bottom: 1px solid var(--m-line-strong);
+  }
+  .ph-update-bar,
+  .shell .nbc-sheet {
+    background: #ffffff;
+    border: 1px solid var(--m-line-strong);
+  }
+  .ph-update-bar::before {
+    display: none;
+  }
 }
 
 @media (max-width: 767px) and (pointer: coarse) {
@@ -1610,17 +1846,29 @@
 }
 
 @media (max-width: 767px) and (prefers-contrast: more) {
+  .ph-update-top,
+  .ph-update-bar,
+  .shell .nbc-sheet {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #ffffff;
+  }
+  .ph-update-bar::before {
+    display: none;
+  }
   .ph-card,
   .ph-list,
   .ph-group,
   .ph-ucard,
   .ph-update-bar,
   .ph-sheet-stats,
+  .shell .nbc-sheet-stats,
   .shell .nbc-kpis {
-    border-color: var(--m-ink-2);
+    border: 1.5px solid var(--m-ink-2);
   }
   .ph-ucard-input,
   .ph-remark-input,
+  .shell .nbc-sheet-note textarea,
   .shell .ph-step,
   .shell .ph-remark-icon,
   .shell .ph-handler-btn,
@@ -1628,10 +1876,11 @@
   .ph-trail-btn::before,
   .ph-trail-cur::before,
   .shell .ph-floor-chips .nbc-chip,
+  .ph-menu > button,
   .ph-card-index,
   .ph-row-idx,
   .ph-ucard-idx {
-    border-color: var(--m-ink-2);
+    border: 1.5px solid var(--m-ink-2);
   }
   .ph-card-pill,
   .ph-card-badge,
