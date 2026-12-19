@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ProjectSummary } from '@/data'
 import { useWorkspace } from '@/data'
 import { useWorkspaceUI } from '@/shell/workspace'
 import SiteTrackerProject from './SiteTrackerProject'
+import { useFirstEditGuard } from './SiteWeekGuard'
 import { resetSiteCacheForTests } from './store'
 
 const PROJECT: ProjectSummary = {
@@ -127,7 +128,7 @@ describe('SiteWeekGuard', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('You’re editing WK-02 · 6 Dec – 12 Dec')).toBeInTheDocument()
     expect(
-      within(dialog).getByText(/Your first change this session will be saved to this week\. Is this the week you want to update\?/),
+      within(dialog).getByText(/Your first update in this week will be saved here\. Is this the week you want to update\?/),
     ).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Change week' })).toBeInTheDocument()
 
@@ -167,7 +168,7 @@ describe('SiteWeekGuard', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('You’re editing WK-02 · 6 Dec – 12 Dec')
   })
 
-  test('a week created with Start WK-NN counts as confirmed', async () => {
+  test('a week created with Start WK-NN still confirms the week on its first edit', async () => {
     renderProject('manpower')
     await waitFor(() => expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2))
 
@@ -182,8 +183,70 @@ describe('SiteWeekGuard', () => {
     fireEvent.change(cell, { target: { value: '3' } })
     fireEvent.blur(cell)
 
+    // Starting the week did not count as confirming it: the first update asks first.
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/You’re editing WK-03 · /)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Yes, edit WK-03' })).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, edit WK-03' }))
+
     await waitFor(() => expect(screen.getAllByText('3').length).toBeGreaterThanOrEqual(2))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('switching to another week still asks for the week confirmation on its first edit', async () => {
+    renderProject('manpower')
+    await waitFor(() => expect(screen.getAllByText('162').length).toBeGreaterThanOrEqual(2))
+
+    await openWeekMenu()
+    fireEvent.click(await screen.findByRole('option', { name: /WK-01/ }))
+    const switchDialog = await screen.findByRole('dialog')
+    fireEvent.click(within(switchDialog).getByRole('button', { name: 'Switch to WK-01' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Select reporting week' })).toHaveTextContent('WK-01'),
+    )
+
+    const cell = await screen.findByLabelText(/Painter headcount Sun 29 Nov/i)
+    fireEvent.change(cell, { target: { value: '3' } })
+    fireEvent.blur(cell)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/You’re editing WK-01 · 29 Nov – 5 Dec/)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, edit WK-01' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  test('remembers confirmed weeks per user and per week, not across users', async () => {
+    const save = vi.fn(async () => {})
+    const { result, unmount } = renderHook(() =>
+      useFirstEditGuard({ projectId: 'chamkarmon', scope: 'user-a', saveWeek: save }),
+    )
+
+    // User A confirms WK-02, then later saves to it without being asked again.
+    let first: Promise<void> = Promise.resolve()
+    act(() => { first = result.current.guardedSaveWeek('2026-12-06', { plannedPct: 1 }) })
+    expect(result.current.firstEditWeek).toBe('2026-12-06')
+    act(() => result.current.confirmFirstEdit())
+    await act(async () => { await first })
+    expect(save).toHaveBeenCalledTimes(1)
+
+    await act(async () => { await result.current.guardedSaveWeek('2026-12-06', { plannedPct: 2 }) })
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(result.current.firstEditWeek).toBeNull()
+
+    // A different week still needs its own confirmation.
+    act(() => { void result.current.guardedSaveWeek('2026-11-29', { plannedPct: 1 }) })
+    expect(result.current.firstEditWeek).toBe('2026-11-29')
+    act(() => result.current.cancelFirstEdit())
+    unmount()
+
+    // User B on the same browser must confirm WK-02 for themselves.
+    const userB = renderHook(() =>
+      useFirstEditGuard({ projectId: 'chamkarmon', scope: 'user-b', saveWeek: save }),
+    )
+    act(() => { void userB.result.current.guardedSaveWeek('2026-12-06', { plannedPct: 1 }) })
+    expect(userB.result.current.firstEditWeek).toBe('2026-12-06')
+    act(() => userB.result.current.cancelFirstEdit())
   })
 
   test('header omits the Start WK-NN button and save status badge', async () => {

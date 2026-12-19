@@ -74,7 +74,7 @@ export default function SiteTrackerProject({
     confirmFirstEdit,
     cancelFirstEdit,
     resetNonce,
-  } = useFirstEditGuard({ projectId: project.id, saveWeek })
+  } = useFirstEditGuard({ projectId: project.id, scope, saveWeek })
 
   const sortedWeeks = useMemo(() => sortWeeks(weeks), [weeks])
   const latestWeek = sortedWeeks.at(-1)
@@ -119,8 +119,7 @@ export default function SiteTrackerProject({
     const target = switchTarget
     setSwitchTarget(null)
     if (!target) return
-    // Choosing the week here is an explicit "yes, edit this one".
-    markWeekConfirmed(target)
+    // The week confirmation still happens on the first update in that week (D-174).
     selectWeek(target)
   }
 
@@ -129,7 +128,7 @@ export default function SiteTrackerProject({
     setStartingWeek(true)
     try {
       const created = await startWeek(nextWeekStart, true)
-      markWeekConfirmed(created.weekStart)
+      // A newly started week still asks for the week confirmation on its first update (D-174).
       selectWeek(created.weekStart)
       useWorkspaceUI.getState().notify(`Started ${created.reportNo} (${weekLabel(created.weekStart)})`)
     } catch (err) {

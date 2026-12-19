@@ -521,7 +521,8 @@ html .swd-root .swd-bead-ghost {
   color: #1e7d38;
 }
 
-/* Lens: raised white plate marking the centred week (no backdrop sampling) */
+/* Lens: outline framing the centred week. Keep it transparent — an opaque fill here sits above
+   the rail (z-index 3) and hides the active bead underneath. */
 .swd-lens {
   --swd-r: 28px;
   position: absolute;
@@ -533,7 +534,7 @@ html .swd-root .swd-bead-ghost {
   pointer-events: none;
   margin-left: calc((var(--bw) + 22px) / -2);
   border-radius: var(--swd-r);
-  background: #fff;
+  background: transparent;
   box-shadow:
     inset 0 0 0 1px rgb(var(--swd-t-rgb) / 0.32),
     0 10px 24px -14px rgb(var(--swd-t-rgb) / 0.5),

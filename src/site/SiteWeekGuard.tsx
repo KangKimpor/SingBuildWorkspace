@@ -175,7 +175,7 @@ export function FirstEditDialog({
                 {week ? `You\u2019re editing ${weekTitle(week)}` : 'Which week are you editing?'}
               </Dialog.Title>
               <Dialog.Description className="report-sheet-lede">
-                Your first change this session will be saved to this week. Is this the week you want to update?
+                Your first update in this week will be saved here. Is this the week you want to update?
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
@@ -322,16 +322,16 @@ export function DeleteWeekDialog({
 
 /* ── First-edit guard ───────────────────────────────────────────────────────── */
 
-const CONFIRMED_PREFIX = 'kw-site-week-confirmed:v1:'
+const CONFIRMED_PREFIX = 'kw-site-week-confirmed:v2:'
 
-function confirmedKey(projectId: string) {
-  return `${CONFIRMED_PREFIX}${projectId}`
+function confirmedKey(scope: string, projectId: string) {
+  return `${CONFIRMED_PREFIX}${scope}:${projectId}`
 }
 
-/** Weeks the staff already confirmed in this browser tab, so a refresh does not re-ask. */
-function readConfirmedWeeks(projectId: string): Set<string> {
+/** Weeks this user already confirmed on this browser, so only their first update in each week asks. */
+function readConfirmedWeeks(scope: string, projectId: string): Set<string> {
   try {
-    const raw = sessionStorage.getItem(confirmedKey(projectId))
+    const raw = localStorage.getItem(confirmedKey(scope, projectId))
     if (!raw) return new Set()
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return new Set()
@@ -341,9 +341,9 @@ function readConfirmedWeeks(projectId: string): Set<string> {
   }
 }
 
-function writeConfirmedWeeks(projectId: string, weeks: ReadonlySet<string>) {
+function writeConfirmedWeeks(key: string, weeks: ReadonlySet<string>) {
   try {
-    sessionStorage.setItem(confirmedKey(projectId), JSON.stringify([...weeks]))
+    localStorage.setItem(key, JSON.stringify([...weeks]))
   } catch {
     // Private mode or a full quota: the in-memory set still guards this session.
   }
@@ -356,15 +356,19 @@ interface PendingSave {
 }
 
 /**
- * Wraps `saveWeek` so the first write to a week in this tab asks "is this the week you want to update?"
- * before it is saved. Saves that arrive while the question is open queue behind it and are applied in
- * order on confirm, or dropped (with a `resetNonce` bump so the views reload saved values) on cancel.
+ * Wraps `saveWeek` so each user confirms the week the first time they update it, for every week.
+ * The confirmation is remembered per user and week in this browser, so later edits to the same week
+ * save without asking again while another user still gets their own confirmation.
+ * Saves that arrive while the question is open queue behind it and are applied in order on confirm,
+ * or dropped (with a `resetNonce` bump so the views reload saved values) on cancel.
  */
 export function useFirstEditGuard({
   projectId,
+  scope,
   saveWeek,
 }: {
   projectId: string
+  scope: string
   saveWeek: (weekStart: string, patch: SiteWeekPatch) => Promise<void>
 }) {
   const [dialogWeek, setDialogWeek] = useState<string | null>(null)
@@ -372,23 +376,25 @@ export function useFirstEditGuard({
   const dialogWeekRef = useRef<string | null>(null)
   const pendingRef = useRef<PendingSave[]>([])
   const confirmedRef = useRef<Set<string>>(new Set())
-  const projectRef = useRef<string | null>(null)
+  const storageKeyRef = useRef('')
   const saveRef = useRef(saveWeek)
 
   useEffect(() => {
     saveRef.current = saveWeek
   }, [saveWeek])
 
-  // Load the tab's confirmed weeks for this project; anything queued for a previous project is dropped.
+  // Load this user's confirmed weeks for this project; anything queued for a previous project or
+  // user is dropped so the next account always gets its own confirmation.
   useEffect(() => {
-    projectRef.current = projectId
-    confirmedRef.current = readConfirmedWeeks(projectId)
+    const key = confirmedKey(scope, projectId)
+    storageKeyRef.current = key
+    confirmedRef.current = readConfirmedWeeks(scope, projectId)
     const pending = pendingRef.current
     pendingRef.current = []
     dialogWeekRef.current = null
     setDialogWeek(null)
     for (const item of pending) item.resolve()
-  }, [projectId])
+  }, [projectId, scope])
 
   // Resolve anything still queued if this tracker unmounts, so no child awaits forever.
   useEffect(() => () => {
@@ -402,8 +408,8 @@ export function useFirstEditGuard({
     const next = new Set(confirmedRef.current)
     next.add(weekStart)
     confirmedRef.current = next
-    const projectId = projectRef.current
-    if (projectId) writeConfirmedWeeks(projectId, next)
+    const key = storageKeyRef.current
+    if (key) writeConfirmedWeeks(key, next)
   }, [])
 
   const guardedSaveWeek = useCallback((weekStart: string, patch: SiteWeekPatch): Promise<void> => {
