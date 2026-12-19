@@ -413,12 +413,12 @@ html .swd-root .swd-rail:focus-visible {
   outline: none;
 }
 
-.swd-rail-wrap:has(.swd-rail:focus-visible) .swd-lens {
+.swd-rail:focus-visible + .swd-lens {
   outline: 2.5px solid rgb(var(--swd-t-rgb) / 0.55);
   outline-offset: 3px;
 }
 
-html .swd-root .swd-bead {
+html .swd-root .swd-rail .swd-bead {
   --swd-r: 22px;
   width: var(--bw);
   height: 128px;
@@ -433,17 +433,23 @@ html .swd-root .swd-bead {
   align-items: center;
   gap: 6px;
   text-align: center;
-  transform: scale(var(--s, 0.9));
-  opacity: var(--o, 0.72);
+  /* Transform/opacity are written directly by renderRail() for visible beads only.
+     will-change is added there too, so long week histories do not create N compositor layers. */
+  transform: scale(0.9);
+  opacity: 0.72;
   transform-origin: 50% 60%;
   background: #fff;
-  will-change: transform, opacity;
+  /* .swd-lg clips with overflow:hidden, but a clipping bead cannot update transform/opacity on
+     the compositor — Chromium repaints it and #document every frame. Bead content fits inside
+     the rounded background anyway, so skip the clip. */
+  overflow: visible;
   transition: none;
 }
 
-html .swd-root .swd-bead:active {
-  transform: scale(calc(var(--s, 0.9) * 0.97));
-  transition: transform 100ms ease-out;
+/* No scale/transition on press: the rail is draggable, and retargeting a bead transition
+   every pointermove made the whole dial repaint on each frame. */
+html .swd-root .swd-rail .swd-bead:active {
+  transition: none;
 }
 
 html .swd-root .swd-bead:focus-visible {
@@ -540,6 +546,8 @@ html .swd-root .swd-bead-ghost {
     0 10px 24px -14px rgb(var(--swd-t-rgb) / 0.5),
     0 2px 6px rgb(15 23 42 / 0.06);
   transform: scaleX(var(--sx, 1)) scaleY(var(--sy, 1));
+  /* Own compositor layer: scaling the lens otherwise repaints the whole dial every drag frame. */
+  will-change: transform;
 }
 
 /* Scrubber: one tick per item, drag 1:1 */
@@ -782,7 +790,6 @@ html .swd-root .swd-go:disabled {
 @media (prefers-reduced-motion: reduce) {
   html .swd-root .swd-capsule,
   html .swd-root .swd-capsule:active,
-  html .swd-root .swd-bead:active,
   html .swd-root .swd-del,
   html .swd-root .swd-del:active,
   html .swd-root .swd-go,

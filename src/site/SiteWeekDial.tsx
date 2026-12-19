@@ -1,6 +1,11 @@
 import './siteWeekDial.css'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react'
 import { Plus, Trash2 } from '@/components/icons'
 import { percent } from '@/nbc/format'
 import { weekLabel } from '@/nbc/submissions'
@@ -167,6 +172,12 @@ export function WeekDial({
   const scrubLeftRef = useRef(0)
   const lastToneRef = useRef('')
   const beadStateRef = useRef<Array<{ s: string; o: string }>>([])
+  const promotedIdxRef = useRef<Set<number>>(new Set())
+  const lastLensRef = useRef('')
+  const lastKnobRef = useRef('')
+  const lastFillRef = useRef('')
+  const anchorRef = useRef<{ left: number; right: number; width: number; vw: number } | null>(null)
+  const chooseItemRef = useRef<(index: number) => void>(() => {})
 
   // Physics refs — shorter, stiffer Apple springs for crisp, fast response.
   const railXRef = useRef(new Spring(0, { damping: 1, response: 0.24 }))
@@ -194,6 +205,17 @@ export function WeekDial({
       scrubWidthRef.current = scrubRef.current.clientWidth
     }
   }, [])
+
+  // Initial geometry from the viewport alone, so opening never reads clientWidth after the dial
+  // mounts (which forced a synchronous layout of the newly inserted popover on the click frame).
+  const applyViewportGeometry = useCallback(
+    (vw: number) => {
+      const dialW = phone ? Math.max(0, vw) : Math.min(760, Math.max(0, vw - 32))
+      wrapWidthRef.current = dialW
+      scrubWidthRef.current = Math.max(0, dialW - 44)
+    },
+    [phone],
+  )
 
   // Geometry helpers reading cached width (all zero-width safe for jsdom).
   const getCenter = useCallback(() => wrapWidthRef.current / 2, [])
@@ -239,28 +261,56 @@ export function WeekDial({
     const centreIdx = (c - BW / 2 - x) / PITCH
     const first = Math.max(0, Math.floor(centreIdx) - 3)
     const last = Math.min(children.length - 1, Math.ceil(centreIdx) + 3)
+
+    // Promote only the beads near the viewport to compositor layers; demote the rest so a long
+    // week history does not hold dozens of layers alive.
+    const promFirst = Math.max(0, Math.floor(centreIdx) - 4)
+    const promLast = Math.min(children.length - 1, Math.ceil(centreIdx) + 4)
+    const promoted = promotedIdxRef.current
+    for (const idx of promoted) {
+      if (idx < promFirst || idx > promLast) {
+        const el = children[idx] as HTMLElement | undefined
+        if (el) el.style.willChange = ''
+        promoted.delete(idx)
+      }
+    }
+    for (let i = promFirst; i <= promLast; i++) {
+      if (!promoted.has(i)) {
+        const el = children[i] as HTMLElement | undefined
+        if (el) el.style.willChange = 'transform, opacity'
+        promoted.add(i)
+      }
+    }
+
     for (let i = first; i <= last; i++) {
-      const b = children[i] as HTMLElement
+      const b = children[i] as HTMLButtonElement
       const d = Math.abs(i * PITCH + BW / 2 + x - c) / PITCH
       const t = Math.max(0, 1 - d)
+      // Write transform/opacity directly instead of custom properties: custom properties inherit
+      // and invalidate every bead subtree on each drag frame.
       const s = (0.86 + 0.2 * t).toFixed(3)
-      const o = (0.55 + 0.45 * Math.max(t, 1 - Math.min(d, 2) / 2)).toFixed(3)
+      const o = b.disabled ? '0.45' : (0.55 + 0.45 * Math.max(t, 1 - Math.min(d, 2) / 2)).toFixed(3)
       const prev = cache[i]
-      if (!prev || prev.s !== s) b.style.setProperty('--s', s)
-      if (!prev || prev.o !== o) b.style.setProperty('--o', o)
-      if (prev) {
-        prev.s = s
-        prev.o = o
-      } else {
-        cache[i] = { s, o }
+      if (!prev || prev.s !== s) {
+        b.style.transform = `scale(${s})`
+        if (prev) prev.s = s
       }
+      if (!prev || prev.o !== o) {
+        b.style.opacity = o
+        if (prev) prev.o = o
+      }
+      if (!prev) cache[i] = { s, o }
     }
 
     const stretch = Math.min(Math.abs(railX.v) / 6000, 0.12)
     lensSX.target = 1 + stretch
     if (lens) {
       const sx = lensSX.x
-      lens.style.transform = `scaleX(${sx.toFixed(4)}) scaleY(${(1 - (sx - 1) * 0.45).toFixed(4)})`
+      const lensT = `scaleX(${sx.toFixed(4)}) scaleY(${(1 - (sx - 1) * 0.45).toFixed(4)})`
+      if (lensT !== lastLensRef.current) {
+        lens.style.transform = lensT
+        lastLensRef.current = lensT
+      }
     }
 
     const currentItems = itemsRef.current
@@ -283,10 +333,18 @@ export function WeekDial({
     const span = maxX - minX
     const frac = span > 0 ? Math.max(0, Math.min(1, (maxX - x) / span)) : 0
     if (knobRef.current) {
-      knobRef.current.style.transform = `translate3d(${(frac * scrubWidthRef.current).toFixed(2)}px, 0, 0)`
+      const knobT = `translate3d(${(frac * scrubWidthRef.current).toFixed(2)}px, 0, 0)`
+      if (knobT !== lastKnobRef.current) {
+        knobRef.current.style.transform = knobT
+        lastKnobRef.current = knobT
+      }
     }
     if (scrubFillRef.current) {
-      scrubFillRef.current.style.transform = `scaleX(${frac.toFixed(4)})`
+      const fillT = `scaleX(${frac.toFixed(4)})`
+      if (fillT !== lastFillRef.current) {
+        scrubFillRef.current.style.transform = fillT
+        lastFillRef.current = fillT
+      }
     }
 
     if (!keyboardLockedRef.current) {
@@ -345,36 +403,52 @@ export function WeekDial({
     [kickRail, renderRail, xFor],
   )
 
-  const positionDesktopDial = useCallback(() => {
-    const dial = dialRef.current
-    const cap = capsuleRef.current
-    if (!dial || !cap || phone) return
-    const capRect = cap.getBoundingClientRect()
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 0
-    if (capRect.width <= 0 || vw <= 0) return
-    const dialW = Math.min(760, vw - 32)
-    // Align right edge to capsule by default, shifting right only if needed to avoid clipping left viewport edge.
-    let shiftRight = 0
-    const defaultLeft = capRect.right - dialW
-    if (defaultLeft < 16) {
-      shiftRight = Math.min(16 - defaultLeft, Math.max(0, vw - 16 - capRect.right))
-    }
-    dial.style.right = `${-Math.round(shiftRight)}px`
-    const dialLeft = capRect.right + shiftRight - dialW
-    const originX = Math.max(24, Math.min(dialW - 24, capRect.left + capRect.width / 2 - dialLeft))
-    dial.style.transformOrigin = `${Math.round(originX)}px -12px`
-  }, [phone])
+  const positionDesktopDial = useCallback(
+    (anchor?: { left: number; right: number; width: number; vw: number } | null) => {
+      const dial = dialRef.current
+      const cap = capsuleRef.current
+      if (!dial || !cap || phone) return
+      const capRect = anchor ?? cap.getBoundingClientRect()
+      const vw = anchor ? anchor.vw : typeof window !== 'undefined' ? window.innerWidth : 0
+      if (capRect.width <= 0 || vw <= 0) return
+      const dialW = Math.min(760, vw - 32)
+      // Align right edge to capsule by default, shifting right only if needed to avoid clipping left viewport edge.
+      let shiftRight = 0
+      const defaultLeft = capRect.right - dialW
+      if (defaultLeft < 16) {
+        shiftRight = Math.min(16 - defaultLeft, Math.max(0, vw - 16 - capRect.right))
+      }
+      dial.style.right = `${-Math.round(shiftRight)}px`
+      const dialLeft = capRect.right + shiftRight - dialW
+      const originX = Math.max(24, Math.min(dialW - 24, capRect.left + capRect.width / 2 - dialLeft))
+      dial.style.transformOrigin = `${Math.round(originX)}px -12px`
+    },
+    [phone],
+  )
 
   const openDial = useCallback(() => {
     if (open) return
     keyboardLockedRef.current = false
     focusIdxRef.current = activeIndex
     setFocusIdx(activeIndex)
+    // Read the capsule anchor while the layout is still clean (before mounting the popover), so
+    // the open frame never forces a synchronous layout of the newly inserted dial.
+    const cap = capsuleRef.current
+    if (cap && !phone && typeof window !== 'undefined') {
+      const r = cap.getBoundingClientRect()
+      anchorRef.current = { left: r.left, right: r.right, width: r.width, vw: window.innerWidth }
+    } else {
+      anchorRef.current = null
+    }
     beadStateRef.current = []
+    promotedIdxRef.current = new Set()
     lastToneRef.current = ''
+    lastLensRef.current = ''
+    lastKnobRef.current = ''
+    lastFillRef.current = ''
     setMounted(true)
     setOpen(true)
-  }, [activeIndex, open])
+  }, [activeIndex, open, phone])
 
   const closeDial = useCallback((refocus = true) => {
     setOpen(false)
@@ -402,8 +476,12 @@ export function WeekDial({
     openS.target = to
 
     if (open) {
-      positionDesktopDial()
-      measureGeometry()
+      const anchor = anchorRef.current
+      anchorRef.current = null
+      positionDesktopDial(anchor)
+      if (anchor) applyViewportGeometry(anchor.vw)
+      else if (typeof window !== 'undefined') applyViewportGeometry(window.innerWidth)
+      else measureGeometry()
       // Snap rail to active week cleanly when opening from closed.
       const startX = xFor(activeIndex)
       railXRef.current.x = startX
@@ -415,8 +493,11 @@ export function WeekDial({
       focusIdxRef.current = activeIndex
       setFocusIdx(activeIndex)
       beadStateRef.current = []
+      promotedIdxRef.current.clear()
       lastToneRef.current = ''
-      renderRail()
+      lastLensRef.current = ''
+      lastKnobRef.current = ''
+      lastFillRef.current = ''
       railRef.current?.focus({ preventScroll: true })
     }
 
@@ -467,7 +548,7 @@ export function WeekDial({
       cancelAnimationFrame(openRafRef.current)
       openRafRef.current = 0
     }
-  }, [activeIndex, measureGeometry, mounted, open, phone, positionDesktopDial, renderRail, xFor])
+  }, [activeIndex, applyViewportGeometry, measureGeometry, mounted, open, phone, positionDesktopDial, xFor])
 
   // Outside pointer-down, Escape, and resize while open
   useEffect(() => {
@@ -513,6 +594,11 @@ export function WeekDial({
     return () => ro.disconnect()
   }, [measureGeometry, mounted, renderRail])
 
+  // Initial paint / item changes while open: position the rail once before the browser paints.
+  useLayoutEffect(() => {
+    if (mounted && open) renderRail()
+  }, [items, mounted, open, renderRail])
+
   // Cancel animation frames on unmount
   useEffect(() => () => {
     cancelAnimationFrame(railRafRef.current)
@@ -537,6 +623,18 @@ export function WeekDial({
     },
     [closeDial, onChoose, startNext],
   )
+  useLayoutEffect(() => {
+    chooseItemRef.current = chooseItem
+  }, [chooseItem])
+
+  const handleRailClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) return
+    const target = e.target as Element | null
+    const bead = target?.closest<HTMLElement>('[data-bead-index]')
+    if (!bead) return
+    const index = Number(bead.dataset.beadIndex)
+    if (Number.isInteger(index)) chooseItemRef.current(index)
+  }
 
   // Rail drag + flick with 6px hysteresis and velocity handoff
   const handleRailPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -582,7 +680,8 @@ export function WeekDial({
     const first = hist[0]
     const last = hist[hist.length - 1]
     railXRef.current.v = first && last && last.t > first.t ? ((last.x - first.x) / (last.t - first.t)) * 1000 : 0
-    renderRail()
+    // No synchronous renderRail() here: the running rAF loop paints the latest position once per
+    // frame instead of once per pointer event.
   }
 
   const finishRailPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -619,7 +718,10 @@ export function WeekDial({
     const f = Math.max(0, Math.min(1, (clientX - scrubLeftRef.current) / w))
     const { minX, maxX } = getBounds()
     keyboardLockedRef.current = false
-    railXRef.current.target = maxX - f * (maxX - minX)
+    const target = maxX - f * (maxX - minX)
+    // Scrubber is 1:1: move the rail directly and let the rAF loop paint one frame per tick.
+    railXRef.current.x = target
+    railXRef.current.target = target
     railXRef.current.v = 0
     kickRail()
   }
@@ -696,6 +798,74 @@ export function WeekDial({
   const focusedItem = items[focusIdx] ?? items[activeIndex] ?? items[0]
   const canDeleteWeek = Boolean(onDelete) && weeks.length > 1
   const dialTone = focusedItem && focusedItem.kind === 'week' && !focusedItem.isLatest ? 'past' : undefined
+  const startingNext = Boolean(startNext?.starting)
+
+  // Beads are memoized so a focus-index change during drag/keyboard navigation only re-renders
+  // the focus strip and aria-activedescendant, not every bead button in the rail.
+  const beadElements = useMemo(
+    () =>
+      items.map((item, i) =>
+        item.kind === 'ghost' ? (
+          <button
+            key={item.id}
+            id={`${listboxId}-opt-${i}`}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-selected={false}
+            aria-label={`Start ${item.reportNo} · ${item.range}`}
+            disabled={startingNext}
+            data-bead-index={i}
+            className="swd-bead swd-bead-ghost"
+          >
+            <span className="swd-plus" aria-hidden="true">
+              <Plus size={18} strokeWidth={2.25} aria-hidden="true" />
+            </span>
+            <span className="swd-wk">Start {item.reportNo}</span>
+            <span className="swd-dates">{item.range}</span>
+          </button>
+        ) : (
+          <button
+            key={item.id}
+            id={`${listboxId}-opt-${i}`}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-selected={item.isActive}
+            aria-label={`${item.reportNo} · ${item.range} · ${percent(item.actual)} actual`}
+            data-tone={item.isLatest ? undefined : 'past'}
+            data-bead-index={i}
+            className="swd-lg swd-bead"
+          >
+            <span className="swd-wk">{item.reportNo}</span>
+            <span className="swd-dates">{item.range}</span>
+            <span className="swd-ring-wrap" aria-hidden="true">
+              <span
+                className="swd-ring"
+                style={{ '--p': (item.actual * 100).toFixed(1) } as CSSProperties}
+              />
+              <b>{(item.actual * 100).toFixed(1)}</b>
+            </span>
+            <span className="swd-tag">
+              {item.isActive ? activeTag : item.isLatest ? 'Latest' : 'Past'}
+            </span>
+          </button>
+        ),
+      ),
+    [activeTag, items, listboxId, startingNext],
+  )
+
+  const scrubTicks = useMemo(
+    () =>
+      items.map((item, i) => (
+        <span
+          key={item.id}
+          className="swd-scrub-tick"
+          style={{ left: items.length > 1 ? `${(i / (items.length - 1)) * 100}%` : '0%' }}
+        />
+      )),
+    [items],
+  )
 
   return (
     <div className="swd-root" data-phone={phone ? 'true' : undefined}>
@@ -809,61 +979,9 @@ export function WeekDial({
               aria-activedescendant={items.length > 0 ? `${listboxId}-opt-${focusIdx}` : undefined}
               tabIndex={0}
               onKeyDown={handleRailKeyDown}
+              onClick={handleRailClick}
             >
-              {items.map((item, i) =>
-                item.kind === 'ghost' ? (
-                  <button
-                    key={item.id}
-                    id={`${listboxId}-opt-${i}`}
-                    type="button"
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={false}
-                    aria-label={`Start ${item.reportNo} · ${item.range}`}
-                    disabled={startNext?.starting}
-                    className="swd-bead swd-bead-ghost"
-                    onClick={() => {
-                      if (suppressClickRef.current) return
-                      chooseItem(i)
-                    }}
-                  >
-                    <span className="swd-plus" aria-hidden="true">
-                      <Plus size={18} strokeWidth={2.25} aria-hidden="true" />
-                    </span>
-                    <span className="swd-wk">Start {item.reportNo}</span>
-                    <span className="swd-dates">{item.range}</span>
-                  </button>
-                ) : (
-                  <button
-                    key={item.id}
-                    id={`${listboxId}-opt-${i}`}
-                    type="button"
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={item.isActive}
-                    aria-label={`${item.reportNo} · ${item.range} · ${percent(item.actual)} actual`}
-                    data-tone={item.isLatest ? undefined : 'past'}
-                    className="swd-lg swd-bead"
-                    onClick={() => {
-                      if (suppressClickRef.current) return
-                      chooseItem(i)
-                    }}
-                  >
-                    <span className="swd-wk">{item.reportNo}</span>
-                    <span className="swd-dates">{item.range}</span>
-                    <span className="swd-ring-wrap" aria-hidden="true">
-                      <span
-                        className="swd-ring"
-                        style={{ '--p': (item.actual * 100).toFixed(1) } as CSSProperties}
-                      />
-                      <b>{(item.actual * 100).toFixed(1)}</b>
-                    </span>
-                    <span className="swd-tag">
-                      {item.isActive ? activeTag : item.isLatest ? 'Latest' : 'Past'}
-                    </span>
-                  </button>
-                ),
-              )}
+              {beadElements}
             </div>
             <div ref={lensRef} className="swd-lens" data-tone={dialTone} aria-hidden="true" />
           </div>
@@ -879,13 +997,7 @@ export function WeekDial({
           >
             <div className="swd-scrub-track" />
             <div ref={scrubFillRef} className="swd-scrub-fill" />
-            {items.map((item, i) => (
-              <span
-                key={item.id}
-                className="swd-scrub-tick"
-                style={{ left: items.length > 1 ? `${(i / (items.length - 1)) * 100}%` : '0%' }}
-              />
-            ))}
+            {scrubTicks}
             <div ref={knobRef} className="swd-scrub-knob" />
           </div>
 
