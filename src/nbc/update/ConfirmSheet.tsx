@@ -4,14 +4,14 @@ import type { Handler } from '../types'
 
 export interface SheetItem { id: string; wbs: string; name: string; previous: number; progress: number; remark: string }
 interface Props {
-  handler: Handler; weekText: string; late: boolean; items: SheetItem[]; lowered: number; contribution: number
+  handler: Handler; weekText: string; items: SheetItem[]; lowered: number; contribution: number
   note: string; onNote: (note: string) => void; error: string; busy: boolean; onCancel: () => void; onConfirm: () => void
   /** Phone: draw a real scrim behind the sheet; tapping it dismisses like Cancel. */
   scrim?: boolean
 }
 
 /** Final check before confirming: a summary, an optional full list of what changed, and the weekly note. */
-export function ConfirmSheet({ handler, weekText, late, items, lowered, contribution, note, onNote, error, busy, onCancel, onConfirm, scrim }: Props) {
+export function ConfirmSheet({ handler, weekText, items, lowered, contribution, note, onNote, error, busy, onCancel, onConfirm, scrim }: Props) {
   const [listed, setListed] = useState(false)
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onCancel() }
@@ -23,7 +23,7 @@ export function ConfirmSheet({ handler, weekText, late, items, lowered, contribu
   <div className="nbc-sheet" role="dialog" aria-label="Confirm update" data-scrim={scrim || undefined}>
     {scrim && <span className="nbc-sheet-grabber" aria-hidden="true"/>}
     <h3>Confirm this week’s update</h3>
-    <p className="small muted">{handler} · {weekText}{late && <> · will be marked <strong className="nbc-late-word">Late</strong></>}</p>
+    <p className="small muted">{handler} · {weekText}</p>
     <dl className="nbc-sheet-stats">
       <div><dt>Changed</dt><dd>{items.length}</dd></div>
       <div><dt>Overall</dt><dd>{Math.abs(contribution) < 1e-10 ? '0.00' : `${contribution > 0 ? '+' : '−'}${Math.abs(contribution * 100).toFixed(2)}`}%</dd></div>

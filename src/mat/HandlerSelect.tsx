@@ -37,9 +37,11 @@ export const HandlerSelect = memo(function HandlerSelect({ value, handlers, item
   // The chosen handler stays listed after their last material is reassigned, so the control never goes blank.
   const names = useMemo(() => (value && !handlers.includes(value) ? [...handlers, value] : handlers), [value, handlers])
   const suffix = useCallback((name: string) => (name && moved.has(ownerKey(name)) ? <HandlerChanged/> : null), [moved])
-  return <GlassSelect aria-label="Assigned handler" value={value} onChange={(e) => onChange(e.target.value)}
-    adornment={renderHandlerMark}
-    suffix={suffix}>
-    <option value="">All handlers</option>{names.map((h) => <option key={h} value={h}>{h}</option>)}
-  </GlassSelect>
+  return <span className="mi-handler" title="Assigned handler">
+    <GlassSelect aria-label="Assigned handler" value={value} onChange={(e) => onChange(e.target.value)}
+      adornment={renderHandlerMark} suffix={suffix}
+      renderOption={(_value, label) => <span className="mi-handler-opt">{label}</span>}>
+      <option value="">All handlers</option>{names.map((h) => <option key={h} value={h}>{h}</option>)}
+    </GlassSelect>
+  </span>
 })

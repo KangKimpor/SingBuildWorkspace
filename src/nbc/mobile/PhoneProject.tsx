@@ -7,7 +7,7 @@ import { GlassPopover } from '@/components/glass/GlassPopover'
 import { usePhoneHeader } from '@/shell/phoneHeader'
 import { shortName } from './PhoneProjects'
 
-export interface PhoneProjectProps { project: ProjectSummary; weekText: string; onExport?: () => void; children: ReactNode }
+export interface PhoneProjectProps { project: ProjectSummary; weekText?: string; onExport?: () => void; children: ReactNode }
 
 /** Phone frame of a progress project: the top bar names it and holds the "⋯" menu; the tab bar switches views. */
 export function PhoneProject({ project, weekText, onExport, children }: PhoneProjectProps) {
@@ -25,7 +25,7 @@ export function PhoneProject({ project, weekText, onExport, children }: PhonePro
   }, [menu, onExport])
   usePhoneHeader({ title: shortName(project.name), back: '/projects-progress', actions })
   return <>
-    <p className="ph-week">{weekText}</p>
+    {weekText && <p className="ph-week">{weekText}</p>}
     {children}
   </>
 }

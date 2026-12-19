@@ -47,7 +47,7 @@ html .nbc-project .nbc-filters .search-field input::placeholder,
 .mi-toolbar.mi-toolbar .mi-search input::placeholder,
 .mat-toolbar.mat-toolbar .search-field input::placeholder { color: var(--ap-label-3); opacity: 1; }
 
-.mi-toolbar.mi-toolbar .mi-search,
+.mi-toolbar.mi-toolbar .mi-search { flex: 1 1 0; min-width: 96px; max-width: 480px; }
 .mat-toolbar.mat-toolbar .mat-search { flex: 1 1 240px; min-width: 200px; max-width: 480px; }
 
 /* ── Segmented control: NBC "Needs update / Changed / All" and floors, Material column views ── */

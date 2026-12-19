@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { fixtureActivities } from './test-fixture'
-import { addDays, assertEditableWeek, canUpdate, openWeek, sameDraftIntent, submissionId, submissionStatus, transitionSubmission, weekDeadline, weekStart } from './submissions'
+import { addDays, assertEditableWeek, canUpdate, isEditableWeek, openWeek, sameDraftIntent, submissionId, submissionStatus, transitionSubmission, weekDeadline, weekStart } from './submissions'
 import type { SubmissionState } from './submissions'
 import type { Handler, NbcSubmission } from './types'
 
@@ -128,8 +128,22 @@ test('a compacted frozen week keeps the review state stored when it was compacte
   const confirmed: NbcSubmission = { ...draft('Tola'), status: 'confirmed', confirmedAt: now.toISOString(), confirmedBy: 'actor', entries: [], compacted: true, needsReview: false }
   expect(submissionStatus({ ...confirmed, compacted: false }, week, activities, +now)).toBe('Needs review')
   expect(submissionStatus(confirmed, week, activities, +now)).toBe('Updated')
-  expect(submissionStatus({ ...confirmed, late: true }, week, activities, +now)).toBe('Updated late')
+  expect(submissionStatus({ ...confirmed, late: true }, week, activities, +now)).toBe('Updated')
+  expect(submissionStatus(undefined, week, activities, Date.parse('2026-11-01T12:00:00Z'))).toBe('Not yet')
   expect(submissionStatus({ ...confirmed, needsReview: true }, week, activities, +now)).toBe('Needs review')
+})
+test('isEditableWeek matches assertEditableWeek (current and previous calendar week only)', () => {
+  expect(isEditableWeek(week, now)).toBe(true)
+  expect(isEditableWeek(addDays(week, -7), now)).toBe(true)
+  expect(isEditableWeek(addDays(week, -14), now)).toBe(false)
+  expect(isEditableWeek(addDays(week, 7), now)).toBe(false)
+  expect(isEditableWeek('2026-10-27', now)).toBe(false)
+  expect(isEditableWeek('invalid', now)).toBe(false)
+  // During an extended week (2026-11-29 extended to end of Sunday 2026-12-06), calendar week is 2026-12-06.
+  const extNow = new Date('2026-12-06T12:00:00+07:00')
+  expect(isEditableWeek('2026-12-06', extNow)).toBe(true)
+  expect(isEditableWeek('2026-11-29', extNow)).toBe(true)
+  expect(isEditableWeek('2026-11-22', extNow)).toBe(false)
 })
 test('the week of 29 November runs to the end of Sunday 6 December, then Friday deadlines resume', () => {
   const extended = '2026-11-29', next = '2026-12-06'

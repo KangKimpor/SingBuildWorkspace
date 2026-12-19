@@ -646,17 +646,17 @@ export function MatItems({ sheet, state, view, onFields, onRemark, onRevertLog, 
       {hasOwner && <HandlerSelect value={ownerOf(owner)} handlers={owners} items={items} byId={byId} changed={changedOnly ? changed : null} onChange={setOwner}/>}
       {view === 'list' && <MenuButton label="Group" value={GROUPS.find((g) => g[0] === group)![1]} active={pop?.type === 'group'} onOpen={(el) => openPop('group', null, el)}/>}
       <ChangedChip pressed={changedOnly} count={changed.size} onToggle={() => setChangedOnly((v) => !v)}/>
-      {attn && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setAttn('')}>{ATTENTION.find((a) => a.id === attn)!.label}<X size={12} aria-label="Clear"/></button>}
-      {stage && <button type="button" className="mi-chip" aria-pressed="true" onClick={() => setStage('')}>{STAGE[stage].label}<X size={12} aria-label="Clear"/></button>}
+      {attn && <button type="button" className="mi-chip" aria-pressed="true" title={`Clear ${ATTENTION.find((a) => a.id === attn)!.label} filter`} onClick={() => setAttn('')}>{ATTENTION.find((a) => a.id === attn)!.label}<X size={12} aria-label="Clear"/></button>}
+      {stage && <button type="button" className="mi-chip" aria-pressed="true" title={`Clear ${STAGE[stage].label} filter`} onClick={() => setStage('')}>{STAGE[stage].label}<X size={12} aria-label="Clear"/></button>}
       {filtering && <button type="button" className="mi-link" onClick={clearFilters}>Clear filters</button>}
       <div className="mi-toolbar-actions">
-        <button type="button" className="btn-secondary mi-act-btn" aria-haspopup="dialog" aria-expanded={pop?.type === 'activity'} onClick={(e) => openPop('activity', null, e.currentTarget)}>
-          <Activity size={14} aria-hidden="true"/>Activity
+        <button type="button" className="btn-secondary mi-act-btn" aria-label="Activity" title="Activity" aria-haspopup="dialog" aria-expanded={pop?.type === 'activity'} onClick={(e) => openPop('activity', null, e.currentTarget)}>
+          <Activity size={14} aria-hidden="true"/><span className="mi-btn-l">Activity</span>
         </button>
-        {onAddItem && <button type="button" className="btn-accent mi-add-btn" data-primary onClick={() => setAdding(true)}>
-          <Plus size={14} strokeWidth={2.5} aria-hidden="true"/>Add material
+        {onAddItem && <button type="button" className="btn-accent mi-add-btn" data-primary aria-label="Add material" title="Add material" onClick={() => setAdding(true)}>
+          <Plus size={14} strokeWidth={2.5} aria-hidden="true"/><span className="mi-btn-l">Add material</span>
         </button>}
-        {onToggleExpand && <button type="button" className="btn-secondary mi-expand-btn" aria-pressed={!!expanded} title={expanded ? 'Leave full screen (Esc)' : 'Full screen'} onClick={onToggleExpand}>
+        {onToggleExpand && <button type="button" className="btn-secondary mi-expand-btn" aria-pressed={!!expanded} aria-label={expanded ? 'Collapse' : 'Expand'} title={expanded ? 'Leave full screen (Esc)' : 'Full screen'} onClick={onToggleExpand}>
           {expanded ? <Minimize2 size={14} aria-hidden="true"/> : <Maximize2 size={14} aria-hidden="true"/>}<span className="mi-tb-l">{expanded ? 'Collapse' : 'Expand'}</span>
         </button>}
         {view === 'list' && group !== 'none' && <span className="mi-fold" role="group" aria-label="Sections">
@@ -812,8 +812,8 @@ const ToastHost = memo(function ToastHost({
 })
 
 function MenuButton({ label, value, active, onOpen }: { label: string; value: string; active: boolean; onOpen: (el: HTMLElement) => void }) {
-  return <button type="button" className="mi-menu" aria-haspopup="dialog" aria-expanded={active} onClick={(e) => onOpen(e.currentTarget)}>
-    <span className="mi-menu-l">{label}</span>{value}<ChevronDown size={12} aria-hidden="true"/>
+  return <button type="button" className="mi-menu" aria-haspopup="dialog" aria-expanded={active} aria-label={`${label} by ${value}`} title={`Group by ${value}`} onClick={(e) => onOpen(e.currentTarget)}>
+    <span className="mi-menu-l">{label}</span><span className="mi-menu-v">{value}</span><ChevronDown size={12} aria-hidden="true"/>
   </button>
 }
 

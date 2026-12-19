@@ -36,9 +36,9 @@ function Change({ value }: { value: number }) {
 }
 
 /** Cumulative progress by week against the schedule plan. Actual points come only from confirmed app updates. */
-export default function Trend({ summaries, today, plan = NBC_PLAN }: { summaries: NbcWeekSummary[]; today?: string; plan?: NbcPlan | null }) {
+export default function Trend({ summaries, today, plan = NBC_PLAN, selectedWeek }: { summaries: NbcWeekSummary[]; today?: string; plan?: NbcPlan | null; selectedWeek?: string }) {
   const [table, setTable] = useState(false), [hovered, setHovered] = useState<number | null>(null), [planWeek, setPlanWeek] = useState<string | null>(null)
-  const sorted = [...summaries].sort((a, b) => a.weekStart.localeCompare(b.weekStart))
+  const sorted = [...summaries].filter((s) => !selectedWeek || s.weekStart <= selectedWeek).sort((a, b) => a.weekStart.localeCompare(b.weekStart))
   const box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(880), gradient = useId()
   // Touch has no hover: a tap pins the week's tooltip, a second tap on the same week or a tap outside the chart dismisses it.
   // Browsers then replay the tap as mouse events; those are ignored for a moment so they cannot reopen what the tap closed.

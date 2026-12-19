@@ -32,7 +32,9 @@ function tabFor(view = 'overview', hasMaterials = false, siteTracker = false) {
 
 /** Phone navigation inside a progress project: floating capsule dock (62 px + safe area). Hidden for material-only projects. */
 export function TabBar() {
-  const [, , id, view] = useLocation().pathname.split('/')
+  const { pathname, search } = useLocation()
+  const [, , id, view] = pathname.split('/')
+  const weekParam = new URLSearchParams(search).get('week')
   const project = useWorkspace((s) => s.projects.find((p) => p.id === id))
   if (project && !hasProgress(project)) return null
   const siteTracker = project ? isSiteTracker(project) : false
@@ -42,17 +44,20 @@ export function TabBar() {
   const current = tabFor(view || undefined, hasMaterials, siteTracker)
   return (
     <Glass as="nav" material="regular" className="tabbar" aria-label="Project tabs" data-testid="tabbar">
-      {tabs.map((t) => (
-        <Link
-          key={t.view}
-          className="tab"
-          to={`/projects-progress/${id}/${t.view}`}
-          aria-current={t.view === current ? 'page' : undefined}
-        >
-          {t.icon}
-          <span>{t.label}</span>
-        </Link>
-      ))}
+      {tabs.map((t) => {
+        const keepWeek = weekParam && t.view !== 'materials' ? `?week=${encodeURIComponent(weekParam)}` : ''
+        return (
+          <Link
+            key={t.view}
+            className="tab"
+            to={`/projects-progress/${id}/${t.view}${keepWeek}`}
+            aria-current={t.view === current ? 'page' : undefined}
+          >
+            {t.icon}
+            <span>{t.label}</span>
+          </Link>
+        )
+      })}
     </Glass>
   )
 }

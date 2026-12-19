@@ -124,13 +124,29 @@ test('the search row shows the Friday 11:59 PM deadline while the week stays Mon
   expect(screen.queryByText(/^Tola · 26 Oct – 1 Nov/)).toBeNull()
 })
 
-test('after the deadline the header does not show the late banner and the sheet repeats it', () => {
+test('after the deadline neither the header nor the confirm sheet marks the update as Late', () => {
   vi.setSystemTime(new Date('2026-10-31T07:00:00Z'))
   render(<Screen/>)
   expect(screen.queryByText(/Deadline passed Friday 11:59 PM/)).toBeNull()
   fireEvent.change(value('1.6.1.2'), { target: { value: '65' } })
   fireEvent.click(screen.getByRole('button', { name: 'Confirm update' }))
-  expect(within(screen.getByRole('dialog', { name: 'Confirm update' })).getByText('Late')).toBeTruthy()
+  const sheet = screen.getByRole('dialog', { name: 'Confirm update' })
+  expect(within(sheet).queryByText(/Late/i)).toBeNull()
+  expect(within(sheet).queryByText(/will be marked/i)).toBeNull()
+})
+
+test('a confirmed update shows no Late or On time chip in the header', () => {
+  const week = openWeek(new Date('2026-10-27T07:05:00Z'))
+  useWorkspace.setState({
+    nbc_submissions: [{
+      id: submissionId(fixtureProject.id, week, 'Tola'), projectId: fixtureProject.id, weekStart: week, handler: 'Tola',
+      status: 'confirmed', confirmedAt: '2026-10-27T08:00:00Z', confirmedBy: 'guest', late: true, note: '', updatedAt: '2026-10-27T08:00:00Z',
+      entries: [{ activityId: 'nbc:1.6.1.2', previous: 0.25, progress: 0.5, remark: '' }],
+    }],
+  })
+  render(<Screen/>)
+  expect(screen.queryByText('Late')).toBeNull()
+  expect(screen.queryByText('On time')).toBeNull()
 })
 
 test('lowering a value opens the confirm sheet without asking for a remark', () => {
@@ -167,12 +183,17 @@ test('the sheet can list every updated task with its old and new percentage, the
   expect(within(screen.getByRole('group', { name: 'Update actions' })).getByRole('button', { name: 'Edit' })).toBeTruthy()
 })
 
-test('past-week links always open the current week', () => {
+test('previous week is editable when selected, and older weeks are read-only with an explanation', () => {
   const activities = useWorkspace.getState().nbc_activities!
-  render(<MemoryRouter initialEntries={['/update?handler=Tola&week=2026-10-18']}><UpdateProgress projectId={fixtureProject.id} activities={activities} submissions={[]}/></MemoryRouter>)
-  expect(screen.queryByText(/editing last week/)).toBeNull()
-  expect(screen.getAllByText(/25 Oct – 31 Oct/)).toBeTruthy()
+  const prev = render(<MemoryRouter initialEntries={['/update?handler=Tola&week=2026-10-18']}><UpdateProgress projectId={fixtureProject.id} activities={activities} submissions={[]} week="2026-10-18"/></MemoryRouter>)
+  expect(screen.getAllByText(/18 Oct – 24 Oct/)).toBeTruthy()
   expect(value('1.6.1.2')).toBeTruthy()
+  expect(screen.queryByText(/is read-only/)).toBeNull()
+  prev.unmount()
+
+  render(<MemoryRouter initialEntries={['/update?handler=Tola&week=2026-10-11']}><UpdateProgress projectId={fixtureProject.id} activities={activities} submissions={[]} week="2026-10-11"/></MemoryRouter>)
+  expect(screen.getByRole('note')).toHaveTextContent(/Only the current and previous reporting weeks can be edited/)
+  expect(screen.queryByLabelText('This week % for 1.6.1.2')).toBeNull()
 })
 
 test('the handler list marks the handlers whose update changed something this week (D-132)', () => {

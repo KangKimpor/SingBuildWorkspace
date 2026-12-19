@@ -8,14 +8,17 @@ import { reopenUpdate } from '../actions'
 import { handlerComplete } from '../handlers'
 import { deadlineDay } from '../update/deadline'
 import { summarize } from '../progress'
-import { addDays, changedEntries, openWeek, submissionStatus, weekLabel } from '../submissions'
+import { addDays, changedEntries, isEditableWeek, openWeek, submissionStatus, weekLabel } from '../submissions'
 import { delta, exportSubmission, percent } from '../format'
 import { projectHandlers } from '../types'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
 import { SubmissionPeek } from './SubmissionPeek'
 
-export function HandlerTable({ projectId, activities, submissions, now }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[]; now: number }) {
-  const navigate = useNavigate(), current = openWeek(new Date(now)), last = addDays(current, -7)
+export function HandlerTable({ projectId, activities, submissions, now, selectedWeek }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[]; now: number; selectedWeek?: string }) {
+  const navigate = useNavigate(), openWk = openWeek(new Date(now)), current = selectedWeek ?? openWk, last = addDays(current, -7)
+  const isPast = current !== openWk
+  const currentLabel = isPast ? 'Selected week' : 'This week'
+  const prevLabel = isPast ? 'Previous week' : 'Last week'
   const owners = projectHandlers(projectId)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [older, setOlder] = useState<ReadonlySet<string>>(new Set())
   const [peek, setPeek] = useState<NbcSubmission | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
@@ -42,11 +45,11 @@ export function HandlerTable({ projectId, activities, submissions, now }: { proj
     setBusy(true)
     try {
       if (s.status === 'confirmed') await reopenUpdate(s.weekStart, s.handler, projectId)
-      navigate(`/projects-progress/${projectId}/update?handler=${s.handler}${s.weekStart === last ? `&week=${s.weekStart}` : ''}`)
+      navigate(`/projects-progress/${projectId}/update?handler=${s.handler}${s.weekStart !== openWk ? `&week=${s.weekStart}` : ''}`)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   function weekRow(handler: Handler, week: string, label: string, complete: boolean) {
-    const s = find(handler, week), editable = week === current
+    const s = find(handler, week), editable = week === current && isEditableWeek(week, new Date(now))
     return <li className="nbc-week-row" key={week}>
       <strong>{label}</strong><span className="small muted">{weekLabel(week)}</span>
       {complete ? <span className="nbc-pill" data-status="Complete">Complete</span> : s || week === current ? <StatusPill status={submissionStatus(s, week, activities, now)} time={s?.confirmedAt}/> : <span className="small muted">Missing</span>}
@@ -62,7 +65,7 @@ export function HandlerTable({ projectId, activities, submissions, now }: { proj
     <header className="nbc-section-heading"><h2>Handler contributions</h2><p>How far each handler is through their own work, and what that adds to the project.</p></header>
     <div className="table-scroll">
     <table className="nbc-handlers"><caption className="sr-only">Handler updates · due {deadlineDay(current, 'long')} 11:59 PM · Phnom Penh</caption>
-      <thead className="sr-only"><tr><th scope="col">Handler</th><th scope="col">This week</th><th scope="col">Last week</th><th scope="col" className="nbc-num">Changed</th><th scope="col" className="nbc-num">Contribution</th></tr></thead>
+      <thead className="sr-only"><tr><th scope="col">Handler</th><th scope="col">{currentLabel}</th><th scope="col">{prevLabel}</th><th scope="col" className="nbc-num">Changed</th><th scope="col" className="nbc-num">Contribution</th></tr></thead>
       <tbody>{owners.flatMap((handler) => {
         const now_ = find(handler, current), prev = find(handler, last), expanded = open.has(handler)
         const complete = handlerComplete(activities, handler)
@@ -71,14 +74,15 @@ export function HandlerTable({ projectId, activities, submissions, now }: { proj
           ? <span className="nbc-pill" data-status="Complete">Complete</span>
           : s || week === current
             ? <StatusPill status={submissionStatus(s, week, activities, now)} time={s?.confirmedAt}/> : <span className="small muted">{missing}</span>
+        const currentLink = `/projects-progress/${projectId}/update?handler=${handler}${isPast ? `&week=${current}` : ''}`
         const rows = [<tr key={handler} className="nbc-handler-row">
           <td><div className="nbc-handler-name"><Avatar name={handler} size="md"/><button className="nbc-handler-toggle" aria-expanded={expanded} aria-label={`${expanded ? 'Collapse' : 'Expand'} ${handler}`} onClick={() => setOpen(flip(open, handler))}><span>{handler}</span>{expanded ? <ChevronDown size={14} aria-hidden="true"/> : <ChevronRight size={14} aria-hidden="true"/>}</button>{complete && <span className="nbc-pill" data-status="Complete">Complete</span>}</div></td>
-          <td hidden={!expanded}><span className="nbc-handler-meta-label" aria-hidden="true">This week</span>{complete ? cell(now_, current, 'Missing') : <Link to={`/projects-progress/${projectId}/update?handler=${handler}`}><span className="sr-only">{handler} this week update · </span>{cell(now_, current, 'Missing')}</Link>}</td>
-          <td hidden={!expanded}><span className="nbc-handler-meta-label" aria-hidden="true">Last week</span>{prev ? <button className="nbc-linkish" onClick={() => setPeek(prev)}><span className="sr-only">{handler} last week update · </span>{cell(prev, last, 'Missing')}</button> : complete ? cell(undefined, last, 'Missing') : <span className="small muted">Missing</span>}</td>
+          <td hidden={!expanded}><span className="nbc-handler-meta-label" aria-hidden="true">{currentLabel}</span>{complete ? cell(now_, current, 'Missing') : <Link to={currentLink}><span className="sr-only">{handler} {currentLabel.toLowerCase()} update · </span>{cell(now_, current, 'Missing')}</Link>}</td>
+          <td hidden={!expanded}><span className="nbc-handler-meta-label" aria-hidden="true">{prevLabel}</span>{prev ? <button className="nbc-linkish" onClick={() => setPeek(prev)}><span className="sr-only">{handler} {prevLabel.toLowerCase()} update · </span>{cell(prev, last, 'Missing')}</button> : complete ? cell(undefined, last, 'Missing') : <span className="small muted">Missing</span>}</td>
           <td className="nbc-num" hidden={!expanded}><span className="nbc-handler-meta-label" aria-hidden="true">Changed</span>{now_ ? changedEntries(now_.entries).length : '—'}</td>
           <td className="nbc-handler-contribution" data-empty={scope === 0}><span className="nbc-progress-value">{share ? percent(scope) : '—'}</span><progress max={1} value={scope} aria-label={`${handler} progress on assigned work`}/><span className="nbc-progress-note">{share ? `Adds ${percent(share.contribution)} of the project · ${percent(share.weight)} of the project assigned` : 'No activities assigned'}</span></td></tr>]
         if (expanded) rows.push(<tr key={`${handler}-weeks`} className="nbc-weeks"><td colSpan={5}><ul>
-          {weekRow(handler, current, 'This week', complete)}{weekRow(handler, last, 'Last week', complete)}
+          {weekRow(handler, current, currentLabel, complete)}{weekRow(handler, last, prevLabel, complete)}
           <li><button className="nbc-linkish" aria-expanded={older.has(handler)} onClick={() => setOlder(flip(older, handler))}>Older weeks</button>
             {older.has(handler) && <ul>{submissions.filter((s) => s.handler === handler && s.weekStart < last).sort((a, b) => b.weekStart.localeCompare(a.weekStart)).map((s) => weekRow(handler, s.weekStart, weekLabel(s.weekStart), false))}</ul>}</li>
         </ul></td></tr>)

@@ -101,3 +101,32 @@ test('shared cell: each handler sees and edits only their half', () => {
   expect(screen.getByLabelText('This week % for 9.1.2')).toBeTruthy()
   expect(screen.queryByLabelText('This week % for 9.1.1')).toBeNull()
 })
+
+test('phone update removes Late/On time labels and shows read-only notice for older weeks', () => {
+  vi.setSystemTime(new Date('2026-10-31T07:00:00Z'))
+  const view = render(<Screen initialEntry="/projects-progress/nbc-bp03/update?handler=Tola" />)
+  expect(screen.getByText('Deadline passed')).toBeTruthy()
+  expect(screen.queryByText(/late/i)).toBeNull()
+  view.unmount()
+
+  const activities = useWorkspace.getState().nbc_activities!
+  useWorkspace.setState({
+    nbc_submissions: [{
+      id: 'nbc-bp03:2026-10-25:Tola', projectId: fixtureProject.id, weekStart: '2026-10-25', handler: 'Tola',
+      status: 'confirmed', confirmedAt: '2026-10-31T06:00:00Z', confirmedBy: 'guest', late: true, note: '', updatedAt: '2026-10-31T06:00:00Z',
+      entries: [{ activityId: 'nbc:1.6.1.2', previous: 0.25, progress: 0.5, remark: '' }],
+    }],
+  })
+  const confirmedView = render(<Screen initialEntry="/projects-progress/nbc-bp03/update?handler=Tola" />)
+  expect(screen.queryByText('Late')).toBeNull()
+  expect(screen.queryByText('On time')).toBeNull()
+  confirmedView.unmount()
+
+  render(
+    <MemoryRouter initialEntries={['/projects-progress/nbc-bp03/update?handler=Tola&week=2026-10-11']}>
+      <PhoneUpdate projectId={fixtureProject.id} activities={activities} submissions={[]} week="2026-10-11" />
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole('note')).toHaveTextContent(/Only the current and previous reporting weeks can be edited/)
+  expect(screen.queryByLabelText('This week % for 1.6.1.2')).toBeNull()
+})

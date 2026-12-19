@@ -191,7 +191,13 @@ function ActivityTable({ projectId, activities, baseline, controls, rollups }: {
 
   const active = !!(q || handler || area || location || trade || wbs || changed)
   function filter(key: string, value: string) { setCollapsed(new Set()); const next = new URLSearchParams(params); if (value) next.set(key, value); else next.delete(key); setParams(next) }
-  function clear() { setParams({}); setQuery(''); setChanged(false) }
+  function clear() {
+    const next = new URLSearchParams(params)
+    for (const k of ['handler', 'area', 'location', 'trade', 'wbs']) next.delete(k)
+    setParams(next)
+    setQuery('')
+    setChanged(false)
+  }
   function toggle(id: string) { setCollapsed((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next }) }
   const selectFilters = handler ? 1 : 0
   const chips = (['area', 'location', 'trade', 'wbs'] as const).flatMap((key) => params.get(key) ? [{ key, label: params.get(key)! }] : [])

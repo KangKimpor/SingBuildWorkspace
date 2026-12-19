@@ -10,7 +10,7 @@ export const deadlineDay = (week: string, weekday: 'short' | 'long' = 'short') =
 /** What the header says about a week's 11:59 PM deadline, relative to now. */
 export function deadlineNote(week: string, now = Date.now()): { text: string; tone: DeadlineTone; late: boolean } {
   const left = weekDeadline(week) - now
-  if (left <= 0) return { text: `Deadline passed ${deadlineDay(week, 'long')} 11:59 PM · updates are marked Late`, tone: 'late', late: true }
+  if (left <= 0) return { text: `Deadline passed ${deadlineDay(week, 'long')} 11:59 PM`, tone: 'late', late: true }
   const rest = left < HOUR ? '<1h left' : left < DAY ? `${Math.ceil(left / HOUR)}h left` : `${Math.floor(left / DAY)}d left`
   return { text: `Due ${deadlineDay(week)} 11:59 PM · ${rest}`, tone: left < DAY ? 'soon' : 'calm', late: false }
 }

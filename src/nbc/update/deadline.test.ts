@@ -13,5 +13,5 @@ test('an extended week names its Sunday deadline until it passes', () => {
   const extended = '2026-11-29'
   expect(deadlineNote(extended, Date.parse('2026-12-05T11:00:00+07:00'))).toMatchObject({ text: 'Due Sun 11:59 PM · 1d left', tone: 'calm', late: false })
   expect(deadlineNote(extended, Date.parse('2026-12-06T20:00:00+07:00'))).toMatchObject({ text: 'Due Sun 11:59 PM · 4h left', tone: 'soon' })
-  expect(deadlineNote(extended, Date.parse('2026-12-07T00:00:00+07:00')).text).toBe('Deadline passed Sunday 11:59 PM · updates are marked Late')
+  expect(deadlineNote(extended, Date.parse('2026-12-07T00:00:00+07:00')).text).toBe('Deadline passed Sunday 11:59 PM')
 })

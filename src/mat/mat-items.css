@@ -137,6 +137,8 @@
 .mi-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--mi-ink); font: inherit; font-size: 13px; }
 .mi-search input::-webkit-search-cancel-button { display: none; }
 .mi-toolbar-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-inline-start: auto; flex: none; }
+/* The handler filter's wrapper carries a tooltip for its compact avatar-only form; the GlassSelect trigger already has its aria-label. */
+.mi .mi-toolbar .mi-handler { display: inline-flex; min-width: 0; max-width: 180px; flex: none; }
 .mi-menu { display: inline-flex; align-items: center; gap: 6px; height: 32px; box-sizing: border-box; padding: 0 11px; border: 0; border-radius: 9px; background: var(--mi-fill); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .mi-menu:hover, .mi-menu[aria-expanded='true'] { background: var(--mi-fill-2); }
 .mi-menu-l { color: var(--mi-ink-3); font-weight: 500; }
@@ -148,8 +150,8 @@
 /* Changed this week: a small labelled tag leading the subtitle, so the name keeps its left edge and the mark says what it means. */
 /* The tag's own line box is its height (line-height 1), so the word and the dot sit on its vertical centre whatever line
    height the surrounding text uses. */
-.mi-chg-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; box-sizing: border-box; height: 17px; margin-inline-end: 6px; padding: 0 6px; border-radius: 5px; background: rgb(0 113 227 / 0.09); color: var(--mi-blue); font-size: 10.5px; font-weight: 650; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; vertical-align: middle; }
-.mi-chg-tag::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.mi-chg-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; box-sizing: border-box; height: 17px; margin-inline-end: 6px; padding: 0 6px; border-radius: 5px; background: var(--mi-accent); color: #fff; font-size: 10.5px; font-weight: 650; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; vertical-align: middle; }
+.mi-chg-tag::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: #fff; }
 /* On a Board card the subtitle wraps, so the tag takes its own line above it instead of riding the first line of text. */
 .mi-kc .mi-chg-tag { display: flex; width: fit-content; margin: 3px 0 3px; }
 .mi-name .mi-s { display: flex; align-items: center; min-width: 0; }
@@ -387,12 +389,44 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 
 /* Narrow viewports drop the outer columns so the table fits without crowding; desktop widths keep all 8 columns inside .mi-list. */
 .mi-list, .mi-overview { container: mi / inline-size; }
-/* The toolbar fits one line beside the narrower sidebar (D-73): below 1,300 px the search narrows and Expand shows its icon only. */
+/* The toolbar stays on one line at every desktop width (D-73): the search flexes to fill and shrinks first, every other
+   control keeps its width, and secondary labels collapse by container width rather than wrapping or clipping. Phone
+   (under 768 px) keeps its own layout, so every rule here is guarded by that breakpoint. */
 .mi { container: mi-page / inline-size; }
-@container mi-page (max-width: 1300px) {
-  .mi-search { flex-basis: 200px; min-width: 160px; }
-  .mi-tb-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .mi-toolbar.mi-toolbar .mi-expand-btn { width: 32px; padding: 0; justify-content: center; }
+@media (min-width: 768px) {
+  .mi .mi-toolbar.mi-toolbar { flex-wrap: nowrap; white-space: nowrap; }
+  .mi .mi-toolbar.mi-toolbar > :not(.mi-search) { flex: none; }
+  .mi .mi-toolbar.mi-toolbar .mi-search { flex: 1 1 0; min-width: 96px; max-width: 480px; }
+  .mi .mi-toolbar.mi-toolbar .mi-toolbar-actions { flex-wrap: nowrap; }
+  .mi .mi-toolbar.mi-toolbar .mi-toolbar-actions > * { flex: none; }
+  /* Widths are measured: with every label and "Clear filters" the row needs about 1,075 px once Expand is an icon.
+     Below 1,300 px Expand shows its icon only; below 1,080 px so do Activity and Add material (names stay for screen
+     readers). An applied attention or stage chip takes more room, so it collapses them sooner. */
+  @container mi-page (max-width: 1300px) {
+    .mi .mi-toolbar.mi-toolbar .mi-tb-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .mi .mi-toolbar.mi-toolbar .mi-expand-btn { width: 32px; padding: 0; gap: 0; justify-content: center; }
+    .mi .mi-toolbar.mi-toolbar:has(.mi-chip) .mi-btn-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .mi .mi-toolbar.mi-toolbar:has(.mi-chip) :is(.mi-act-btn, .mi-add-btn) { width: 32px; padding: 0; gap: 0; justify-content: center; }
+  }
+  @container mi-page (max-width: 1080px) {
+    .mi .mi-toolbar.mi-toolbar .mi-btn-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .mi .mi-toolbar.mi-toolbar :is(.mi-act-btn, .mi-add-btn) { width: 32px; padding: 0; gap: 0; justify-content: center; }
+    .mi .mi-toolbar.mi-toolbar:has(.mi-chip) .mi-chip { gap: 0; padding: 0 9px; font-size: 0; }
+    .mi .mi-toolbar.mi-toolbar:has(.mi-chip) .mi-chip > svg { flex: none; opacity: 1; }
+  }
+  /* Below 920 px: the Group word, handler name and "Changed this week" words collapse; the search absorbs the squeeze. */
+  @container mi-page (max-width: 920px) {
+    .mi .mi-toolbar.mi-toolbar { gap: 6px; }
+    .mi .mi-toolbar.mi-toolbar .mi-toolbar-actions { gap: 6px; }
+    .mi .mi-toolbar.mi-toolbar .mi-menu { gap: 5px; padding: 0 10px; }
+    .mi .mi-toolbar.mi-toolbar .mi-menu-l,
+    .mi .mi-toolbar.mi-toolbar .mi-handler-opt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .mi .mi-toolbar.mi-toolbar .mi-handler .glass-select { padding: 0 24px 0 8px; gap: 0; }
+    .mi .mi-toolbar.mi-toolbar .mi-handler .glass-select::after { right: 8px; }
+    .mi .mi-toolbar.mi-toolbar .mi-handler .glass-select-value { gap: 4px; }
+    .mi .mi-toolbar.mi-toolbar .chg-chip.chg-chip { gap: 4px; padding: 0 10px; font-size: 0; }
+    .mi .mi-toolbar.mi-toolbar .chg-chip.chg-chip .chg-chip-n { font-size: 12px; }
+  }
 }
 /* Medium widths (D-73): a narrower sidebar leaves the List about 1,150 to 1,340 px. Rather than scroll sideways, the
    Submission and Procurement capsules stack in one column (the rows are tall enough for two), and the header reads
@@ -1363,14 +1397,16 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-chg-reset {
   display: inline-flex; align-items: center; gap: 3px; flex: none; box-sizing: border-box;
   height: 17px; margin-inline-end: 6px; padding: 0 6px; border: 0; border-radius: 5px;
-  background: rgb(215 0 21 / 0.08); color: #b80010;
+  background: var(--mi-accent); color: #fff;
   font-size: 10.5px; font-weight: 650; line-height: 1; white-space: nowrap; vertical-align: middle;
-  transition: background-color 120ms, color 120ms, opacity 120ms;
+  cursor: pointer; transition: background-color 120ms, color 120ms;
 }
-.mi-chg-reset:hover { background: rgb(215 0 21 / 0.16); color: #9e000b; }
-@media (hover: hover) {
-  .mi-row:not(:hover):not(:focus-within):not([data-sel]) .mi-chg-reset { opacity: 0.72; }
-}
+/* Doubled `.mi` scope out-ranks `.mi button { color: inherit }`, so the reset stays white on blue. */
+.mi .mi-chg-reset { color: #fff; }
+.mi-chg-reset svg { flex: none; color: currentColor; }
+.mi .mi-chg-reset:hover { background: var(--mi-accent-press); color: #fff; }
+.mi .mi-chg-reset:active { background: #0054a6; color: #fff; }
+.mi .mi-chg-reset:focus-visible { outline: 2px solid var(--mi-accent); outline-offset: 2px; border-radius: 5px; }
 
 /* Flat simplified Timeline popover: crisp white surface, hairline phase dividers, auto-collapsed done phases,
    1-click inline plan pills, and a clean active step without nested cards or redundant Actual boxes. */
@@ -1410,7 +1446,7 @@ label.mi-l .mi-field { width: 100%; margin-top: 5px; }
 .mi-name .mi-s[data-tagged] { flex-wrap: wrap; row-gap: 3px; }
 .mi-name .mi-s[data-tagged] > .mi-sub { flex: 1 0 100%; white-space: nowrap; }
 @media (hover: hover) {
-  .mi-row .mi-chg-reset { opacity: 0; transition: opacity 120ms ease-out; }
+  .mi-row .mi-chg-reset { opacity: 0; transition: opacity 120ms ease-out, background-color 120ms, color 120ms; }
   .mi-row:is(:hover, :focus-within) .mi-chg-reset, .mi-row .mi-chg-reset:focus-visible { opacity: 1; }
 }
 /* Board columns are headed by the same capsule the List rows show (D-102). */

@@ -32,6 +32,15 @@ export function assertEditableWeek(week: string, now = new Date()) {
   const current = weekStart(reportingDate(now))
   if (weekStart(week) !== week || ![current, addDays(current, -7)].includes(week)) throw new Error('Only this week and last week can be changed.')
 }
+/** Matches the server's assertEditableWeek rule: only the current and previous reporting weeks can be edited. */
+export function isEditableWeek(week: string, now = new Date()): boolean {
+  try {
+    assertEditableWeek(week, now)
+    return true
+  } catch {
+    return false
+  }
+}
 export const submissionId = (project: string, week: string, handler: Handler) => `${project}:${week}:${handler}`
 export const canUpdate = (activity: NbcActivity, handler: Handler) => activity.editable && activity.handler === handler
 export const appliedEntries = (s: NbcSubmission) => s.status === 'confirmed' ? s.entries : s.appliedEntries ?? []
@@ -90,7 +99,7 @@ function activityIndex(activities: readonly NbcActivity[]) {
 export function activityById(activities: readonly NbcActivity[]): ReadonlyMap<string, NbcActivity> {
   return activityIndex(activities).byId
 }
-export function submissionStatus(s: NbcSubmission | undefined, week: string, activities: NbcActivity[], now = Date.now()) {
+export function submissionStatus(s: NbcSubmission | undefined, _week: string, activities: NbcActivity[], _now = Date.now()) {
   if (s?.confirmedAt && s.compacted) {
     if (s.needsReview) return 'Needs review'
   } else if (s?.confirmedAt) {
@@ -99,7 +108,7 @@ export function submissionStatus(s: NbcSubmission | undefined, week: string, act
     const recorded = new Set(appliedEntries(s).filter((e) => byId.has(e.activityId)).map((e) => e.activityId))
     if (assigned.size !== recorded.size || [...assigned].some((id) => !recorded.has(id))) return 'Needs review'
   }
-  return s?.status === 'confirmed' ? s.late ? 'Updated late' : 'Updated' : now >= weekDeadline(week) ? 'Overdue' : 'Not yet'
+  return s?.status === 'confirmed' ? 'Updated' : 'Not yet'
 }
 
 export function validateEntries(entries: SubmissionEntry[], activities: NbcActivity[], handler: Handler) {

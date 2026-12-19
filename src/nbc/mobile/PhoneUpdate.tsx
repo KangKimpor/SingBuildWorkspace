@@ -8,12 +8,13 @@ import { usePhoneHeaderPatch } from '@/shell/phoneHeader'
 import { confirmationTime, percent } from '../format'
 import { handlerComplete } from '../handlers'
 import { activityRootMap, floorPickerLabel, floorTabName, isRoomProject, roomFloors } from '../rooms'
-import { activityById, canUpdate, openWeek, submissionId, weekLabel } from '../submissions'
+import { activityById, canUpdate, isEditableWeek, openWeek, submissionId, weekLabel } from '../submissions'
 import { projectHandlers } from '../types'
 import type { Handler, NbcActivity, NbcSubmission } from '../types'
 import { ConfirmSheet } from '../update/ConfirmSheet'
 import { deadlineNote, useNow } from '../update/deadline'
 import { HandlerGate } from '../update/HandlerGate'
+import { ReadOnlyUpdateView, ReadOnlyWeekNotice } from '../update/ReadOnlyUpdate'
 import { useUpdateDraft } from '../update/useUpdateDraft'
 import { MoreMenu } from '../ui/MoreMenu'
 import { updateItems } from './updateList'
@@ -50,12 +51,11 @@ interface ScreenProps {
   handler: Handler
   activities: NbcActivity[]
   submission?: NbcSubmission
-  pastDeadline: boolean
   deadline: ReturnType<typeof deadlineNote>
   onChangeHandler: () => void
 }
 
-function PhoneUpdateScreen({ projectId, week, handler, activities, submission, pastDeadline, deadline, onChangeHandler }: ScreenProps) {
+function PhoneUpdateScreen({ projectId, week, handler, activities, submission, deadline, onChangeHandler }: ScreenProps) {
   const draft = useUpdateDraft({ projectId, week, handler, activities, submission })
   const { confirmed, busy } = draft
   const StatusIcon = draft.status === 'saving' ? LoaderCircle : draft.status === 'error' ? CircleAlert : draft.status === 'local' ? CloudUpload : CheckCircle2
@@ -269,13 +269,9 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
             <span>{handler}</span>
             <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
-          {submission?.status === 'confirmed' ? (
-            <span className="nbc-deadline" data-tone={submission.late ? 'late' : 'ok'}>
-              <span className="ph-deadline-text">{submission.late ? 'Late' : 'On time'}</span>
-            </span>
-          ) : (
-            <span className="nbc-deadline" data-tone={deadline.tone} title={deadline.text}>
-              <span className="ph-deadline-text">{deadline.late ? 'Deadline passed · late' : deadline.text}</span>
+          {submission?.status !== 'confirmed' && (
+            <span className="nbc-deadline" data-tone={deadline.late ? 'calm' : deadline.tone} title={deadline.text}>
+              <span className="ph-deadline-text">{deadline.late ? 'Deadline passed' : deadline.text}</span>
             </span>
           )}
         </div>
@@ -553,7 +549,6 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
         <ConfirmSheet
           handler={handler}
           weekText={weekLabel(week)}
-          late={pastDeadline}
           items={sheetItems}
           lowered={draft.lowered.length}
           contribution={draft.contribution}
@@ -570,7 +565,7 @@ function PhoneUpdateScreen({ projectId, week, handler, activities, submission, p
   )
 }
 
-export default function PhoneUpdate({ projectId, activities, submissions }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[] }) {
+export default function PhoneUpdate({ projectId, activities, submissions, week: weekProp }: { projectId: string; activities: NbcActivity[]; submissions: NbcSubmission[]; /** Reporting week selected in the Week Dial. Defaults to openWeek(). */ week?: string }) {
   const scope = useWorkspace((s) => s.scope)
   const now = useNow()
   const [params, setParams] = useSearchParams()
@@ -584,13 +579,29 @@ export default function PhoneUpdate({ projectId, activities, submissions }: { pr
     setParams(next, { replace: true })
   }
 
-  const week = openWeek(new Date(now))
+  const week = weekProp ?? openWeek(new Date(now))
+  const editable = isEditableWeek(week, new Date(now))
 
   if (!handler) {
     return (
       <section className="ph-update-gate" aria-label="Choose your handler">
+        {!editable && <ReadOnlyWeekNotice week={week} />}
         <HandlerGate projectId={projectId} week={week} activities={activities} submissions={submissions} onChoose={choose} />
       </section>
+    )
+  }
+
+  const selected = submissions.find((s) => s.id === submissionId(projectId, week, handler))
+
+  if (!editable) {
+    return (
+      <ReadOnlyUpdateView
+        week={week}
+        handler={handler}
+        activities={activities}
+        submission={selected}
+        onChangeHandler={() => choose(null)}
+      />
     )
   }
 
@@ -610,7 +621,6 @@ export default function PhoneUpdate({ projectId, activities, submissions }: { pr
     )
   }
 
-  const selected = submissions.find((s) => s.id === submissionId(projectId, week, handler))
   const deadline = deadlineNote(week, now)
 
   return (
@@ -621,7 +631,6 @@ export default function PhoneUpdate({ projectId, activities, submissions }: { pr
       handler={handler}
       activities={activities}
       submission={selected}
-      pastDeadline={deadline.late}
       deadline={deadline}
       onChangeHandler={() => choose(null)}
     />

@@ -28,9 +28,9 @@ function DeleteUpdate({ onDelete, busy }: { onDelete: () => void; busy: boolean 
   return <div className="nbc-delete"><strong>Delete this update?</strong><p className="small muted">Your activities go back to last week’s values. Newer confirmed updates stay applied.</p><div className="inline"><button className="btn-secondary" disabled={busy} onClick={() => setArmed(false)}>Cancel</button><button className="btn-accent" disabled={busy} onClick={onDelete}>Delete</button></div></div>
 }
 
-interface Props { projectId: string; week: string; handler: Handler; activities: NbcActivity[]; submission?: NbcSubmission; pastDeadline: boolean; controls?: ReactNode }
+interface Props { projectId: string; week: string; handler: Handler; activities: NbcActivity[]; submission?: NbcSubmission; controls?: ReactNode }
 
-export function UpdateEditor({ projectId, week, handler, activities, submission, pastDeadline, controls }: Props) {
+export function UpdateEditor({ projectId, week, handler, activities, submission, controls }: Props) {
   const draft = useUpdateDraft({ projectId, week, handler, activities, submission })
   const { confirmed, busy } = draft
   const StatusIcon = draft.status === 'saving' ? LoaderCircle : draft.status === 'error' ? CircleAlert : draft.status === 'local' ? CloudUpload : CheckCircle2
@@ -248,7 +248,7 @@ export function UpdateEditor({ projectId, week, handler, activities, submission,
           {tried && problems.size > 0 && <span className="nbc-problems">{problems.size} to fix · <button className="text-link" onClick={focusFirstProblem}>Jump to first</button></span>}
           <span className="nbc-spacer"/>
           <button className="btn-accent" disabled={busy} aria-haspopup="dialog" onClick={start}><CheckCircle2 size={15} aria-hidden="true"/>{draft.changed.length ? 'Confirm update' : 'Confirm, no changes'}</button></>}</div>
-    {sheet && !confirmed && <ConfirmSheet handler={handler} weekText={weekLabel(week)} late={pastDeadline} items={sheetItems} lowered={draft.lowered.length} contribution={draft.contribution}
+    {sheet && !confirmed && <ConfirmSheet handler={handler} weekText={weekLabel(week)} items={sheetItems} lowered={draft.lowered.length} contribution={draft.contribution}
       note={draft.note} onNote={draft.setNote} error={draft.error} busy={busy} onCancel={() => setSheet(false)} onConfirm={() => void draft.confirm()}/>}
   </>
 }

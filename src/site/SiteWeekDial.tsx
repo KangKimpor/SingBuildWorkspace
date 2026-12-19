@@ -1,7 +1,7 @@
 import './siteWeekDial.css'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
-import { Trash2 } from '@/components/icons'
+import { Plus, Trash2 } from '@/components/icons'
 import { percent } from '@/nbc/format'
 import { weekLabel } from '@/nbc/submissions'
 import { calcManpower, calcOverall } from './calc'
@@ -76,6 +76,55 @@ function getLensDisplacementMap(): LensMapData | null {
   return cachedLensMap
 }
 
+export interface WeekDialStat {
+  label: string
+  value: string
+}
+
+export interface WeekDialItem {
+  weekStart: string
+  reportNo: string
+  actual: number
+  stats?: readonly WeekDialStat[]
+}
+
+export interface WeekDialStartNext {
+  weekStart: string
+  reportNo: string
+  starting: boolean
+  hasNewerCalendarWeek: boolean
+  latestReportNo: string
+  onStart: () => void
+}
+
+export interface WeekDialProps {
+  /** Reporting weeks sorted oldest -> newest. */
+  weeks: readonly WeekDialItem[]
+  activeWeekStart: string
+  /** Overrides the active week's ring % so callers can skip computing every week while closed. */
+  activeActual?: number
+  /** Lazy detail lookup called only when the dial is open / mounted. */
+  getWeekDetail?: (weekStart: string, index: number) => { actual?: number; stats?: readonly WeekDialStat[] } | undefined
+  phone: boolean
+  onChoose: (weekStart: string) => void
+  /** Optional trailing dashed "Start next week" bead (Chamkarmon only). */
+  startNext?: WeekDialStartNext
+  /** Optional delete button in the focus strip (Chamkarmon only). */
+  onDelete?: (weekStart: string) => void
+  /** Screen-reader label prefix inside the capsule button. */
+  srPrefix?: string
+  /** Short explanation under the dial title. */
+  description?: string
+  /** Pill text on the active bead. */
+  activeTag?: string
+  /** Disabled commit button label when the active bead is focused. */
+  activeButtonLabel?: string
+  /** Verb before the report number on the commit button (e.g. "Edit" or "View"). */
+  chooseVerb?: string
+  /** Flag shown on the capsule when viewing a past week. */
+  pastFlag?: string
+}
+
 type DialItem =
   | {
       kind: 'week'
@@ -84,8 +133,7 @@ type DialItem =
       reportNo: string
       range: string
       actual: number
-      planned: number | null
-      manDays: number
+      stats: readonly WeekDialStat[]
       isLatest: boolean
       isActive: boolean
     }
@@ -97,34 +145,22 @@ type DialItem =
       range: string
     }
 
-export interface SiteWeekDialProps {
-  tracker: SiteTracker
-  /** Reporting weeks sorted oldest -> newest. */
-  weeks: readonly SiteWeek[]
-  activeWeek: SiteWeek
-  nextWeekStart: string
-  nextWeekNo: number
-  startingWeek: boolean
-  hasNewerCalendarWeek: boolean
-  phone: boolean
-  onChoose: (weekStart: string) => void
-  onStartNextWeek: () => void
-  onDelete: (weekStart: string) => void
-}
-
-export function SiteWeekDial({
-  tracker,
+export function WeekDial({
   weeks,
-  activeWeek,
-  nextWeekStart,
-  nextWeekNo,
-  startingWeek,
-  hasNewerCalendarWeek,
+  activeWeekStart,
+  activeActual: activeActualProp,
+  getWeekDetail,
   phone,
   onChoose,
-  onStartNextWeek,
+  startNext,
   onDelete,
-}: SiteWeekDialProps) {
+  srPrefix = 'Editing week',
+  description = 'Every change you make saves to the week you choose here.',
+  activeTag = 'Editing',
+  activeButtonLabel = 'Editing this week',
+  chooseVerb = 'Edit',
+  pastFlag = 'Past week',
+}: WeekDialProps) {
   const uid = useId()
   const listboxId = `swd-rail-${uid}`
 
@@ -133,49 +169,45 @@ export function SiteWeekDial({
   const [refractReady, setRefractReady] = useState(false)
 
   const activeIndex = useMemo(
-    () => Math.max(0, weeks.findIndex((w) => w.weekStart === activeWeek.weekStart)),
-    [weeks, activeWeek.weekStart],
+    () => Math.max(0, weeks.findIndex((w) => w.weekStart === activeWeekStart)),
+    [weeks, activeWeekStart],
   )
+  const activeWeek = weeks[activeIndex] ?? weeks[0]!
   const latestIndex = weeks.length - 1
   const isPastWeek = latestIndex >= 0 && activeIndex !== latestIndex
   const activeRange = useMemo(() => weekLabel(activeWeek.weekStart), [activeWeek.weekStart])
+  const activeActual = activeActualProp ?? activeWeek.actual
 
-  // Capsule shows ONLY the active week's overall actual % (stored figure first).
-  const activeActual = useMemo(() => {
-    const prev = activeIndex > 0 ? weeks[activeIndex - 1] : undefined
-    return activeWeek.actualPct ?? calcOverall(tracker.structure, tracker.info, activeWeek, prev).overall
-  }, [tracker.structure, tracker.info, activeWeek, activeIndex, weeks])
-
-  // Per-week numbers are computed ONLY while the dial is open / mounted.
+  // Per-week details are computed ONLY while the dial is open / mounted.
   const items = useMemo<DialItem[]>(() => {
     if (!mounted) return []
     const list: DialItem[] = weeks.map((w, i) => {
-      const prev = i > 0 ? weeks[i - 1] : undefined
-      // Prefer the stored weekly actual (what S-curve/Weekly Record show); fall back to computed.
-      const overall = w.actualPct ?? calcOverall(tracker.structure, tracker.info, w, prev).overall
-      const manDays = calcManpower(w.manpower, w.weekStart).totalManDays
+      const detail = getWeekDetail?.(w.weekStart, i)
+      const actual = detail?.actual ?? w.actual
+      const stats = detail?.stats ?? w.stats ?? []
       return {
         kind: 'week',
         id: w.weekStart,
         weekStart: w.weekStart,
         reportNo: w.reportNo,
         range: weekLabel(w.weekStart),
-        actual: overall,
-        planned: w.plannedPct,
-        manDays,
+        actual,
+        stats,
         isLatest: i === latestIndex,
         isActive: i === activeIndex,
       }
     })
-    list.push({
-      kind: 'ghost',
-      id: 'next',
-      weekStart: nextWeekStart,
-      reportNo: `WK-${String(nextWeekNo).padStart(2, '0')}`,
-      range: weekLabel(nextWeekStart),
-    })
+    if (startNext) {
+      list.push({
+        kind: 'ghost',
+        id: 'next',
+        weekStart: startNext.weekStart,
+        reportNo: startNext.reportNo,
+        range: weekLabel(startNext.weekStart),
+      })
+    }
     return list
-  }, [mounted, weeks, tracker.structure, tracker.info, latestIndex, activeIndex, nextWeekNo, nextWeekStart])
+  }, [mounted, weeks, getWeekDetail, latestIndex, activeIndex, startNext])
 
   const [focusIdx, setFocusIdx] = useState(activeIndex)
   const focusIdxRef = useRef(activeIndex)
@@ -195,13 +227,22 @@ export function SiteWeekDial({
   const knobRef = useRef<HTMLDivElement | null>(null)
   const feImageRef = useRef<SVGFEImageElement | null>(null)
 
-  // Physics refs
-  const railXRef = useRef(new Spring(0, { damping: 1, response: 0.38 }))
-  const lensSXRef = useRef(new Spring(1, { damping: 0.7, response: 0.25 }))
-  const openSRef = useRef(new Spring(0, { damping: 1, response: 0.34 }))
+  // Cached layout measurements (avoid per-frame clientWidth / getBoundingClientRect reads).
+  const wrapWidthRef = useRef(0)
+  const scrubWidthRef = useRef(0)
+  const scrubLeftRef = useRef(0)
+  const lastToneRef = useRef('')
+  const beadStateRef = useRef<Array<{ s: string; o: string }>>([])
+
+  // Physics refs — shorter, stiffer Apple springs for crisp, fast response.
+  const railXRef = useRef(new Spring(0, { damping: 1, response: 0.24 }))
+  const lensSXRef = useRef(new Spring(1, { damping: 0.78, response: 0.16 }))
+  const openSRef = useRef(new Spring(0, { damping: 1, response: 0.18 }))
   const railRafRef = useRef(0)
   const railLastRef = useRef(0)
   const openRafRef = useRef(0)
+  const railMovingRef = useRef(false)
+  const openAnimatingRef = useRef(false)
   const glowRafMapRef = useRef(new WeakMap<HTMLElement, number>())
 
   // Drag / scrub state refs
@@ -216,11 +257,30 @@ export function SiteWeekDial({
   const scrubbingRef = useRef(false)
   const keyboardLockedRef = useRef(false)
 
-  // Geometry helpers (all zero-width safe for jsdom)
-  const getCenter = useCallback(() => {
-    const w = wrapRef.current?.clientWidth ?? 0
-    return w / 2
+  const syncMovingAttr = useCallback(() => {
+    const dial = dialRef.current
+    if (!dial) return
+    if (railMovingRef.current || openAnimatingRef.current) {
+      if (dial.dataset.moving !== 'true') dial.dataset.moving = 'true'
+    } else if (dial.dataset.moving) {
+      delete dial.dataset.moving
+    }
+    if (openAnimatingRef.current) {
+      if (dial.dataset.animating !== 'true') dial.dataset.animating = 'true'
+    } else if (dial.dataset.animating) {
+      delete dial.dataset.animating
+    }
   }, [])
+
+  const measureGeometry = useCallback(() => {
+    wrapWidthRef.current = wrapRef.current?.clientWidth ?? 0
+    if (scrubRef.current) {
+      scrubWidthRef.current = scrubRef.current.clientWidth
+    }
+  }, [])
+
+  // Geometry helpers reading cached width (all zero-width safe for jsdom).
+  const getCenter = useCallback(() => wrapWidthRef.current / 2, [])
 
   const xFor = useCallback(
     (index: number) => getCenter() - (index * PITCH + BW / 2),
@@ -253,43 +313,60 @@ export function SiteWeekDial({
     const railX = railXRef.current
     const lensSX = lensSXRef.current
     const x = railX.x
-    rail.style.transform = `translate3d(${x}px, 0, 0)`
+    rail.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`
 
     const c = getCenter()
     const children = rail.children
+    const cache = beadStateRef.current
     for (let i = 0; i < children.length; i++) {
       const b = children[i] as HTMLElement
       const d = Math.abs(i * PITCH + BW / 2 + x - c) / PITCH
       const t = Math.max(0, 1 - d)
-      b.style.setProperty('--s', (0.86 + 0.2 * t).toFixed(4))
-      b.style.setProperty('--o', (0.55 + 0.45 * Math.max(t, 1 - Math.min(d, 2) / 2)).toFixed(3))
+      const s = (0.86 + 0.2 * t).toFixed(3)
+      const o = (0.55 + 0.45 * Math.max(t, 1 - Math.min(d, 2) / 2)).toFixed(3)
+      const prev = cache[i]
+      if (!prev || prev.s !== s) b.style.setProperty('--s', s)
+      if (!prev || prev.o !== o) b.style.setProperty('--o', o)
+      if (prev) {
+        prev.s = s
+        prev.o = o
+      } else {
+        cache[i] = { s, o }
+      }
     }
 
-    const stretch = Math.min(Math.abs(railX.v) / 5000, 0.14)
+    const stretch = Math.min(Math.abs(railX.v) / 6000, 0.12)
     lensSX.target = 1 + stretch
     if (lens) {
-      lens.style.setProperty('--sx', lensSX.x.toFixed(4))
-      lens.style.setProperty('--sy', (1 - (lensSX.x - 1) * 0.45).toFixed(4))
+      const sx = lensSX.x
+      lens.style.transform = `scaleX(${sx.toFixed(4)}) scaleY(${(1 - (sx - 1) * 0.45).toFixed(4)})`
     }
 
     const currentItems = itemsRef.current
     const visualIdx = keyboardLockedRef.current ? focusIdxRef.current : indexAt(x)
     const focused = currentItems[visualIdx]
     const tone = focused && focused.kind === 'week' && !focused.isLatest ? 'past' : ''
-    if (lens) {
-      if (tone) lens.dataset.tone = tone
-      else delete lens.dataset.tone
-    }
-    if (dial) {
-      if (tone) dial.dataset.tone = tone
-      else delete dial.dataset.tone
+    if (tone !== lastToneRef.current) {
+      lastToneRef.current = tone
+      if (lens) {
+        if (tone) lens.dataset.tone = tone
+        else delete lens.dataset.tone
+      }
+      if (dial) {
+        if (tone) dial.dataset.tone = tone
+        else delete dial.dataset.tone
+      }
     }
 
     const { minX, maxX } = getBounds()
     const span = maxX - minX
     const frac = span > 0 ? Math.max(0, Math.min(1, (maxX - x) / span)) : 0
-    if (knobRef.current) knobRef.current.style.left = `${frac * 100}%`
-    if (scrubFillRef.current) scrubFillRef.current.style.width = `${frac * 100}%`
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate3d(${(frac * scrubWidthRef.current).toFixed(2)}px, 0, 0)`
+    }
+    if (scrubFillRef.current) {
+      scrubFillRef.current.style.transform = `scaleX(${frac.toFixed(4)})`
+    }
 
     if (!keyboardLockedRef.current) {
       const idx = indexAt(x)
@@ -305,15 +382,17 @@ export function SiteWeekDial({
 
   const kickRail = useCallback(() => {
     if (railRafRef.current) return
+    railMovingRef.current = true
+    syncMovingAttr()
     const loop = (t: number) => {
       const dt = Math.min(0.05, (t - (railLastRef.current || t)) / 1000)
       railLastRef.current = t
       if (!draggingRef.current) railXRef.current.step(dt)
       lensSXRef.current.step(dt)
       renderRail()
-      const railDone = railXRef.current.settled
-      const lensDone = lensSXRef.current.isSettled(0.001, 0.01)
-      if (draggingRef.current || !railDone || !lensDone) {
+      const railDone = railXRef.current.isSettled(0.15, 1.5)
+      const lensDone = lensSXRef.current.isSettled(0.002, 0.02)
+      if (draggingRef.current || scrubbingRef.current || !railDone || !lensDone) {
         railRafRef.current = requestAnimationFrame(loop)
       } else {
         railXRef.current.x = railXRef.current.target
@@ -323,10 +402,12 @@ export function SiteWeekDial({
         renderRail()
         railRafRef.current = 0
         railLastRef.current = 0
+        railMovingRef.current = false
+        syncMovingAttr()
       }
     }
     railRafRef.current = requestAnimationFrame(loop)
-  }, [renderRail])
+  }, [renderRail, syncMovingAttr])
 
   const glideTo = useCallback(
     (index: number, velocity = railXRef.current.v) => {
@@ -372,6 +453,8 @@ export function SiteWeekDial({
     keyboardLockedRef.current = false
     focusIdxRef.current = activeIndex
     setFocusIdx(activeIndex)
+    beadStateRef.current = []
+    lastToneRef.current = ''
     setMounted(true)
     setOpen(true)
   }, [activeIndex, open])
@@ -385,11 +468,12 @@ export function SiteWeekDial({
       openSRef.current.x = 0
       openSRef.current.target = 0
       openSRef.current.v = 0
+      openAnimatingRef.current = false
       setMounted(false)
     }
   }, [])
 
-  // Materialize spring (opacity + scale + blur together, damping 1, response 0.34)
+  // Materialize spring (transform + opacity ONLY — no per-frame blur filter).
   useLayoutEffect(() => {
     if (!mounted) return
     const dial = dialRef.current
@@ -398,10 +482,12 @@ export function SiteWeekDial({
     const to = open ? 1 : 0
     const reduced = prefersReducedMotion()
     const openS = openSRef.current
+    openS.set(1, open ? 0.18 : 0.14)
     openS.target = to
 
     if (open) {
       positionDesktopDial()
+      measureGeometry()
       // Snap rail to active week cleanly when opening from closed.
       const startX = xFor(activeIndex)
       railXRef.current.x = startX
@@ -412,6 +498,8 @@ export function SiteWeekDial({
       lensSXRef.current.v = 0
       focusIdxRef.current = activeIndex
       setFocusIdx(activeIndex)
+      beadStateRef.current = []
+      lastToneRef.current = ''
       renderRail()
       railRef.current?.focus({ preventScroll: true })
     }
@@ -422,21 +510,24 @@ export function SiteWeekDial({
     if (reduced) {
       openS.x = to
       openS.v = 0
+      openAnimatingRef.current = false
+      syncMovingAttr()
       dial.style.opacity = String(to)
       dial.style.transform = ''
-      dial.style.filter = ''
       if (to === 0) setMounted(false)
       return
     }
 
+    openAnimatingRef.current = true
+    syncMovingAttr()
+
     let lastT = 0
     const applyFrame = () => {
-      const p = Math.max(0, Math.min(1.02, openS.x))
-      dial.style.opacity = String(Math.min(1, p * 1.4))
-      const yOffset = phone ? (1 - p) * 24 : (1 - p) * -10
-      const scale = phone ? 0.96 + 0.04 * p : 0.92 + 0.08 * p
-      dial.style.transform = `translateY(${yOffset.toFixed(2)}px) scale(${scale.toFixed(4)})`
-      dial.style.filter = `blur(${((1 - Math.min(1, p)) * 8).toFixed(2)}px)`
+      const p = Math.max(0, Math.min(1.01, openS.x))
+      dial.style.opacity = String(Math.min(1, p * 1.35))
+      const yOffset = phone ? (1 - p) * 18 : (1 - p) * -8
+      const scale = phone ? 0.97 + 0.03 * p : 0.95 + 0.05 * p
+      dial.style.transform = `translate3d(0, ${yOffset.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`
     }
 
     applyFrame()
@@ -445,13 +536,14 @@ export function SiteWeekDial({
       lastT = t
       openS.step(dt)
       applyFrame()
-      if (!openS.isSettled(0.002, 0.02)) {
+      if (!openS.isSettled(0.004, 0.04)) {
         openRafRef.current = requestAnimationFrame(tick)
       } else {
         openRafRef.current = 0
         openS.x = to
         openS.v = 0
-        dial.style.filter = ''
+        openAnimatingRef.current = false
+        syncMovingAttr()
         if (to === 1) {
           dial.style.opacity = '1'
           dial.style.transform = ''
@@ -466,9 +558,9 @@ export function SiteWeekDial({
       cancelAnimationFrame(openRafRef.current)
       openRafRef.current = 0
     }
-  }, [activeIndex, mounted, open, phone, positionDesktopDial, renderRail, xFor])
+  }, [activeIndex, measureGeometry, mounted, open, phone, positionDesktopDial, renderRail, syncMovingAttr, xFor])
 
-  // Populate Chromium SVG lens displacement map when mounted (desktop only; phone uses crisp 12px frosted surface).
+  // Populate Chromium SVG lens displacement map when mounted (desktop only; phone uses crisp frosted surface).
   useEffect(() => {
     if (!mounted || phone) {
       setRefractReady(false)
@@ -503,6 +595,7 @@ export function SiteWeekDial({
     }
     const onResize = () => {
       positionDesktopDial()
+      measureGeometry()
       glideTo(focusIdxRef.current, 0)
     }
     document.addEventListener('pointerdown', onDocPointerDown)
@@ -513,9 +606,23 @@ export function SiteWeekDial({
       document.removeEventListener('keydown', onDocKeyDown)
       window.removeEventListener('resize', onResize)
     }
-  }, [closeDial, glideTo, open, positionDesktopDial])
+  }, [closeDial, glideTo, measureGeometry, open, positionDesktopDial])
 
-  // Cancel rail animation frame on unmount
+  // Keep cached dimensions in sync if dial resizes without a window resize event.
+  useEffect(() => {
+    if (!mounted || typeof ResizeObserver === 'undefined') return
+    const el = wrapRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => {
+      measureGeometry()
+      renderRail()
+    })
+    ro.observe(el)
+    if (scrubRef.current) ro.observe(scrubRef.current)
+    return () => ro.disconnect()
+  }, [measureGeometry, mounted, renderRail])
+
+  // Cancel animation frames on unmount
   useEffect(() => () => {
     cancelAnimationFrame(railRafRef.current)
     cancelAnimationFrame(openRafRef.current)
@@ -542,15 +649,15 @@ export function SiteWeekDial({
     glowRafMapRef.current.set(el, id)
   }, [])
 
-  // Synchronous commit: calls parent's requestSelectWeek or handleStartNextWeek immediately
+  // Synchronous commit: calls parent's onChoose or startNext.onStart immediately
   const chooseItem = useCallback(
     (index: number) => {
       const item = itemsRef.current[index]
       if (!item) return
       if (item.kind === 'ghost') {
-        if (startingWeek) return
+        if (!startNext || startNext.starting) return
         closeDial(true)
-        onStartNextWeek()
+        startNext.onStart()
         return
       }
       closeDial(true)
@@ -558,7 +665,7 @@ export function SiteWeekDial({
         onChoose(item.weekStart)
       }
     },
-    [closeDial, onChoose, onStartNextWeek, startingWeek],
+    [closeDial, onChoose, startNext],
   )
 
   // Rail drag + flick with 6px hysteresis and velocity handoff
@@ -592,7 +699,7 @@ export function SiteWeekDial({
     if (!draggingRef.current) return
 
     const { minX, maxX } = getBounds()
-    const dim = Math.max(1, wrapRef.current?.clientWidth || 760)
+    const dim = Math.max(1, wrapWidthRef.current || 760)
     let x = startXRef.current + dx
     if (x > maxX) x = maxX + rubber(x - maxX, dim)
     if (x < minX) x = minX - rubber(minX - x, dim)
@@ -635,13 +742,11 @@ export function SiteWeekDial({
     glideTo(projectedIdx, v)
   }
 
-  // Scrubber 1:1 interaction
+  // Scrubber 1:1 interaction using cached rect from pointerdown (no per-move layout read).
   const scrubToClientX = (clientX: number) => {
-    const el = scrubRef.current
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    if (r.width <= 0) return
-    const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width))
+    const w = scrubWidthRef.current
+    if (w <= 0) return
+    const f = Math.max(0, Math.min(1, (clientX - scrubLeftRef.current) / w))
     const { minX, maxX } = getBounds()
     keyboardLockedRef.current = false
     railXRef.current.target = maxX - f * (maxX - minX)
@@ -651,6 +756,9 @@ export function SiteWeekDial({
 
   const handleScrubPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     scrubbingRef.current = true
+    const r = e.currentTarget.getBoundingClientRect()
+    scrubLeftRef.current = r.left
+    scrubWidthRef.current = r.width
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId)
     } catch {
@@ -716,8 +824,7 @@ export function SiteWeekDial({
   }
 
   const focusedItem = items[focusIdx] ?? items[activeIndex] ?? items[0]
-  const latestReportNo = weeks[latestIndex]?.reportNo ?? activeWeek.reportNo
-  const canDeleteWeek = weeks.length > 1
+  const canDeleteWeek = Boolean(onDelete) && weeks.length > 1
   const dialTone = focusedItem && focusedItem.kind === 'week' && !focusedItem.isLatest ? 'past' : undefined
 
   return (
@@ -749,7 +856,7 @@ export function SiteWeekDial({
         onPointerMove={handleGlassPointerMove}
       >
         <span className="swd-aurora" aria-hidden="true" />
-        <span className="sr-only">Editing week</span>
+        <span className="sr-only">{srPrefix}</span>
         <span className="swd-ring-wrap" aria-hidden="true">
           <span
             className="swd-ring"
@@ -763,8 +870,8 @@ export function SiteWeekDial({
             {activeRange}
           </span>
         </span>
-        {isPastWeek && <span className="swd-flag">Past week</span>}
-        {hasNewerCalendarWeek && (
+        {isPastWeek && <span className="swd-flag">{pastFlag}</span>}
+        {startNext?.hasNewerCalendarWeek && (
           <span className="swd-new-dot" title="A newer calendar week can be started" />
         )}
         <span className="swd-chev" aria-hidden="true">
@@ -810,7 +917,7 @@ export function SiteWeekDial({
           <div className="swd-dial-head">
             <div>
               <h2>Reporting weeks</h2>
-              <p>Every change you make saves to the week you choose here.</p>
+              <p>{description}</p>
             </div>
             <div className="swd-legend" aria-hidden="true">
               <span>
@@ -821,10 +928,12 @@ export function SiteWeekDial({
                 <i style={{ background: '#ff9f0a' }} />
                 Past
               </span>
-              <span>
-                <i style={{ background: '#34c759' }} />
-                Start next
-              </span>
+              {startNext && (
+                <span>
+                  <i style={{ background: '#34c759' }} />
+                  Start next
+                </span>
+              )}
             </div>
           </div>
 
@@ -856,14 +965,16 @@ export function SiteWeekDial({
                     tabIndex={-1}
                     aria-selected={false}
                     aria-label={`Start ${item.reportNo} · ${item.range}`}
-                    disabled={startingWeek}
+                    disabled={startNext?.starting}
                     className="swd-bead swd-bead-ghost"
                     onClick={() => {
                       if (suppressClickRef.current) return
                       chooseItem(i)
                     }}
                   >
-                    <span className="swd-plus" aria-hidden="true">+</span>
+                    <span className="swd-plus" aria-hidden="true">
+                      <Plus size={18} strokeWidth={2.25} aria-hidden="true" />
+                    </span>
                     <span className="swd-wk">Start {item.reportNo}</span>
                     <span className="swd-dates">{item.range}</span>
                   </button>
@@ -895,7 +1006,7 @@ export function SiteWeekDial({
                       <b>{(item.actual * 100).toFixed(1)}</b>
                     </span>
                     <span className="swd-tag">
-                      {item.isActive ? 'Editing' : item.isLatest ? 'Latest' : 'Past'}
+                      {item.isActive ? activeTag : item.isLatest ? 'Latest' : 'Past'}
                     </span>
                   </button>
                 ),
@@ -934,27 +1045,21 @@ export function SiteWeekDial({
                     : `${focusedItem.reportNo} · ${focusedItem.range}`}
                 </h3>
                 <div className="swd-stats">
-                  {focusedItem.kind === 'ghost' ? (
+                  {focusedItem.kind === 'ghost' && startNext ? (
                     <span>
-                      Carries forward every percentage from <b>{latestReportNo}</b>
+                      Carries forward every percentage from <b>{startNext.latestReportNo}</b>
                     </span>
-                  ) : (
-                    <>
-                      <span>
-                        Actual <b>{percent(focusedItem.actual)}</b>
+                  ) : focusedItem.kind === 'week' ? (
+                    focusedItem.stats.map((st) => (
+                      <span key={st.label}>
+                        {st.label} <b>{st.value}</b>
                       </span>
-                      <span>
-                        Plan <b>{focusedItem.planned !== null ? percent(focusedItem.planned) : 'TBC'}</b>
-                      </span>
-                      <span>
-                        Manpower <b>{focusedItem.manDays}</b> man-days
-                      </span>
-                    </>
-                  )}
+                    ))
+                  ) : null}
                 </div>
               </div>
               <div className="swd-focus-actions">
-                {focusedItem.kind === 'week' && (
+                {focusedItem.kind === 'week' && onDelete && (
                   <button
                     type="button"
                     className="swd-del"
@@ -972,14 +1077,14 @@ export function SiteWeekDial({
                 <button
                   type="button"
                   className="swd-go"
-                  disabled={focusedItem.kind === 'ghost' ? startingWeek : focusedItem.isActive}
+                  disabled={focusedItem.kind === 'ghost' ? startNext?.starting : focusedItem.isActive}
                   onClick={() => chooseItem(focusIdx)}
                 >
                   {focusedItem.kind === 'ghost'
                     ? `Start ${focusedItem.reportNo}`
                     : focusedItem.isActive
-                      ? 'Editing this week'
-                      : `Edit ${focusedItem.reportNo}`}
+                      ? activeButtonLabel
+                      : `${chooseVerb} ${focusedItem.reportNo}`}
                 </button>
               </div>
             </div>
@@ -1000,5 +1105,96 @@ export function SiteWeekDial({
         </section>
       )}
     </div>
+  )
+}
+
+export interface SiteWeekDialProps {
+  tracker: SiteTracker
+  /** Reporting weeks sorted oldest -> newest. */
+  weeks: readonly SiteWeek[]
+  activeWeek: SiteWeek
+  nextWeekStart: string
+  nextWeekNo: number
+  startingWeek: boolean
+  hasNewerCalendarWeek: boolean
+  phone: boolean
+  onChoose: (weekStart: string) => void
+  onStartNextWeek: () => void
+  onDelete: (weekStart: string) => void
+}
+
+export function SiteWeekDial({
+  tracker,
+  weeks,
+  activeWeek,
+  nextWeekStart,
+  nextWeekNo,
+  startingWeek,
+  hasNewerCalendarWeek,
+  phone,
+  onChoose,
+  onStartNextWeek,
+  onDelete,
+}: SiteWeekDialProps) {
+  const activeIndex = useMemo(
+    () => Math.max(0, weeks.findIndex((w) => w.weekStart === activeWeek.weekStart)),
+    [weeks, activeWeek.weekStart],
+  )
+  const latestReportNo = weeks.at(-1)?.reportNo ?? activeWeek.reportNo
+
+  const dialWeeks = useMemo<WeekDialItem[]>(
+    () => weeks.map((w) => ({ weekStart: w.weekStart, reportNo: w.reportNo, actual: w.actualPct ?? 0 })),
+    [weeks],
+  )
+
+  // Capsule shows ONLY the active week's overall actual % (stored figure first).
+  const activeActual = useMemo(() => {
+    const prev = activeIndex > 0 ? weeks[activeIndex - 1] : undefined
+    return activeWeek.actualPct ?? calcOverall(tracker.structure, tracker.info, activeWeek, prev).overall
+  }, [tracker.structure, tracker.info, activeWeek, activeIndex, weeks])
+
+  const getWeekDetail = useCallback(
+    (_weekStart: string, i: number) => {
+      const w = weeks[i]
+      if (!w) return undefined
+      const prev = i > 0 ? weeks[i - 1] : undefined
+      // Prefer the stored weekly actual (what S-curve/Weekly Record show); fall back to computed.
+      const actual = w.actualPct ?? calcOverall(tracker.structure, tracker.info, w, prev).overall
+      const manDays = calcManpower(w.manpower, w.weekStart).totalManDays
+      return {
+        actual,
+        stats: [
+          { label: 'Actual', value: percent(actual) },
+          { label: 'Plan', value: w.plannedPct !== null ? percent(w.plannedPct) : 'TBC' },
+          { label: 'Manpower', value: `${manDays} man-days` },
+        ],
+      }
+    },
+    [tracker.structure, tracker.info, weeks],
+  )
+
+  const startNext = useMemo<WeekDialStartNext>(
+    () => ({
+      weekStart: nextWeekStart,
+      reportNo: `WK-${String(nextWeekNo).padStart(2, '0')}`,
+      starting: startingWeek,
+      hasNewerCalendarWeek,
+      latestReportNo,
+      onStart: onStartNextWeek,
+    }),
+    [nextWeekStart, nextWeekNo, startingWeek, hasNewerCalendarWeek, latestReportNo, onStartNextWeek],
+  )
+
+  return (
+    <WeekDial
+      weeks={dialWeeks}
+      activeWeekStart={activeWeek.weekStart}
+      activeActual={activeActual}
+      getWeekDetail={getWeekDetail}
+      phone={phone}
+      onChoose={onChoose}
+      startNext={startNext}
+      onDelete={onDelete}
+    />
   )
 }
