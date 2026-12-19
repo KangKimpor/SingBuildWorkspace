@@ -224,7 +224,7 @@ function patchSheetXml(xml: string, patches: Map<string, CellPatch>): { xml: str
     }
     // Clear cached <v> on formula cells so Excel recalculates cleanly
     if (inner && /<f\b/.test(inner)) {
-      const cleanedInner = inner.replace(/<v>[\s\S]*?<\/v>/g, '')
+      const cleanedInner = inner.replace(/<v\b[^>]*\/>|<v\b[^>]*>[\s\S]*?<\/v>/g, '')
       const cleanedAttrs = attrs.replace(/\st="[^"]*"/g, '')
       return `<c${cleanedAttrs}>${cleanedInner}</c>`
     }
@@ -299,7 +299,7 @@ function rowOpenAttrs(rowXml: string, newRowNum: number): string {
 function clearCachedFormulaValues(xml: string): string {
   return xml.replace(/<c\b([^>]*?)>([\s\S]*?)<\/c>/g, (whole, attrs: string, inner: string) => {
     if (!/<f\b/.test(inner)) return whole
-    const cleanedInner = inner.replace(/<v>[\s\S]*?<\/v>/g, '')
+    const cleanedInner = inner.replace(/<v\b[^>]*\/>|<v\b[^>]*>[\s\S]*?<\/v>/g, '')
     const cleanedAttrs = attrs.replace(/\st="[^"]*"/g, '')
     return `<c${cleanedAttrs}>${cleanedInner}</c>`
   })
@@ -360,7 +360,7 @@ function shiftTailRowXml(
     if (/<f\b/.test(inner)) {
       const cleanedAttrs = nextAttrs.replace(/\st="[^"]*"/g, '')
       const updatedInner = inner
-        .replace(/<v>[\s\S]*?<\/v>/g, '')
+        .replace(/<v\b[^>]*\/>|<v\b[^>]*>[\s\S]*?<\/v>/g, '')
         .replace(/(<f\b[^>]*>)([\s\S]*?)(<\/f>)/, (_fm, fOpen: string, fBody: string, fClose: string) =>
           `${fOpen}${shiftFormulaRowRefs(fBody, oldTotalRow, newTotalRow, oldLastTradeRow, newLastTradeRow)}${fClose}`,
         )
